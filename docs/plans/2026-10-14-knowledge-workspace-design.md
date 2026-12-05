@@ -129,6 +129,38 @@ Export uses a consistent database snapshot and a manifest of referenced object v
 
 Back up database state and referenced object versions. Before the external pilot, demonstrate a restore, an index rebuild, an export/import round trip, and replay of queued events without duplicate publications.
 
+**Deletion recovery qualification (2026-12-05).** The [native synthetic
+rehearsal](../evidence/2026-12-05-workspace-native-restore/README.md) demonstrated
+that a post-delete pair preserves tombstones, but an older pair alone can
+make both a deleted item and a deleted artifact readable again. A successful
+database restore or object checksum is therefore not sufficient for recovery
+admission. Appservice owns field backup/restore orchestration; Workspace owns
+deletion semantics and the recovery obligation.
+
+Before qualifying deletion recovery, establish a durable authoritative
+deletion record or equivalent independently recoverable overlay that survives
+selection of an older database/object generation. Define its generation and
+watermark binding, integrity/completeness checks, retention lifetime and
+failure behavior. Restore remains isolated and unserved until all deletion
+obligations through the required watermark are applied and independently
+checked; missing or unverifiable deletion evidence is a refusal, not evidence
+of zero deletions. Do not expose historical retained object bytes through
+normal item, search, download, history or count paths. Preserve the
+nondeleted control and the authorized audit metadata.
+
+Acceptance uses actual independent native restores of synthetic pre- and
+post-deletion pairs with an approved item and artifact, an unaffected control,
+and retained object bytes. The earlier pair must not serve until later
+deletions are reconciled; inject missing, truncated and wrong-generation
+evidence and prove refusal. Verify direct and versioned reads, search, counts,
+feed visibility, indexes and object retention/purge policy, including the
+backup-expiry boundary. Then qualify an authorized field pair containing
+representative live and tombstoned objects, without deleting existing
+production data. Record exact generations and source bindings. Until then
+retain the explicit unqualified claim and do not widen Workspace write
+authority on the strength of Work35 acceptance alone.
+
+
 Monitor upload failures, extraction backlog, index lag, authorization denials, proposal conflicts, storage growth, and restore outcomes. Proposed pilot objectives: search p95 below two seconds on the agreed test corpus; 95 percent of supported small documents indexed within one minute; RPO at most 24 hours and RTO at most four hours. Phase 0 must define corpus size, file-size limits, concurrency, and cost limits before these become release commitments.
 
 ## Alternatives and open decisions
