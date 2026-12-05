@@ -57,3 +57,37 @@ own digest must never authorize itself. Object and database lineage binding,
 proof retention and independent watermark selection, later deletion replay,
 audit/feed consistency and field admission remain open; same-watermark matching
 alone must not be treated as production recovery qualification.
+
+## Native deletion-only reconciliation
+
+A new owner-side offline primitive captures one repeatable-read snapshot of
+the supported schema-1 inventory: table row-count/digest fingerprints,
+watermarks, and original deletion event, outbox, audit and idempotency
+records. It refuses inconsistent tombstones or incomplete event history.
+The caller independently selects the required checkpoint/lineage and digest.
+An isolated earlier native restore may apply only a contiguous deletion-only
+suffix, with original events/IDs; the entire transaction rolls back if any
+of the 18 schema table fingerprints differ afterward. This deliberately
+refuses unrelated intervening state (including ordinary owner changes).
+Restore a newer authoritative complete pair instead of inventing history.
+
+The bound candidate helper checks the exact native dump and filesystem tree
+hashes, expiry and proof-retention deadlines and live artifact checksums
+before commit. It repeats the binding checks at transaction close. No owner
+service becomes available automatically; only the isolated recovery
+controller can establish actual restore target identity, trustworthy latest
+watermark, physical object retention, and overall admission.
+
+Native tests independently restore both generations, replay the earlier
+generation, prove refusal and atomic rollback for drift, missing/truncated/
+wrong-generation/wrong-lineage proof, expired candidate, insufficient proof
+retention, changed pair and object bytes, and inconsistent origin. They
+verify original feed and idempotency, direct/exact reads and downloads,
+all search scopes/counts, and preserved nondeleted item/artifact. The
+local retention-time test is not a measurement of an external lock.
+
+This does not supply a continuous deletion journal, physical purge scheduler,
+or replace independently durable authority. Without proof of all obligations
+through the required recovery point, the recovery controller must refuse even
+if a backup and its own digest match. The native replay intentionally cannot
+make arbitrary older backups usable after unrelated changes.
