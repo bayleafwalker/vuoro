@@ -36,3 +36,24 @@ Appservice's accepted Work35 field recovery (appservice#2929; PRs #2243,
 #2244) is not reopened. Its retained pairs contained no active-ready Workspace
 artifact versions; retention/tombstone qualification was explicitly false.
 See the [design's recovery obligation](../../plans/2026-10-14-knowledge-workspace-design.md#lifecycle-and-operations).
+
+## Follow-up: conservative offline deletion-proof comparison
+
+`vuoro_workspace.recovery` captures deletion metadata and workspace sequence
+watermarks in one read-only repeatable-read snapshot. The verifier compares an
+isolated candidate against the exact canonical bytes whose digest and generation
+are supplied independently by the recovery controller. It refuses missing,
+truncated, wrong-generation and stale-candidate evidence. The synthetic test
+`packages/vuoro-workspace/tests/test_native_deletion_proof.py` independently
+restores both native pairs, refuses the earlier pair before opening owner reads,
+and checks the accepted later pair's unrelated control, tombstones, search,
+feed and retained bytes. It does not change deletion semantics or grant authority.
+
+This is a conservative comparison primitive, not a service startup gate,
+independent production proof store or restore-time replay mechanism. A matching
+digest is meaningful only if captured from an authoritative quiescent snapshot
+and retained independently with its trusted generation. An old proof plus its
+own digest must never authorize itself. Object and database lineage binding,
+proof retention and independent watermark selection, later deletion replay,
+audit/feed consistency and field admission remain open; same-watermark matching
+alone must not be treated as production recovery qualification.
