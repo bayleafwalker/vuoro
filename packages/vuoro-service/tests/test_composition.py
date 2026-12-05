@@ -357,7 +357,7 @@ def test_checked_in_adapter_artifact_urls_are_source_named_or_exact_semver_relea
 
 
 def test_checked_in_work_pin_is_the_schema35_archive_release() -> None:
-    # Sprintctl 0.31.0 adds portable work history and restore on schema 35.
+    # Sprintctl 0.31.1 preserves schema35 and fixes typed snapshot rejections.
     # Source, wheel URL and digest advance together.
     pin = CompositionManifest.load(ROOT / "composition" / "adapter-pins.json").pin("work")
     assert (
@@ -366,16 +366,16 @@ def test_checked_in_work_pin_is_the_schema35_archive_release() -> None:
         pin.api_version,
         pin.schema_version,
     ) == (
-        "a85d1af6b020837a2330c1d7cdb0795f54606f54",
-        "0.31.0",
+        "8f7cf490ef281a2800fb86ff3bc2d7ad49dbcbaf",
+        "0.31.1",
         "work-api/v1",
         "work-schema/v1",
     )
     assert pin.artifact_url.endswith(
-        "/v0.31.0/sprintctl-0.31.0-py3-none-any.whl"
+        "/v0.31.1/sprintctl-0.31.1-py3-none-any.whl"
     )
     assert pin.artifact_sha256 == (
-        "9e5f71cfda17fff3314fe01371399834647662873c8f3731d1a05573047ceb87"
+        "875fe535477e241e190d25b99368c06713516282ad108ec431c23f89a2d3da56"
     )
     assert [
         (item.lock_id, item.lock_kind, item.distribution, item.distribution_version)

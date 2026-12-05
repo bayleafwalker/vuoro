@@ -181,7 +181,7 @@ def test_published_29_to_35_explicit_migration_preserves_rows_and_acls():
     import sprintctl
 
     assert Path(sprintctl.__file__).resolve().is_relative_to(Path(new_prefix).resolve())
-    assert sprintctl.__version__ == "0.31.0"
+    assert sprintctl.__version__ == "0.31.1"
     from sprintctl import pg_migrations
 
     assert (
