@@ -388,7 +388,7 @@ def test_actual_old_closure_refusal_explicit35_cli_migration_and_runtime_ddl_den
         response = client.get('/api/meta/v1/handshake', headers={'X-Vuoro-Client-Protocol': '1'})
         assert response.status_code == 200, response.json()
         handshake = response.json()
-        assert handshake['service_version'] == '0.1.109' and handshake['compatibility']['state'] == 'compatible'
+        assert handshake['service_version'] == '0.1.110' and handshake['compatibility']['state'] == 'compatible'
         assert all(x['state'] == 'compatible' for x in handshake['compatibility']['domains'].values())
         catalog = client.get('/api/catalog/v1', headers={'X-Vuoro-Client-Protocol': '1'}).json()
         assert len(catalog['operations']) == CATALOG_TOTAL
@@ -448,6 +448,22 @@ def test_actual_old_closure_refusal_explicit35_cli_migration_and_runtime_ddl_den
             'operation': 'work.read.sprints', 'arguments': {},
         })
         assert scoped_read.status_code == 200, scoped_read.json()
+
+        # An expected owner rejection must survive PostgreSQL context-manager
+        # traceback handling. A subsequent valid aggregate still succeeds.
+        def context_read(arguments):
+            return client.post('/api/invoke/v1', headers={
+                'X-Vuoro-Client-Protocol': '1', 'Authorization': 'Bearer ' + 'x' * 40,
+            }, json={
+                'schema_version': 'invocation/v1', 'request_id': uuid.uuid4().hex,
+                'repo_id': 'agentops', 'catalog_revision': CATALOG_REVISION,
+                'operation': 'work.read.context', 'arguments': arguments,
+            })
+        missing = context_read({'sprint_id': 2147483647})
+        assert missing.status_code == 404, missing.json()
+        assert missing.json()['error']['code'] == 'sprint-not-found'
+        valid = context_read({})
+        assert valid.status_code == 200, valid.json()
     with psycopg.connect(runtime) as conn:
         role = conn.execute('SELECT rolsuper,rolcreatedb,rolcreaterole,rolreplication,rolbypassrls '
                             'FROM pg_roles WHERE rolname=current_user').fetchone()

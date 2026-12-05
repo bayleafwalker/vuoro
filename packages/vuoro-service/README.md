@@ -3,6 +3,10 @@
 Modular HTTP and process shell that composes immutable, released owner
 adapters. Domain state machines and migrations remain in their owner packages.
 
+Service 0.1.110 pins Sprintctl 0.31.1 to preserve typed rejections across
+PostgreSQL snapshot contexts. Work35, accepted Work32–35, and the operation
+catalog are unchanged; no schema migration is required from 0.1.109.
+
 Service 0.1.109 includes MCP Edge 0.1.10 in the runtime image. MCP clients
 can select an authorized repository when creating a task, claiming work,
 sending a heartbeat, or reporting an outcome. Work schema 35 remains the
