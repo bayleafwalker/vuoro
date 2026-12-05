@@ -148,6 +148,22 @@ of zero deletions. Do not expose historical retained object bytes through
 normal item, search, download, history or count paths. Preserve the
 nondeleted control and the authorized audit metadata.
 
+The supported offline recovery strategy is conservative: independently
+retain a fenced authoritative checkpoint and exact evidence covering all
+deletions through that checkpoint. A prior generation can be reconciled
+only if its subsequent missing history is a contiguous deletion-only
+suffix, retaining the original event, audit, outbox and idempotency
+records; the complete owner schema must match the trusted checkpoint after
+replay. A gap, divergent record, unsupported schema, expired admission
+window, or unrelated intervening change refuses admission. An independently
+known later authoritative complete pair is the fallback. The proof must
+outlive every candidate that remains eligible for selection; a surviving
+older backup is not itself evidence of eligibility. This offline method
+does not guarantee coverage of acknowledged deletions after a checkpoint.
+Continuous recovery requires independently recoverable acknowledgement
+coverage or a proof of the final quiescent source watermark; uncertainty
+must keep the restore sealed.
+
 Acceptance uses actual independent native restores of synthetic pre- and
 post-deletion pairs with an approved item and artifact, an unaffected control,
 and retained object bytes. The earlier pair must not serve until later
