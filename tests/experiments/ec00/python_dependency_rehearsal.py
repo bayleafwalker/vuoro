@@ -43,6 +43,10 @@ def candidate_manifest(tools, wheels, identities):
         )
     ]
     require(bool(old), "old generator inventory missing")
+    installer_metadata = {
+        leaf: files["openapi_python_client-0.29.1.dist-info/" + leaf]
+        for leaf in ("INSTALLER", "REQUESTED")
+    }
     for p in old:
         del files[p]
     for name, digest in identities["wheels"].items():
@@ -50,6 +54,7 @@ def candidate_manifest(tools, wheels, identities):
         require(sha(wheel.read_bytes()) == digest, "candidate wheel hash mismatch")
         if name in identities["linuxExcluded"]:
             continue
+        dist_infos = set()
         with zipfile.ZipFile(wheel) as archive:
             for member in archive.infolist():
                 p = member.filename
@@ -63,6 +68,13 @@ def candidate_manifest(tools, wheels, identities):
                     continue
                 require(p not in files, "wheel overlaps existing artifact")
                 files[p] = sha(archive.read(member))
+                if p.endswith(".dist-info/METADATA"):
+                    dist_infos.add(p.rsplit("/", 1)[0])
+        require(len(dist_infos) == 1, "wheel metadata identity ambiguous")
+        for dist in dist_infos:
+            for leaf, digest in installer_metadata.items():
+                require(f"{dist}/{leaf}" not in files, "installer metadata collides")
+                files[f"{dist}/{leaf}"] = digest
     dump(path, spec)
     return sha(path.read_bytes())
 
