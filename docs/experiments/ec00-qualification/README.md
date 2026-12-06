@@ -1219,3 +1219,12 @@ persisted OA owner transactions: nine repetitions, latency/payload body
 metrics, process CPU/RSS, four-way load and durable cursor replay. It is a
 synthetic loopback proxy, not production EC-01 performance, generation/build,
 maintenance evidence or a speedup/architecture finding. ER-043 remains open.
+
+## Bounded local source-chain rollback (6 December 2026)
+
+The [ER-047 local-chain rehearsal](local-chain-rollback-2026-12-06.md)
+records actual released/current/released generation, exact artifact
+guards, fresh offline B/A2 restores, byte-identical old output and a
+cross-version common-probe wire matrix. A new-only source was explicitly
+refused by the old chain. Third-party dependency locks did not change;
+third-party version upgrade/rollback and full ER-047 remain open.
