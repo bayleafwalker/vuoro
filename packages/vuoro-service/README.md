@@ -3,6 +3,8 @@
 Modular HTTP and process shell that composes immutable, released owner
 adapters. Domain state machines and migrations remain in their owner packages.
 
+Service 0.1.111 pins Sprintctl 0.31.2 for bounded hosted snapshot and private-delivery connections. Work35, accepted Work32–35, and the operation catalog remain unchanged; no schema migration is required from 0.1.110.
+
 Service 0.1.110 pins Sprintctl 0.31.1 to preserve typed rejections across
 PostgreSQL snapshot contexts. Work35, accepted Work32–35, and the operation
 catalog are unchanged; no schema migration is required from 0.1.109.
@@ -40,9 +42,20 @@ command with a migration role before starting the new composition; the serving
 runtime role remains unable to execute DDL. No deployment or field acceptance
 is established by this source candidate.
 
-The work composition shares one owner connection across project members. It
-allows at most two private-delivery leases and waits up to five seconds to
-acquire a connection.
+The work composition shares one owner connection across project members. The
+hosted composition accounts for repeatable-read sibling snapshots (including
+those from private stores) and private-delivery leases in one transient budget:
+no more than two admitted transient connections per composed application,
+with up to five seconds to acquire a slot. Snapshot capacity exhaustion
+returns a retryable owner-unavailable refusal. The ordinary owner connection
+and its replacement/recovery are separate from this transient budget. This
+is a per-composition, in-process bound, not a database-role connection limit
+or a guarantee across independently composed listeners or replicas. Hosted
+startup requires the pinned Sprintctl owner to support snapshot admission.
+Current private delivery/resolve/receipt handlers use their leased cursor for
+all owner operations and do not require a nested snapshot. A future nested
+snapshot consumes an additional slot and may time out under contention; it
+never bypasses the bound even while the parent lease is held.
 
 Compared with the released 0.1.102 catalog, the 0.28 owner adds
 `work.lease.currentness-v1` and the mutating `work.lease.report-outcome-v2`.

@@ -306,6 +306,24 @@
         "kind": "adapter_pin_and_compatibility_constants",
         "reference": "packages/vuoro-service/composition/adapter-pins.json at commit 3538206d2413c8788053813ccad19d8d2b7e7458; Sprintctl v0.31.1 tag commit 8f7cf490ef281a2800fb86ff3bc2d7ad49dbcbaf pg_migrations CURRENT/MINIMUM/MAXIMUM_SCHEMA_VERSION"
       }
+    },
+    {
+      "service_version": "0.1.111",
+      "work_schema_target": 35,
+      "lowest_supported_schema": 32,
+      "accepted_schema_range": {
+        "minimum": 32,
+        "maximum": 35
+      },
+      "migration_required_from_previous": false,
+      "owner_release": {
+        "distribution": "sprintctl",
+        "version": "0.31.2"
+      },
+      "evidence_source": {
+        "kind": "adapter_pin_and_compatibility_constants",
+        "reference": "packages/vuoro-service/composition/adapter-pins.json at commit 9ec7c1e11a7a77987c97458499d83d0c3a7303cc; Sprintctl v0.31.2 tag commit 16871f4aa38b0cf74b3e5fde64e65c11fe269761 pg_migrations CURRENT/MINIMUM/MAXIMUM_SCHEMA_VERSION"
+      }
     }
   ]
 }
