@@ -71,6 +71,8 @@ jobs:
           test "$(tools/contracts/.venv/bin/python --version)" = "Python 3.13.16"
           uv sync --python "$qualified_python" --all-packages --all-extras --locked
           test "$(.venv/bin/python --version)" = "Python 3.13.16"
+      - name: Verify locked source and wheel declaration inventory
+        run: .venv/bin/python -m pytest -q tests/test_generation_supply_inventory.py tests/test_generation_wheel_licences.py
       - name: Run exact production compiler and SDK contract gates
         shell: bash
         run: |
