@@ -1,0 +1,71 @@
+{
+  "common_probe": {
+    "contract_id": "probe/v1",
+    "files_sha256": {
+      "contract.json": "266faecdc269e54aef1a4f02f0149ee66fa15b20c1549af9af2e8f4ea4b42de1",
+      "main.tsp": "93aaff35823c737aa1139e04d90cfff8233b41af86d9ffb634eebe182342f8c5",
+      "tspconfig.yaml": "d6b5b33902b26f94a6bc1ae9bcccd8cfffac8af020f74304b215a9b7e624fe91"
+    },
+    "operations": [
+      "empty",
+      "inspect",
+      "nullBody",
+      "submit"
+    ],
+    "semantics": "Exact revision text, bool, nested UTF-8, absence/null/empty, bounded named 200/400/503 result schemas and 204 absent body; identical probe bytes at both source refs.",
+    "source_path": "tools/contracts/fixtures/probe"
+  },
+  "new_only_negative_probe": {
+    "contract_id": "probe/signed-v1",
+    "main_tsp_sha256": "75558c0f87b46fa959579aa2a35e062077db03a660db2d6ef8e01734187213c4",
+    "other_files_sha256": {
+      "contract.json": "266faecdc269e54aef1a4f02f0149ee66fa15b20c1549af9af2e8f4ea4b42de1",
+      "tspconfig.yaml": "d6b5b33902b26f94a6bc1ae9bcccd8cfffac8af020f74304b215a9b7e624fe91"
+    },
+    "transform": "replace exact NonnegativeInt64Decimal token with SignedInt64Decimal in main.tsp only"
+  },
+  "predeclared_on": "2026-12-06",
+  "qualification": [
+    "Verify each stage exact source pins, exact installed tool artifact/file-set guard via actual repository generator; no modified qualified pins.",
+    "Generate actual OpenAPI, JSON Schema and Python/TS native SDK bundle; run actual default read-only --check against output; retain entire output inventory and timings.",
+    "A1 and A2 full relative-path/byte inventory (including integrity and provenance) exact equality, fresh installation; B may differ only in identified source provenance, additive unused definitions and new sidecar/SDK representation, not common operation/schema meaning.",
+    "Require common operation manifest operations and HTTP paths exactly equal, and recursively reachable declared request/result/parameter schema definitions exactly equal. Additional unused schema definitions allowed only outside that closure; report exact differences.",
+    "Test full bundle load on both owner runtimes and both bundle revisions, preserving explicit refusal as noncompatibility rather than alias/normalization.",
+    "Actual generated Python SDK A1/B against independent owner-validator process A1/B using in-process MockTransport and pipes, no network; four combinations, positive typed status/body/absence/null and negative request/response cases with no client-side invalid effect. Run A2 repeat against old owner.",
+    "Separate synthetic new-only SignedInt64Decimal source: exact old chain must refuse without output; current chain must generate. No claim of universal new-source compatibility with rollback chain.",
+    "Third-party locks are identical; no installed artifact hash exemptions, no unsupported architecture advantage or full ER047 claim."
+  ],
+  "runtimes": {
+    "node_sha256": "f89c69d163e2686ed04cae19f5680668d4c1c64a072a70c1a6e50842a7a9e433",
+    "node_version": "24.21.0",
+    "npm_version": "11.19.0",
+    "package_lock_sha256": "f51db6e4bd3f2d22cd3fd9bb5b6f7c2705a019bbce00b3569f1a796113ba2dce",
+    "python_sha256": "f8188f8dec8f4ae9865dc6789323327c50bb275a5a301373d675464fdbbf933f",
+    "python_version": "3.13.16",
+    "uv_lock_sha256": "74cd467bf25ff11fa74096e35edbb62d3bb0baeb0957fd2b5f3ea5c71b870175",
+    "uv_version": "0.13.1"
+  },
+  "schema": "ec00-er047-local-chain-rehearsal/v1",
+  "scope": "Historical released local generation chain source revision upgrade and rollback, not third-party dependency version upgrade or production cutover",
+  "stages": [
+    {
+      "commit": "b105f64ce5c12399e04c5d19e72d6cd69bc029f3",
+      "id": "A1",
+      "restore": "fresh public locked artifact cache; separate worktree",
+      "tool_artifacts_sha256": "991b908c5add16168dcc80b2126965c5e41acdf64076eae84d3e2ac2b224b237"
+    },
+    {
+      "commit": "3b8529dbd51f8db789a7907c70412a86c2a86afe",
+      "id": "B",
+      "restore": "fresh worktree from locked offline cache",
+      "tool_artifacts_sha256": "54f96bcb60cfd67f1068ff0ab61c4d9a7795f5e3ba5a6b173d8d82b42b28a608"
+    },
+    {
+      "commit": "b105f64ce5c12399e04c5d19e72d6cd69bc029f3",
+      "id": "A2",
+      "restore": "independent fresh old worktree and locked offline cache, not reuse A1 installed files",
+      "tool_artifacts_sha256": "991b908c5add16168dcc80b2126965c5e41acdf64076eae84d3e2ac2b224b237"
+    }
+  ],
+  "timings": "wall-clock for npm restore, uv restore, actual generation and default check; report one measurement each, not performance comparison"
+}
