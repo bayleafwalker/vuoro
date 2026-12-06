@@ -3,6 +3,7 @@ from __future__ import annotations
 import hashlib
 import importlib.util
 import json
+import os
 import threading
 from contextlib import contextmanager
 from pathlib import Path
@@ -196,8 +197,16 @@ def test_private_delivery_store_lease_capacity_timeout_does_not_open_connection(
         assert len(opened) == 2
 
 
+def _require_snapshot_owner():
+    """The owner-free package suite does not install immutable adapter wheels."""
+    if os.getenv("REQUIRE_PINNED_OWNER") == "1":
+        from sprintctl import pg
+        return pg
+    return pytest.importorskip("sprintctl.pg", reason="requires the pinned work owner wheel")
+
+
 def test_shared_transient_budget_accounts_for_member_and_nested_private_snapshots():
-    from sprintctl import pg
+    pg = _require_snapshot_owner()
     from sprintctl.application import ApplicationRejection
 
     active = set()
@@ -258,7 +267,7 @@ def test_shared_transient_budget_accounts_for_member_and_nested_private_snapshot
 
 
 def test_shared_transient_budget_rejects_concurrent_third_connection_until_release():
-    from sprintctl import pg
+    pg = _require_snapshot_owner()
     from sprintctl.application import ApplicationRejection
 
     admitted = threading.Event()
@@ -326,7 +335,7 @@ def test_shared_transient_budget_rejects_concurrent_third_connection_until_relea
 
 def test_two_private_holders_with_nested_snapshots_have_bounded_refusals():
     """Future nested paths cannot wait indefinitely while both slots are held."""
-    from sprintctl import pg
+    pg = _require_snapshot_owner()
     from sprintctl.application import ApplicationRejection
 
     occupied = threading.Barrier(2, timeout=2)
@@ -379,7 +388,7 @@ def test_two_private_holders_with_nested_snapshots_have_bounded_refusals():
 
 
 def test_shared_transient_budget_releases_after_open_and_body_errors():
-    from sprintctl import pg
+    pg = _require_snapshot_owner()
 
     budget = _WorkTransientConnectionBudget(max_connections=1, acquire_timeout=0)
     owner = pg.PgStore(object(), "owner")

@@ -359,7 +359,9 @@ jobs:
       - name: Verify tenant schema map against pinned owner
         env:
           REQUIRE_PINNED_OWNER: "1"
-        run: uv run --no-sync pytest packages/vuoro-service/tests/test_tenant_schema.py -q
+        run: >-
+          uv run --no-sync pytest packages/vuoro-service/tests/test_tenant_schema.py
+          packages/vuoro-service/tests/test_composition.py -q
       - name: Create an isolated lease conformance database
         env:
           PGPASSWORD: m14-ci-only
