@@ -101,6 +101,7 @@ class Rehearsal:
             env=env or self.env,
             capture_output=True,
             timeout=timeout,
+            check=False,
         )
         elapsed = time.perf_counter() - t
         (self.logs / (label + ".stdout")).write_bytes(p.stdout)

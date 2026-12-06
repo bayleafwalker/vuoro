@@ -356,7 +356,8 @@ def client_matrix(runtime, root, owner_python, owner_runtime, owner_bundle, scra
             ]
             for value in invalid:
                 require(
-                    refuse(lambda: guarded.submit(key="k", body=value)) == 0,
+                    refuse(lambda value=value: guarded.submit(key="k", body=value))
+                    == 0,
                     "invalid client input reached owner",
                 )
             require(
