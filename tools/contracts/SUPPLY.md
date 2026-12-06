@@ -51,3 +51,41 @@ remain explicitly unestablished. Q3 and the broader EC-00 acceptance stay open.
 
 The inventory cases run in the ordinary repository test suite. They remain
 separate from the original 279-case production generation qualification corpus.
+
+## Selected Python wheel licence declarations
+
+The separate `wheel_licence_inventory.py` companion reads exact pinned
+distribution metadata, without changing the source-only inventory or
+generation pins. First prepare a private scratch wheelhouse with exactly
+one wheel from the current generation lock per registry package (include
+conditional packages not installed on the selected host). Acquisition is a
+separate step; the inventory does not install, execute, extract or fetch
+anything. Use the wheel URLs and SHA-256 values in the source inventory.
+
+```bash
+python3 scripts/contracts/wheel_licence_inventory.py \
+  --wheelhouse /tmp/contracts-supply-wheels > /tmp/generation-wheel-licences.json
+python3 scripts/contracts/wheel_licence_inventory.py \
+  --wheelhouse /tmp/contracts-supply-wheels --check /tmp/generation-wheel-licences.json
+python3 -m unittest discover -s tests -p test_generation_wheel_licences.py
+```
+
+The report binds the complete source inventory digest and each selected
+wheel's lock URL/hash, reads the bounded METADATA member from the same
+verified byte snapshot, checks package name/version and records its digest,
+licence expression, legacy text, license classifiers, declared licence
+files and declared Requires-Python. Missing declarations remain null/empty
+and assessment/support remain unknown. Extra/unlocked files, multiple
+wheels per package, missing packages, symlinks, changed bytes, ambiguous
+metadata and mismatched identities refuse without a partial report. Check
+the exit status before using a redirected file.
+
+A 2026-12-06 rehearsal against source revision
+`3d683a58f87496416245693e6e7274b75ac61e12` independently verified one locked
+wheel for each of the 29 Python registry packages, selecting universal
+wheels or Linux x86-64 glibc equivalents. All 29 had a licence expression,
+legacy text or licence classifier in that selected artifact; no missing
+package or hash mismatch was observed. This qualifies **declared metadata
+coverage only** for the selected artifacts, not legal compatibility, license
+file content assessment, support lifecycle, all platform artifacts, installed
+tool identity, real chain upgrade/rollback or the broader ER-047 gate.
