@@ -201,7 +201,9 @@ def main():
         pattern = rf'("{re.escape(relative)}": ")[0-9a-f]{{64}}(")'
         s, count = re.subn(
             pattern,
-            lambda m: m[1] + sha((roots["B"] / relative).read_bytes()) + m[2],
+            lambda m, relative=relative: (
+                m[1] + sha((roots["B"] / relative).read_bytes()) + m[2]
+            ),
             s,
         )
         require(count == 1, "unexpected guard pin structure")
@@ -226,7 +228,7 @@ def main():
         runner.generate("B", source, runner.outputs / "B", cid, "B-check", check=True)
         b["output_inventory"] = tree_inventory(runner.outputs / "B")
         b["generated"] = True
-    except RuntimeError as err:
+    except (RuntimeError, AssertionError) as err:
         b["generated"] = False
         b["failure"] = str(err)
     dump(runner.scratch / "B-stage.json", b)
@@ -248,7 +250,7 @@ def main():
         try:
             receipt["common"] = runner.compare_common()
             receipt["wire"] = runner.load_and_wire()
-        except RuntimeError as err:
+        except (RuntimeError, AssertionError) as err:
             receipt["compatibility_failure"] = str(err)
     else:
         # The exact restored baseline independently reruns its real wire oracle.
