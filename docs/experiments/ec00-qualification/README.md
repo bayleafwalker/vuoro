@@ -1228,3 +1228,12 @@ guards, fresh offline B/A2 restores, byte-identical old output and a
 cross-version common-probe wire matrix. A new-only source was explicitly
 refused by the old chain. Third-party dependency locks did not change;
 third-party version upgrade/rollback and full ER-047 remain open.
+
+## Bounded third-party generation dependency rollback (6 December 2026)
+
+The [Python generator dependency rehearsal](python-dependency-rollback-2026-12-06.md)
+records an actual 0.29.1 → 0.30.0 → 0.29.1 transition with exact wheel
+identity, offline install, owner guards, common wire checks and byte-identical
+rollback. The candidate is not production-qualified: actual SDK wheel
+metadata omits its new native transport dependency and restored consumer
+import fails. Production pins remain unchanged.

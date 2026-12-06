@@ -1,0 +1,4 @@
+{
+  "observation": "Candidate generated native Python client imports httpx2 whereas existing wire oracle injects httpx transport and canonical wheel builder declares httpx",
+  "preregistered_followup": "After successful generation/wire run, before packaging test: build original and candidate SDK wheels using unchanged canonical build_python_sdk.py against actual generated bundles. Inspect built metadata. Without installing extra dependencies, import each wheel's generated client under exact restored A2 Python/tool packages. Require original positive import. If candidate fails for missing httpx2, record concrete packaging incompatibility, not proof all runtime compatibility fails. No change to production wheel declaration."
+}
