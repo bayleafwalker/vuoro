@@ -1209,3 +1209,13 @@ restoring both, the full regression passed. The Rust observation is limited to
 this loopback barrier and does not establish owner rollback, native wake,
 production ingress behavior, or an architecture decision. Owner acceptance and
 the other EC-00 gates remain open.
+
+
+## Bounded unary operational observation (6 December 2026)
+
+The [ER-043 unary workload observation](operational-unary-2026-12-06.md)
+records a predeclared three-arm generated-Python comparison using the same
+persisted OA owner transactions: nine repetitions, latency/payload body
+metrics, process CPU/RSS, four-way load and durable cursor replay. It is a
+synthetic loopback proxy, not production EC-01 performance, generation/build,
+maintenance evidence or a speedup/architecture finding. ER-043 remains open.
