@@ -1113,7 +1113,7 @@ provides-extras = ["test"]
 
 [[package]]
 name = "vuoro-service"
-version = "0.1.110"
+version = "0.1.111"
 source = { editable = "packages/vuoro-service" }
 dependencies = [
     { name = "cryptography" },
