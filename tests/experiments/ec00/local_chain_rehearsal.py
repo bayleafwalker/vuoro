@@ -67,6 +67,32 @@ print(json.dumps({'qualified_artifact_file_sets':{k:{t:len(v[t]) for t in ('file
 """
 
 
+# The historical public generator deliberately sanitizes a compiler exception to
+# ContractError("manifest"). Keep that refusal and independently witness the same
+# exact qualified compiler/snapshot boundary; do not alter owner error policy.
+OLD_COMPILER_WITNESS = """
+import importlib.util,pathlib,subprocess,sys,tempfile
+root,source,node,python,parent=map(pathlib.Path,sys.argv[1:])
+tools=root/'tools/contracts'
+spec=importlib.util.spec_from_file_location('exact_generator',root/'scripts/contracts/generate.py')
+generator=importlib.util.module_from_spec(spec);spec.loader.exec_module(generator)
+generator._verify_tools(tools,node,python)
+generator._validate_owner_project(source,tools,node)
+generator._validate_shared_project(root/'contracts',tools,node)
+with tempfile.TemporaryDirectory(prefix='old-compiler-witness-',dir=parent) as directory:
+    stage=pathlib.Path(directory)/'stage';stage.mkdir()
+    snapshot=generator._snapshot_project(source,root/'contracts',tools,stage,node)
+    owner=snapshot/'owner'
+    result=subprocess.run([str(node),str(tools/'node_modules/@typespec/compiler/cmd/tsp.js'),
+        'compile',str(owner/'main.tsp'),'--config',str(owner.parent/'tspconfig.yaml'),
+        '--output-dir',str(stage/'compiled')],cwd=owner,
+        env={'PATH':str(node.parent),'HOME':str(stage),'LANG':'C.UTF-8','LC_ALL':'C.UTF-8','NODE_OPTIONS':''},
+        stdout=subprocess.PIPE,stderr=subprocess.PIPE,timeout=120,check=False)
+    sys.stdout.buffer.write(result.stdout);sys.stderr.buffer.write(result.stderr)
+    raise SystemExit(result.returncode)
+"""
+
+
 class Rehearsal:
     def __init__(self, config, roots, node, uv, python, scratch):
         self.config, self.roots = config, roots
@@ -508,8 +534,30 @@ class Rehearsal:
             expect_failure=True,
         )
         require(
-            not old_output.exists() and b"SignedInt64Decimal" in stdout + stderr,
-            "old refusal was not the expected absent source primitive, or produced partial output",
+            not old_output.exists() and b"ContractError: manifest" in stdout + stderr,
+            "old public generator did not cleanly refuse the new-only source",
+        )
+        old_env = self.env_for("A2")
+        compiler_refusal, compiler_stdout, compiler_stderr = self.run(
+            "signed-probe-old-compiler-witness",
+            [
+                old_env["VUORO_CONTRACT_PYTHON"],
+                "-B",
+                "-c",
+                OLD_COMPILER_WITNESS,
+                self.roots["A2"],
+                source,
+                self.node,
+                old_env["VUORO_CONTRACT_PYTHON"],
+                self.scratch,
+            ],
+            self.roots["A2"],
+            old_env,
+            expect_failure=True,
+        )
+        require(
+            b"SignedInt64Decimal" in compiler_stdout + compiler_stderr,
+            "independent exact old compiler did not identify the new-only primitive",
         )
         new_output = self.outputs / "signed-new"
         positive, _, _ = self.generate(
@@ -521,6 +569,7 @@ class Rehearsal:
         )
         return {
             "old_chain_refusal": refusal,
+            "old_exact_compiler_witness": compiler_refusal,
             "old_output_absent": True,
             "new_chain_generation": positive,
             "new_integrity_sha256": sha((new_output / "integrity.json").read_bytes()),
