@@ -1037,41 +1037,76 @@ def _member_work_application_factory(
     return make_member_application
 
 
+class _WorkTransientConnectionBudget:
+    """Bound sibling snapshots and private store leases within one composition.
+
+    This is not a deployment-wide limit across independent processes, replicas,
+    or connections used to recover the ordinary owner connection.
+    """
+
+    def __init__(self, max_connections: int = 2, acquire_timeout: float = 5.0):
+        if max_connections < 1:
+            raise ValueError("transient work connection limit must be positive")
+        if acquire_timeout < 0:
+            raise ValueError("transient work connection acquire timeout must be non-negative")
+        self._capacity = threading.BoundedSemaphore(max_connections)
+        self._acquire_timeout = acquire_timeout
+
+    @contextmanager
+    def slot(self, *, snapshot: bool = False):
+        if not self._capacity.acquire(timeout=self._acquire_timeout):
+            if snapshot:
+                from sprintctl.application import ApplicationRejection
+
+                raise ApplicationRejection(
+                    "postgres-runtime-unavailable",
+                    "transient work connection capacity unavailable; retry the operation",
+                    503,
+                )
+            raise PrivateDeliveryCapacityError(
+                "private delivery connection capacity unavailable"
+            )
+        try:
+            yield
+        finally:
+            self._capacity.release()
+
+    def snapshot_admission(self):
+        return self.slot(snapshot=True)
+
+    def bind(self, store: Any) -> None:
+        # Do not silently attach an unused dynamic attribute to an older owner
+        # adapter. Its released PgStore must declare the supported entrypoint.
+        if not hasattr(store, "snapshot_admission"):
+            raise CompositionError("pinned Sprintctl owner lacks snapshot admission support")
+        store.snapshot_admission = self.snapshot_admission
+
+
 def _bounded_store_lease_factory(
     *,
     work_pg: Any,
     work_dsn: str,
     repository_ids: frozenset[str],
+    budget: _WorkTransientConnectionBudget | None = None,
     max_connections: int = 2,
     acquire_timeout: float = 5.0,
 ) -> Callable[[str], Any]:
-    """Create private-delivery store leases with a fixed concurrent limit."""
-    if max_connections < 1:
-        raise ValueError("private delivery connection limit must be positive")
-    if acquire_timeout < 0:
-        raise ValueError("private delivery connection acquire timeout must be non-negative")
-    capacity = threading.BoundedSemaphore(max_connections)
+    """Create private-delivery store leases sharing the transient budget."""
+    if budget is None:
+        budget = _WorkTransientConnectionBudget(max_connections, acquire_timeout)
 
     @contextmanager
     def store_lease_for_repo(repo_id: str):
         if repo_id not in repository_ids:
             raise ValueError("private delivery repo is outside the hosted binding")
-        acquired = capacity.acquire(timeout=acquire_timeout)
-        if not acquired:
-            raise PrivateDeliveryCapacityError(
-                "private delivery connection capacity unavailable"
-            )
-        store = None
-        try:
+        with budget.slot():
             store = work_pg.get_connection(work_dsn)
-            store.repo_id = repo_id
-            yield store
-        finally:
             try:
-                if store is not None:
-                    store.conn.close()
+                store.repo_id = repo_id
+                budget.bind(store)
+                yield store
             finally:
-                capacity.release()
+                store.conn.close()
 
     return store_lease_for_repo
 
@@ -1087,6 +1122,7 @@ def _mount_private_recipient_delivery(
     environment_name: str,
     gateway_public_key_file: str | None,
     private_ingress_guard: Callable[[], bool] | None,
+    transient_budget: _WorkTransientConnectionBudget | None = None,
 ) -> bool:
     """Mount owner routers only after explicit, complete deployment config."""
     enabled = environ.get("VUORO_OPERATOR_REQUEST_DELIVERY_ENABLED", "false")
@@ -1134,10 +1170,13 @@ def _mount_private_recipient_delivery(
             "pinned Sprintctl adapter does not include private delivery routes"
         ) from error
 
+    if transient_budget is None:
+        raise CompositionError("private delivery requires the hosted transient connection budget")
     store_lease_for_repo = _bounded_store_lease_factory(
         work_pg=work_pg,
         work_dsn=work_dsn,
         repository_ids=repository_ids,
+        budget=transient_budget,
     )
 
     # The hosting composition must inject its trusted network guard. This
@@ -1425,6 +1464,11 @@ def create_composed_app(
         "VUORO_WORK_RUNTIME_DSN", environ, aliases=("VUORO_WORK_DSN",)
     )
 
+    transient_budget = None
+    if project_binding.environment is not None:
+        transient_budget = _WorkTransientConnectionBudget()
+        transient_budget.bind(work_store)
+
     make_member_application = _member_work_application_factory(
         work_store, WorkApplication
     )
@@ -1570,6 +1614,7 @@ def create_composed_app(
         environment_name=environment_name,
         gateway_public_key_file=gateway_key_value,
         private_ingress_guard=private_delivery_ingress_guard,
+        transient_budget=transient_budget,
     )
     # The private-app factory discards this general shell after extracting the
     # private child. Keep the bootstrap handle even when the private route is

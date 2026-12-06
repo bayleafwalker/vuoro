@@ -4,6 +4,7 @@ import hashlib
 import importlib.util
 import json
 import threading
+from contextlib import contextmanager
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -14,6 +15,7 @@ from vuoro_service.composition import (
     PrivateDeliveryCapacityError,
     _bind_work_resource_visibility,
     _bounded_store_lease_factory,
+    _WorkTransientConnectionBudget,
     _load_project_binding_for_composition,
     _load_project_bindings_file,
     _load_work_resource_observation_authorizer,
@@ -125,6 +127,7 @@ def test_private_delivery_store_leases_have_a_fixed_connection_bound() -> None:
         def __init__(self):
             self.repo_id = None
             self.conn = SimpleNamespace(close=lambda: None)
+            self.snapshot_admission = None
 
     class WorkPg:
         @staticmethod
@@ -168,6 +171,7 @@ def test_private_delivery_store_lease_capacity_timeout_does_not_open_connection(
         def __init__(self):
             self.repo_id = None
             self.conn = SimpleNamespace(close=lambda: None)
+            self.snapshot_admission = None
 
     class WorkPg:
         @staticmethod
@@ -190,6 +194,224 @@ def test_private_delivery_store_lease_capacity_timeout_does_not_open_connection(
 
     with lease("repo-b"):
         assert len(opened) == 2
+
+
+def test_shared_transient_budget_accounts_for_member_and_nested_private_snapshots():
+    from sprintctl import pg
+    from sprintctl.application import ApplicationRejection
+
+    active = set()
+    opened = []
+
+    class Connection:
+        def __init__(self):
+            active.add(self)
+            opened.append(self)
+            assert len(active) <= 2
+
+        @contextmanager
+        def transaction(self):
+            yield
+
+        @contextmanager
+        def cursor(self):
+            yield self
+
+        def execute(self, sql):
+            assert sql == "SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY"
+
+        def close(self):
+            active.remove(self)
+
+    class WorkPg:
+        @staticmethod
+        def get_connection(_dsn):
+            return pg.PgStore(Connection(), "template", connection_factory=Connection)
+
+    owner = pg.PgStore(object(), "owner", connection_factory=Connection)
+    budget = _WorkTransientConnectionBudget(max_connections=2, acquire_timeout=0.01)
+    budget.bind(owner)
+    member = _member_work_application_factory(owner, SimpleNamespace(postgres=lambda store: store))("repo-a")
+    lease = _bounded_store_lease_factory(
+        work_pg=WorkPg, work_dsn="unused", repository_ids=frozenset({"repo-b"}), budget=budget,
+    )
+    # One private store + its sibling exhaust the same budget as ordinary
+    # member snapshots. A refusal opens nothing and never retargets a store.
+    with lease("repo-b") as private:
+        with pg.repeatable_read_snapshot(private) as nested:
+            assert nested.repo_id == private.repo_id == "repo-b"
+            assert len(active) == 2
+            with pytest.raises(ApplicationRejection) as err:
+                with pg.repeatable_read_snapshot(member):
+                    pytest.fail("ordinary member snapshot exceeded shared budget")
+            assert err.value.code == "postgres-runtime-unavailable"
+            assert len(opened) == 2
+        with pg.repeatable_read_snapshot(member) as snapshot:
+            assert snapshot.repo_id == "repo-a" and len(active) == 2
+            with pytest.raises(PrivateDeliveryCapacityError), lease("repo-b"):
+                pytest.fail("private delivery exceeded shared budget")
+        assert len(active) == 1
+    assert not active and owner.repo_id == "owner"
+    with pg.repeatable_read_snapshot(member):
+        assert len(active) == 1
+    assert not active
+
+
+def test_shared_transient_budget_rejects_concurrent_third_connection_until_release():
+    from sprintctl import pg
+    from sprintctl.application import ApplicationRejection
+
+    admitted = threading.Event()
+    release = threading.Event()
+    opened = []
+    errors = []
+
+    class Connection:
+        def __init__(self):
+            opened.append(self)
+            self.closed = False
+
+        @contextmanager
+        def transaction(self):
+            yield
+
+        @contextmanager
+        def cursor(self):
+            yield self
+
+        def execute(self, _sql):
+            pass
+
+        def close(self):
+            self.closed = True
+
+    class WorkPg:
+        @staticmethod
+        def get_connection(_dsn):
+            return pg.PgStore(Connection(), "template", connection_factory=Connection)
+
+    budget = _WorkTransientConnectionBudget(max_connections=2, acquire_timeout=0.01)
+    store = pg.PgStore(object(), "ordinary", connection_factory=Connection)
+    budget.bind(store)
+    lease = _bounded_store_lease_factory(
+        work_pg=WorkPg, work_dsn="unused", repository_ids=frozenset({"private"}), budget=budget,
+    )
+
+    def snapshot_hold():
+        try:
+            with pg.repeatable_read_snapshot(store):
+                admitted.set()
+                assert release.wait(timeout=2)
+        except BaseException as exc:
+            errors.append(exc)
+
+    thread = threading.Thread(target=snapshot_hold)
+    thread.start()
+    try:
+        assert admitted.wait(timeout=2)
+        with lease("private"):
+            assert len(opened) == 2
+            with pytest.raises(ApplicationRejection), pg.repeatable_read_snapshot(store):
+                pytest.fail("a third connection was admitted")
+            assert len(opened) == 2
+    finally:
+        release.set()
+        thread.join(timeout=2)
+    assert not thread.is_alive() and not errors
+    assert all(conn.closed for conn in opened)
+    with lease("private"):
+        assert len(opened) == 3
+    assert all(conn.closed for conn in opened)
+
+
+def test_two_private_holders_with_nested_snapshots_have_bounded_refusals():
+    """Future nested paths cannot wait indefinitely while both slots are held."""
+    from sprintctl import pg
+    from sprintctl.application import ApplicationRejection
+
+    occupied = threading.Barrier(2, timeout=2)
+    attempts_finished = threading.Barrier(2, timeout=2)
+    opened = []
+    errors = []
+    refusals = []
+
+    def never_connect():
+        pytest.fail("nested connection exceeded shared capacity")
+
+    class WorkPg:
+        @staticmethod
+        def get_connection(_dsn):
+            conn = SimpleNamespace(closed=False)
+            def close():
+                conn.closed = True
+            conn.close = close
+            opened.append(conn)
+            return pg.PgStore(conn, "template", connection_factory=never_connect)
+
+    budget = _WorkTransientConnectionBudget(max_connections=2, acquire_timeout=0.01)
+    lease = _bounded_store_lease_factory(
+        work_pg=WorkPg, work_dsn="unused", repository_ids=frozenset({"a", "b"}), budget=budget,
+    )
+
+    def holder(repo_id):
+        try:
+            with lease(repo_id) as store:
+                occupied.wait()
+                with pytest.raises(ApplicationRejection) as refusal, pg.repeatable_read_snapshot(store):
+                    pytest.fail("admitted extra snapshot")
+                refusals.append(refusal.value.code)
+                # Both parents remain occupied until both attempts return.
+                attempts_finished.wait()
+        except BaseException as exc:
+            errors.append(exc)
+
+    threads = [threading.Thread(target=holder, args=(repo_id,)) for repo_id in ("a", "b")]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(timeout=3)
+        assert not thread.is_alive()
+    assert not errors and refusals == ["postgres-runtime-unavailable"] * 2
+    assert len(opened) == 2 and all(conn.closed for conn in opened)
+    with lease("a"), lease("b"):
+        assert len(opened) == 4
+    assert all(conn.closed for conn in opened)
+
+
+def test_shared_transient_budget_releases_after_open_and_body_errors():
+    from sprintctl import pg
+
+    budget = _WorkTransientConnectionBudget(max_connections=1, acquire_timeout=0)
+    owner = pg.PgStore(object(), "owner")
+    budget.bind(owner)
+
+    def fail_open():
+        raise RuntimeError("connect failure")
+
+    owner.connection_factory = fail_open
+    with pytest.raises(RuntimeError, match="connect failure"), pg.repeatable_read_snapshot(owner):
+        pytest.fail("failed connection should never yield")
+
+    closed = []
+
+    class WorkPg:
+        @staticmethod
+        def get_connection(_dsn):
+            return pg.PgStore(SimpleNamespace(close=lambda: closed.append(True)), "template")
+
+    lease = _bounded_store_lease_factory(
+        work_pg=WorkPg, work_dsn="unused", repository_ids=frozenset({"repo-b"}), budget=budget,
+    )
+    with pytest.raises(RuntimeError, match="body failure"), lease("repo-b"):
+        raise RuntimeError("body failure")
+    assert closed == [True]
+    with budget.snapshot_admission():
+        pass
+
+
+def test_hosted_budget_refuses_owner_without_snapshot_admission_contract():
+    with pytest.raises(CompositionError, match="lacks snapshot admission"):
+        _WorkTransientConnectionBudget().bind(SimpleNamespace())
 
 
 def test_checked_in_manifest_pins_work_audit_and_knowledge() -> None:
@@ -357,7 +579,7 @@ def test_checked_in_adapter_artifact_urls_are_source_named_or_exact_semver_relea
 
 
 def test_checked_in_work_pin_is_the_schema35_archive_release() -> None:
-    # Sprintctl 0.31.1 preserves schema35 and fixes typed snapshot rejections.
+    # Sprintctl 0.31.2 preserves schema35 and adds bounded snapshot admission.
     # Source, wheel URL and digest advance together.
     pin = CompositionManifest.load(ROOT / "composition" / "adapter-pins.json").pin("work")
     assert (
@@ -366,16 +588,16 @@ def test_checked_in_work_pin_is_the_schema35_archive_release() -> None:
         pin.api_version,
         pin.schema_version,
     ) == (
-        "8f7cf490ef281a2800fb86ff3bc2d7ad49dbcbaf",
-        "0.31.1",
+        "16871f4aa38b0cf74b3e5fde64e65c11fe269761",
+        "0.31.2",
         "work-api/v1",
         "work-schema/v1",
     )
     assert pin.artifact_url.endswith(
-        "/v0.31.1/sprintctl-0.31.1-py3-none-any.whl"
+        "/v0.31.2/sprintctl-0.31.2-py3-none-any.whl"
     )
     assert pin.artifact_sha256 == (
-        "875fe535477e241e190d25b99368c06713516282ad108ec431c23f89a2d3da56"
+        "a9ac9a9f81ceefb22556954901279a768d961a8d6ae484ccd1ad43eb21999074"
     )
     assert [
         (item.lock_id, item.lock_kind, item.distribution, item.distribution_version)

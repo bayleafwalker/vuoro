@@ -349,8 +349,9 @@ def test_private_delivery_app_closes_bootstrap_store_on_disabled_and_enabled_pat
     assert closed == [True]
 
 
+@pytest.mark.parametrize("hosted", [False, True])
 def test_private_delivery_factory_closes_store_when_real_composition_mount_is_disabled(
-    monkeypatch,
+    monkeypatch, hosted,
 ):
     import sys
     from types import ModuleType
@@ -358,7 +359,7 @@ def test_private_delivery_factory_closes_store_when_real_composition_mount_is_di
     from vuoro_service import composition
 
     closed = []
-    work_store = SimpleNamespace(conn=SimpleNamespace(close=lambda: closed.append(True)))
+    work_store = SimpleNamespace(conn=SimpleNamespace(close=lambda: closed.append(True)), snapshot_admission=None)
     work_application = SimpleNamespace(
         served_runtime_ready=lambda: None,
         resolve_run_delegation_digest=lambda _digest: None,
@@ -434,7 +435,7 @@ def test_private_delivery_factory_closes_store_when_real_composition_mount_is_di
         composition,
         "_load_project_binding_for_composition",
         lambda *_args, **_kwargs: SimpleNamespace(
-            environment=None,
+            environment="test" if hosted else None,
             repo_ids=("repo",),
             project_id="project",
             home_repo="repo",
@@ -446,11 +447,29 @@ def test_private_delivery_factory_closes_store_when_real_composition_mount_is_di
     )
     monkeypatch.setattr(composition, "_validate_identity_mode", lambda *_args, **_kwargs: None)
     monkeypatch.setattr(composition, "load_identities", lambda *_args, **_kwargs: object())
-    monkeypatch.setattr(
-        composition,
-        "compose_authorized_project_application",
-        lambda *_args, **_kwargs: SimpleNamespace(invoke=lambda *_args: None),
-    )
+    monkeypatch.setattr(composition, "_gateway_assertion_resolver", lambda *_args, **_kwargs: object())
+    members = []
+
+    def compose_project(*_args, make_member_application, **_kwargs):
+        make_member_application("repo")
+        return SimpleNamespace(invoke=lambda *_args: None)
+
+    original_factory = composition._member_work_application_factory
+
+    def capture_member(store, application_type):
+        def make_member(repo_id):
+            # The production factory calls the adapter with an independent
+            # fixed-scope store; capture that actual store, not its template.
+            class CapturingApplication:
+                @staticmethod
+                def postgres(scoped_store):
+                    members.append(scoped_store)
+                    return application_type.postgres(scoped_store)
+            return original_factory(store, CapturingApplication)(repo_id)
+        return make_member
+
+    monkeypatch.setattr(composition, "_member_work_application_factory", capture_member)
+    monkeypatch.setattr(composition, "compose_authorized_project_application", compose_project)
     monkeypatch.setattr(composition, "_pg_connection_factory", lambda _dsn: object())
     monkeypatch.setattr(composition, "_compose_knowledge", lambda *_args: SimpleNamespace(state="compatible"))
     monkeypatch.setattr(
@@ -462,7 +481,7 @@ def test_private_delivery_factory_closes_store_when_real_composition_mount_is_di
     monkeypatch.setattr(
         composition,
         "_mount_private_recipient_delivery",
-        lambda *_args, **_kwargs: mounted.append(False) or False,
+        lambda *_args, **kwargs: mounted.append(kwargs["transient_budget"]) or False,
     )
     env = {
         "VUORO_ENVIRONMENT_NAME": "test",
@@ -478,10 +497,19 @@ def test_private_delivery_factory_closes_store_when_real_composition_mount_is_di
         "VUORO_ADAPTER_WHEEL_DIR": "/tmp/wheels",
         "VUORO_INSTALLED_COMPOSITION_PATH": "/tmp/installed.json",
     }
+    if hosted:
+        del env["VUORO_IDENTITIES_FILE"]
+        env.update(VUORO_GATEWAY_PUBLIC_KEY_FILE="/tmp/fixture-public-key.pem", VUORO_WORKSPACE_ID="ws-fixture")
     for name, value in env.items():
         monkeypatch.setenv(name, value)
 
     with pytest.raises(CompositionError, match="listener is disabled"):
         composition.create_private_delivery_app()
-    assert mounted == [False]
+    assert len(mounted) == len(members) == 1
+    assert members[0].repo_id == "repo"
+    if hosted:
+        assert mounted[0] is work_store.snapshot_admission.__self__
+        assert members[0].snapshot_admission is work_store.snapshot_admission
+    else:
+        assert mounted[0] is work_store.snapshot_admission is members[0].snapshot_admission is None
     assert closed == [True]
