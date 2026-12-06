@@ -1,0 +1,13 @@
+{
+  "candidate_pyproject_sha256": "62d3abd06b5f36de52a4e099fe0874e77a6c0895664a9b7b3cd9eaefdcd926f5",
+  "candidate_uv_lock_sha256": "f2833beb5fd3eda743b9676c9387ceb95bd835ea4904f6f2166c3ffe12ec4bf4",
+  "wheels": {
+    "openapi_python_client-0.30.0-py3-none-any.whl": "c9383be7b19d65ba20537d8a1325a162ba737e835034f9e52416fb43bc64e561",
+    "httpcore2-2.18.0-py3-none-any.whl": "6e41b9eb2ab5ec4a295cdb5aafe829bc927870fea18c08b68a59e38401727486",
+    "httpx2-2.18.0-py3-none-any.whl": "38208e71fc37da11d103abdcfa47811d3c18eb0f4d1bcab87c7734fc8857e9bf",
+    "httpx2_jsfetch-1.0-py3-none-any.whl": "cb916b707601e69a07721aabc8f3f6659be3a6893bc1ff5c6f9e02241df2da32",
+    "truststore-0.10.5-py3-none-any.whl": "9aaaedaefaf06d8b206278cf8b5012bc897f485a874503501e12d776df78951c"
+  },
+  "linuxExcluded": ["httpx2_jsfetch-1.0-py3-none-any.whl"],
+  "sourceLockDiff": {"openapi-python-client": ["0.29.1", "0.30.0"], "httpcore2": [null, "2.18.0"], "httpx2": [null, "2.18.0"], "httpx2-jsfetch": [null, "1.0"], "truststore": [null, "0.10.5"]}
+}
