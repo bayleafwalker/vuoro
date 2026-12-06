@@ -595,7 +595,7 @@ def main():
     runner = Rehearsal(
         config,
         roots,
-        args.node.resolve(),
+        args.node.absolute(),
         args.uv.resolve(),
         args.python.resolve(),
         scratch,
