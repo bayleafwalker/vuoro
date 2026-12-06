@@ -1,0 +1,24 @@
+{
+  "scope": "Isolated candidate-only openapi-python-client version upgrade and exact rollback; no production pin edits or live use",
+  "base_commit": "437ddacbaed405c376746e06c6e49e8e294bdbe2",
+  "candidate": {
+    "name": "openapi-python-client",
+    "old_version": "0.29.1",
+    "new_version": "0.30.0",
+    "wheel_sha256": "c9383be7b19d65ba20537d8a1325a162ba737e835034f9e52416fb43bc64e561",
+    "release_source_commit": "46a4340cf4dbf945a476a70f7a0a2c9eeb4f0156",
+    "registry": "https://pypi.org/project/openapi-python-client/0.30.0/",
+    "declared_license": "MIT",
+    "declared_python": ">=3.11,<4.0",
+    "release_status": "latest non-yanked release observed; explicit support lifecycle not established"
+  },
+  "acceptance": [
+    "A1 and A2 pristine same canonical base, independently frozen original dependency install, exact owner artifact checks, actual generator write and default check, full byte-identical inventories",
+    "B isolated candidate changes to pyproject, resolved pinned lock, artifact manifest and corresponding source guard hashes only; unmodified owner guard must reject before candidate pin changes; no guard weakening",
+    "Record complete dependency lock changes; retain all unaffected versions; no unrelated upgrades; record hashes and candidate license/support metadata; if unapproved or unverifiable transitive packages appear stop",
+    "Candidate actual frozen install, actual generator write and default check, identical common operation/path and schema closure, original/candidate cross-version Python SDK/owner matrix and rollback owner matrix when generation succeeds",
+    "Preserve candidate failure as measured incompatibility, restore and verify A2 even if candidate fails; never claim full qualification from failure"
+  ],
+  "probe": "Reuse exact local_chain_rehearsal_plan.json common probe and local_chain_probe_oracle.py; same source and synthetic inputs",
+  "pins": "Reuse exact runtimes and unchanged npm lock from canonical owner; candidate not published or production-qualified"
+}
