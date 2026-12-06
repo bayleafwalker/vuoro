@@ -1,0 +1,40 @@
+{
+  "schema": "ec00-unary-operational-workload/v1",
+  "predeclaredOn": "2026-12-06",
+  "fixtureSource": "7df1efb526084d24380064509f517ec725b997d8",
+  "scope": "Disposable OA owner transaction/read/durable-cursor proxy for EC01 command/query/observation; not a deployed EC01 population",
+  "arms": [
+    "http-v2-json",
+    "grpc-protobuf",
+    "connect-protobuf"
+  ],
+  "armOrderByRepetition": [
+    ["http-v2-json", "grpc-protobuf", "connect-protobuf"],
+    ["grpc-protobuf", "connect-protobuf", "http-v2-json"],
+    ["connect-protobuf", "http-v2-json", "grpc-protobuf"]
+  ],
+  "repetitionsPerArm": 3,
+  "serialWarmupCycles": 5,
+  "serialMeasuredCycles": 30,
+  "loadWorkers": 4,
+  "loadWarmupCyclesPerWorker": 2,
+  "loadMeasuredCyclesPerWorker": 10,
+  "coldClientReconnectsPerRepetition": 3,
+  "freshServerInstanceRestartsPerRepetition": 1,
+  "readPageLimit": 2,
+  "objectiveUtf8Bytes": 256,
+  "timeoutSecondsPerCall": 5,
+  "timeoutSecondsPerRepetition": 180,
+  "method": {
+    "serial": "one fresh SQLite owner per repetition; seed deterministic request identities above JS safe integer; one valid CAS revision, one typed request read, one durable cursor page per cycle; distinct idempotency key per revision",
+    "reconnect": "fresh server instance over same SQLite owner, fresh client per repeat; replay final measured serial input cursor and require identical ordered page and no owner changes",
+    "load": "four independent request identities, separate generated client per worker, warmup before barrier, ten concurrent CAS/read cycles each; drain durable cursor after load and match ordered persisted event rows",
+    "latency": "generated call wall-clock milliseconds including serialization/response parsing; excludes request construction and post-return body-size calculation; cold reconnect includes client setup and close; server restart is separately timed",
+    "payloadBytes": "HTTP actual serialized message body bytes captured by httpx request hook and returned response content; gRPC/Connect uncompressed protobuf message serialization lengths (no framing, headers, URI/query, TLS or network traffic accounting)",
+    "resources": "whole isolated client+server process user/system CPU time deltas during each measured stage; Linux ru_maxrss KiB high-water including interpreter/imports/startup, not transport-only memory; report per repetition",
+    "statistics": "per-operation sample count, median p50, nearest-rank p95, minimum, maximum, arithmetic mean, sample standard deviation; retain repetitions and pooled samples",
+    "semanticGate": "all calls successful; verify CAS result/read/page semantics, exact replay, persisted owner request/event/idempotency coverage and common logical-state digest; no rejected iteration silently omitted",
+    "runtimes": "exact candidate uv.lock package versions and CPython 3.13.16; no generation or native-language runtime substitution; public locked artifacts restored before execution; no network package access during measurement",
+    "exclusions": "no actual ingress/TLS/authentication/provider effects, live workloads, streaming/SSE, four-language performance, generation/build comparison, maintenance effort or speedup/architecture decision"
+  }
+}
