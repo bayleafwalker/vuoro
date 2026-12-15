@@ -3,6 +3,11 @@
 Modular HTTP and process shell that composes immutable, released owner
 adapters. Domain state machines and migrations remain in their owner packages.
 
+Service 0.1.115 starts the private operator-request delivery listener with
+routers included by FastAPI. The listener checks the three owner POST routes
+before binding to loopback. The release includes MCP Edge 0.1.12 and Sprintctl
+0.31.4 with Work schemas 32–35. Upgrading from 0.1.114 requires no schema migration.
+
 Service 0.1.114 includes MCP Edge 0.1.12. Clients with multi-repository grants
 can select an authorized repository in `register_run`. Cloud deployments
 with invocation journal admission need a gateway that accepts this tool
