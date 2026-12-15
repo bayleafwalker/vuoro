@@ -36,7 +36,8 @@ pytestmark = pytest.mark.essential_safety
 
 # Runtime catalog includes compatibility-derived owner features; the registration-only
 # catalog gate has a separate revision.
-CATALOG_REVISION = '16e642c4c7a03d12fb737ba9c92d9d699308d5d929b6e3ba4c220aca66d10f65'
+# Sprintctl 0.31.4 tightens ten operator-request input schema patterns.
+CATALOG_REVISION = '713b0d9d46d1056a0cdd12c51d80c61d593faceb7d97a271b725d1d8f0d87795'
 CATALOG_TOTAL = 157
 INBOX_OPERATIONS = ('work.agent.register-v1', 'work.agent.observe-v1', 'work.agent.retire-v1',
                     'work.agent.list-v1', 'work.agent.describe-v1', 'work.message.send-v1',
