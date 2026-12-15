@@ -73,7 +73,7 @@ client --OAuth--> vuoro.cloud gateway --X-Vuoro-Identity + X-Request-Id--> POST 
 | `explain_acceptance` `{intent_id: bounded identifier}` | effect-read and read | `work.effect.get` and `work:read` | effect, Release, Decision and lease owner reads | redacted P1 link explanation, explicit unavailable sources and missing links; authorizes no effect |
 | `preview_acceptance` `{intent_id, revision, canonical_intent_digest, artifact_sha256, verification_ref?}` | effect-read and read | `work.effect.get` and `work:read` | `work.effect.acceptance-snapshot-v1` | bounded exact-artifact owner snapshot; authorizes no effect |
 | `preview_effect` `{intent_id}` | effect-read and read | `work.effect.get` and `work:read` | `work.effect.preview-v1` | static declared-change counts and receipt indicators; paths and repository string are withheld; authorizes no effect |
-| `read_work_delta` `{run_id, item_id, checkpoint?, limit?, cursor?, after_note_id?, after_chain_seq?}` | read | `work:read` | `work.run.continuation-delta-v1` | bounded current owner facts for the explicitly named owned run and item; authorizes no action |
+| `read_work_delta` `{run_id, item_id, repo_id?, checkpoint?, limit?, cursor?, after_note_id?, after_chain_seq?}` | read | `work:read` | `work.run.continuation-delta-v1` | bounded current owner facts for the explicitly named owned run and item; authorizes no action |
 | `make_work_link` `{run_id, item_id}` | read | `work:read` | `work.run.continuation-delta-v1` | canonical `vuoro-work://link/v1/` locator with the selected item, predecessor run and optional owner checkpoint |
 | `read_work_link` `{run_id, work_link}` | read | `work:read` | `work.run.continuation-delta-v1` | unchanged continuation delta for the current caller's own successor run; parses locally and never fetches the locator |
 | `inspect_work_link` `{work_link}` | read | `work:read` | local canonical decode | predecessor run and item identifiers for successor setup, with owner facts marked `UNKNOWN`; authorizes no action |
@@ -85,6 +85,10 @@ fallback. These request schemas intentionally require the exact artifact digest
 for previews and an explicit item plus the new complete checkpoint shape for
 deltas. Existing clients using earlier request shapes must be requalified
 against the new catalog and owner composition before use.
+
+For `read_work_delta`, include `repo_id` when the grant covers multiple
+repositories. The edge checks it against the current grant and forwards it in
+the owner invocation envelope.
 
 `explain_acceptance` appears only when all four required owner operations are
 advertised as reads. It uses the caller's assertion for each read, refuses a

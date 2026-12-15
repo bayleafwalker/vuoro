@@ -9,11 +9,13 @@ from typing import Any
 import httpx
 import pytest
 
+from edge_support import FakeShell, assertion, call, edge_client, identity_headers, rpc
 from vuoro_mcp_edge.errors import WorkSourceUnavailable
 from vuoro_mcp_edge.read_tools import (
     ACCEPTANCE_SNAPSHOT, CONTINUATION_DELTA, build_toolset,
 )
 from vuoro_mcp_edge.runs import UnavailableRunRegistry
+from vuoro_mcp_edge.server import MCP_PATH
 from vuoro_mcp_edge.toolsets import ToolFailure, ToolsetContext
 from vuoro_mcp_edge.work_source import ForwardedIdentity
 
@@ -94,6 +96,35 @@ def test_delta_requires_explicit_run_and_item_and_maps_one_owner_call():
     assert source.calls == [(CONTINUATION_DELTA, args, REPO)]
     with pytest.raises(ToolFailure, match="explicit work item"):
         tool.parse({"run_id": RUN_ID})
+
+
+def test_delta_selects_an_authorized_repository_without_changing_owner_arguments(keys):
+    repo_ids = ("repo-a", "repo-b")
+    owner_result = source_delta() | {"repo_id": "repo-b"}
+    source = OwnerSource({CONTINUATION_DELTA: owner_result})
+    toolset = build_toolset(ToolsetContext(env={}, work_source=source, runs=UnavailableRunRegistry()))
+    client = edge_client(keys[0], FakeShell(), toolsets=(toolset,), allowed_repo_ids=frozenset(repo_ids))
+
+    def post(body, authorized=repo_ids):
+        signed = assertion(keys[1], authorities=["work:read"], repo_ids=list(authorized))
+        response = client.post(MCP_PATH, headers=identity_headers(signed), json=body)
+        assert response.status_code == 200
+        return response.json()["result"]
+
+    definition = next(tool for tool in post(rpc("tools/list"))["tools"] if tool["name"] == "read_work_delta")
+    assert definition["inputSchema"]["properties"]["repo_id"]["type"] == "string"
+    assert "repo_id" not in definition["inputSchema"]["required"]
+
+    arguments = {"run_id": RUN_ID, "item_id": 7, "limit": 4}
+    for selection, code in (({}, "repo-id-required"), ({"repo_id": "outside"}, "repo-not-authorized")):
+        result = post(call("read_work_delta", arguments | selection))
+        assert result["structuredContent"]["error"]["code"] == code
+        assert source.calls == []
+
+    selected = post(call("read_work_delta", arguments | {"repo_id": "repo-b"}))
+    single_repo = post(call("read_work_delta", arguments), authorized=("repo-b",))
+    assert selected["structuredContent"] == single_repo["structuredContent"] == owner_result["delta"]
+    assert source.calls == [(CONTINUATION_DELTA, arguments, "repo-b")] * 2
 
 
 def test_legacy_delta_request_without_explicit_item_fails_closed():

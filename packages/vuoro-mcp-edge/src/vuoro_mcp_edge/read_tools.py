@@ -132,6 +132,10 @@ _DELTA = {
         "returned unchanged."
     ),
     "inputSchema": {"type": "object", "properties": {
+        "repo_id": {
+            "type": "string", "minLength": 1,
+            "description": "Authorized repository. Required when multiple repositories are authorized.",
+        },
         "run_id": {"type": "string", "pattern": RUN_ID.pattern},
         "item_id": {"type": "integer", "minimum": 1},
         "checkpoint": {"type": "object", "properties": {
