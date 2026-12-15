@@ -1,0 +1,26 @@
+{
+  "fixedNativeDefaultTransport": {
+    "client": "httpx2.Client",
+    "httpx2": "2.18.0",
+    "response": {
+      "ok": true
+    },
+    "server": [
+      [
+        "GET",
+        "/ping"
+      ]
+    ],
+    "transport": "httpx2.HTTPTransport"
+  },
+  "fixedWheelSha256": "eda65cfba217151cd0e4255d840069f68aea02fff1ce528dca261dd8b07e7d43",
+  "generator": "openapi-python-client version: 0.30.0",
+  "httpx2": "2.18.0",
+  "httpx2WheelSha256": "38208e71fc37da11d103abdcfa47811d3c18eb0f4d1bcab87c7734fc8857e9bf",
+  "noFixImportError": "ModuleNotFoundError: No module named 'httpx2'",
+  "noFixImportExitCode": 1,
+  "noFixWheelSha256": "4352e6150ff32d8c72f4d15827efbd70f70d21d03ebc4a394bf555441fedf98b",
+  "python": "Python 3.13.16",
+  "scope": "isolated generated-client wheel probe; not canonical Vuoro SDK packaging or full EC-00 qualification",
+  "sourceWheelSha256": "0f51e2d51fe5e34a89b54cef9e592d683442b85a28f3eb036bb42737289ac569"
+}
