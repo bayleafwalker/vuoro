@@ -3,6 +3,11 @@
 Modular HTTP and process shell that composes immutable, released owner
 adapters. Domain state machines and migrations remain in their owner packages.
 
+Service 0.1.113 includes MCP Edge 0.1.11. Clients with multi-repository grants
+can select an authorized repository in `read_work_delta`. Sprintctl 0.31.4
+still serves Work schemas 32–35, and upgrading from 0.1.112 requires no
+schema migration.
+
 Service 0.1.112 pins Sprintctl 0.31.4 to align the operator-request catalog
 with the owner’s key validation. It uses the existing Work35 schema and
 supports Work32–35.
