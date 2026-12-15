@@ -925,7 +925,7 @@ _REGISTER_RUN_DEFINITION: dict[str, Any] = {
     "title": "Register a run",
     "description": (
         "Mints a run handle (run_id) bound to your identity: principal, "
-        "workspace and the one repository your assertion authorizes. "
+        "workspace and one authorized repository. "
         "harness_id, harness_build, model_id, recipe_id and observed_profile "
         "compose the run's manifest -- what produced it -- addressable "
         "later by run_id from append_evidence and write_session_note. "
@@ -937,6 +937,11 @@ _REGISTER_RUN_DEFINITION: dict[str, Any] = {
     "inputSchema": {
         "type": "object",
         "properties": {
+            "repo_id": {
+                "type": "string",
+                "minLength": 1,
+                "description": "Select an authorized repository when your grant covers more than one.",
+            },
             "harness_id": {
                 "type": "string",
                 "minLength": 1,
