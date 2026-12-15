@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from copy import deepcopy
 import json
 from pathlib import Path
 import tempfile
@@ -15,8 +16,24 @@ from vuoro_workspace.vuoro_adapter import KnowledgeApplication, register_knowled
 
 
 EXPECTED_TOTAL = 157
-EXPECTED_REVISION = "da5028e71607f97c28d763642df04afbc05a702f4e3c4d934cb82ceafa833886"
+EXPECTED_REVISION = "8170f50fa138f19d36b311600f8ba14562838019d8e16e7e53d21147e538f39c"
 EXPECTED_DOMAIN_COUNTS = {"work": 133, "audit": 5, "knowledge": 19}
+
+# Sprintctl 0.31.4 changed only the end anchor on these input properties.
+STRICT_IDEMPOTENCY_OPERATIONS = frozenset({
+    "work.request.attest-v1",
+    "work.request.continuation-receipt-v1",
+    "work.request.decline-v1",
+    "work.request.dependent-add-v1",
+    "work.request.dependent-withdraw-v1",
+    "work.request.progress-v1",
+    "work.request.publish-v1",
+    "work.request.report-performed-v1",
+    "work.request.revise-v1",
+    "work.request.supersede-v1",
+})
+STRICT_IDEMPOTENCY_PATTERN = r"^[A-Za-z0-9._:-]{8,128}(?![\s\S])"
+LEGACY_IDEMPOTENCY_PATTERN = r"^[A-Za-z0-9._:-]{8,128}$"
 
 REVIEWED_ADDITIONS = {
     "work.item.create-v1": "a0498424a8d4380269b1d07b78a204f09aaf443a7b6aced84e2c7b710dc79954",
@@ -68,8 +85,20 @@ def main() -> int:
     assert additions == REVIEWED_ADDITIONS, additions
     legacy_catalog = {
         **catalog,
-        "operations": [entry for entry in catalog["operations"] if entry["name"] not in REVIEWED_ADDITIONS],
+        "operations": deepcopy([
+            entry for entry in catalog["operations"] if entry["name"] not in REVIEWED_ADDITIONS
+        ]),
     }
+    # Reverse only the reviewed change before checking the historical descriptors.
+    normalized = set()
+    for entry in legacy_catalog["operations"]:
+        name = entry["name"]
+        if name in STRICT_IDEMPOTENCY_OPERATIONS:
+            key_schema = entry["input_schema"]["properties"]["idempotency_key"]
+            assert key_schema["pattern"] == STRICT_IDEMPOTENCY_PATTERN, name
+            key_schema["pattern"] = LEGACY_IDEMPOTENCY_PATTERN
+            normalized.add(name)
+    assert normalized == STRICT_IDEMPOTENCY_OPERATIONS
     baseline = json.loads(guard.BASELINE.read_text())
     review = json.loads(guard.REVIEW.read_text())
     guard.validate(legacy_catalog, baseline, review)

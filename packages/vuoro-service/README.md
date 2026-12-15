@@ -3,6 +3,10 @@
 Modular HTTP and process shell that composes immutable, released owner
 adapters. Domain state machines and migrations remain in their owner packages.
 
+Service 0.1.112 pins Sprintctl 0.31.4 to align the operator-request catalog
+with the owner’s key validation. It uses the existing Work35 schema and
+supports Work32–35.
+
 Service 0.1.111 pins Sprintctl 0.31.2 for bounded hosted snapshot and private-delivery connections. Work35, accepted Work32–35, and the operation catalog remain unchanged; no schema migration is required from 0.1.110.
 
 Service 0.1.110 pins Sprintctl 0.31.1 to preserve typed rejections across

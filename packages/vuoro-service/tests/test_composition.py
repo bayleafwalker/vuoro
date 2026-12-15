@@ -587,26 +587,26 @@ def test_checked_in_adapter_artifact_urls_are_source_named_or_exact_semver_relea
         assert pin.source_revision[:7] in tag or exact_owner_semver
 
 
-def test_checked_in_work_pin_is_the_schema35_archive_release() -> None:
-    # Sprintctl 0.31.2 preserves schema35 and adds bounded snapshot admission.
-    # Source, wheel URL and digest advance together.
-    pin = CompositionManifest.load(ROOT / "composition" / "adapter-pins.json").pin("work")
+@pytest.mark.parametrize("manifest_name", ["adapter-pins.json", "lane-adapter-pins.json"])
+def test_checked_in_work_pin_is_the_schema35_release(manifest_name: str) -> None:
+    # Sprintctl 0.31.4 aligns catalog key validation while preserving Work35.
+    pin = CompositionManifest.load(ROOT / "composition" / manifest_name).pin("work")
     assert (
         pin.source_revision,
         pin.distribution_version,
         pin.api_version,
         pin.schema_version,
     ) == (
-        "16871f4aa38b0cf74b3e5fde64e65c11fe269761",
-        "0.31.2",
+        "27a411fbd19a18ada5e7d36aeb448c82b970d528",
+        "0.31.4",
         "work-api/v1",
         "work-schema/v1",
     )
     assert pin.artifact_url.endswith(
-        "/v0.31.2/sprintctl-0.31.2-py3-none-any.whl"
+        "/v0.31.4/sprintctl-0.31.4-py3-none-any.whl"
     )
     assert pin.artifact_sha256 == (
-        "a9ac9a9f81ceefb22556954901279a768d961a8d6ae484ccd1ad43eb21999074"
+        "91f06222e1ea5d4c89f553be7fc2d2d6f335ebe59d35a26e9a9bbebb6a3de881"
     )
     assert [
         (item.lock_id, item.lock_kind, item.distribution, item.distribution_version)
