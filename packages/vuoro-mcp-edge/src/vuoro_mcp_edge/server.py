@@ -601,7 +601,9 @@ def create_edge_app(
                 "authority-required",
                 f"the caller's assertion lacks the {scope} scope authority",
             )
-        named_repository = name in {"create_task", "claim_work", "heartbeat", "report_outcome"}
+        named_repository = name in {
+            "create_task", "claim_work", "heartbeat", "report_outcome", "read_work_delta",
+        }
         selected_repo_id = None
         if named_repository:
             selected_repo_id = _repo_argument(arguments)
