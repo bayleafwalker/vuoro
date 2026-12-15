@@ -1059,7 +1059,7 @@ provides-extras = ["test"]
 
 [[package]]
 name = "vuoro-mcp-edge"
-version = "0.1.11"
+version = "0.1.12"
 source = { editable = "packages/vuoro-mcp-edge" }
 dependencies = [
     { name = "httpx" },
@@ -1113,7 +1113,7 @@ provides-extras = ["test"]
 
 [[package]]
 name = "vuoro-service"
-version = "0.1.113"
+version = "0.1.114"
 source = { editable = "packages/vuoro-service" }
 dependencies = [
     { name = "cryptography" },

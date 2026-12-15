@@ -3,6 +3,13 @@
 Modular HTTP and process shell that composes immutable, released owner
 adapters. Domain state machines and migrations remain in their owner packages.
 
+Service 0.1.114 includes MCP Edge 0.1.12. Clients with multi-repository grants
+can select an authorized repository in `register_run`. Cloud deployments
+with invocation journal admission need a gateway that accepts this tool
+argument. The existing gateway request format remains supported. Sprintctl
+0.31.4 serves Work schemas 32–35, and upgrading from 0.1.113 requires no
+schema migration.
+
 Service 0.1.113 includes MCP Edge 0.1.11. Clients with multi-repository grants
 can select an authorized repository in `read_work_delta`. Sprintctl 0.31.4
 still serves Work schemas 32–35, and upgrading from 0.1.112 requires no
