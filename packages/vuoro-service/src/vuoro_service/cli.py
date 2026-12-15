@@ -87,10 +87,21 @@ def serve_private_delivery_app(app) -> None:
         "/internal/operator-request-delivery/v1/resolve",
         "/internal/operator-request-delivery/v1/receipts",
     }
-    routes = {
-        route.path for route in getattr(app, "routes", ()) if hasattr(route, "path")
+    routes = getattr(app, "routes", ())
+    # Newer FastAPI retains included routers as a tree. Use its effective
+    # paths, including prefixes and routes excluded from the OpenAPI schema.
+    try:
+        from fastapi.routing import iter_route_contexts
+    except ImportError:
+        route_contexts = list(routes)
+    else:
+        route_contexts = list(iter_route_contexts(routes))
+    post_paths = {
+        getattr(route, "path", None)
+        for route in route_contexts
+        if getattr(route, "methods", None) == {"POST"}
     }
-    if routes != expected_routes:
+    if len(route_contexts) != len(expected_routes) or post_paths != expected_routes:
         raise ValueError("private listener requires the exact owner-only route set")
 
     uvicorn.run(
