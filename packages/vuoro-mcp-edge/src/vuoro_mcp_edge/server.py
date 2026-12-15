@@ -603,6 +603,7 @@ def create_edge_app(
             )
         named_repository = name in {
             "create_task", "claim_work", "heartbeat", "report_outcome", "read_work_delta",
+            "register_run",
         }
         selected_repo_id = None
         if named_repository:
@@ -619,7 +620,6 @@ def create_edge_app(
             parse, run = tools[name]
             parsed = parse(arguments)
         # Repository selection stays outside the versioned owner arguments.
-        # Journal admission reads register_run's selector from outer params.
         if name in tools:
             selected_repo_id = parsed[1]
         if name == "register_run":
@@ -628,13 +628,16 @@ def create_edge_app(
                     "register_run accepts only arguments and an outer repo_id"
                 )
             if "repo_id" in params:
-                selected_repo_id = _repo_argument({"repo_id": params["repo_id"]})
+                outer_repo_id = _repo_argument(params)
+                if selected_repo_id is not None and selected_repo_id != outer_repo_id:
+                    raise _invalid_params("repo_id must agree in arguments and outer params")
+                selected_repo_id = outer_repo_id
         forwarded = _forwarded(
             identity,
             assertion,
             request_id,
             selected_repo_id,
-            require_named_repo=name in tools or named_repository or name == "register_run",
+            require_named_repo=name in tools or named_repository,
         )
         try:
             structured = await run(parsed, forwarded)

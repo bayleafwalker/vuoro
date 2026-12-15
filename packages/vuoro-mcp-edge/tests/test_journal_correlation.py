@@ -81,14 +81,32 @@ def _app(keys, allowed_repos: frozenset[str], runs: _CapturingRuns):
 
 
 @pytest.mark.anyio
-async def test_register_uses_outer_repo_without_changing_owner_arguments_or_claim_authority(
-    keys,
+@pytest.mark.parametrize("selector", ["argument", "outer", "both"])
+async def test_register_routes_to_one_signed_repo_with_the_same_owner_arguments(
+    keys, selector,
 ):
     runs = _CapturingRuns()
     app = _app(keys, frozenset({"repo-a", "repo-b"}), runs)
+    arguments = _manifest()
+    params = {}
+    if selector in {"argument", "both"}:
+        arguments["repo_id"] = "repo-b"
+    if selector in {"outer", "both"}:
+        params["repo_id"] = "repo-b"
     async with httpx.AsyncClient(
         transport=httpx.ASGITransport(app=app), base_url="http://edge"
     ) as client:
+        discovery = await client.post(
+            MCP_PATH,
+            headers=identity_headers(
+                assertion(
+                    keys[1],
+                    authorities=["work:evidence"],
+                    repo_ids=["repo-a", "repo-b"],
+                )
+            ),
+            json={"jsonrpc": "2.0", "id": 2, "method": "tools/list"},
+        )
         response = await client.post(
             MCP_PATH,
             headers=identity_headers(
@@ -100,8 +118,14 @@ async def test_register_uses_outer_repo_without_changing_owner_arguments_or_clai
                     attempt_id="att_01ARZ3NDEKTSV4RRFFQ69G5FAV",
                 )
             ),
-            json=_call(_manifest(), repo_id="repo-b"),
+            json=_call(arguments, **params),
         )
+    [register] = [
+        tool for tool in discovery.json()["result"]["tools"] if tool["name"] == "register_run"
+    ]
+    schema = register["inputSchema"]
+    assert schema["properties"]["repo_id"]["type"] == "string"
+    assert "repo_id" not in schema["required"]
     result = response.json()["result"]
     assert result["isError"] is False, result
     assert result["structuredContent"]["run_id"] == "run_01ARZ3NDEKTSV4RRFFQ69G5FAV"
@@ -120,6 +144,35 @@ async def test_register_uses_outer_repo_without_changing_owner_arguments_or_clai
         registered["binding"].principal_id
         == "vuoro-cloud-control:01K44444444444444444444444:0"
     )
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    ("repo_id", "outer", "code"),
+    [
+        ("repo-a", {"repo_id": "repo-b"}, "invalid-params"),
+        (None, {}, "invalid-params"),
+        ("", {}, "invalid-params"),
+        ("repo-c", {}, "repo-not-authorized"),
+    ],
+)
+async def test_register_refuses_invalid_or_unauthorized_repo_arguments(keys, repo_id, outer, code):
+    runs = _CapturingRuns()
+    app = _app(keys, frozenset({"repo-a", "repo-b", "repo-c"}), runs)
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app), base_url="http://edge"
+    ) as client:
+        response = await client.post(
+            MCP_PATH,
+            headers=identity_headers(
+                assertion(keys[1], authorities=["work:evidence"], repo_ids=["repo-a", "repo-b"])
+            ),
+            json=_call({**_manifest(), "repo_id": repo_id}, **outer),
+        )
+    result = response.json()["result"]
+    assert result["isError"] is True
+    assert result["structuredContent"]["error"]["code"] == code
+    assert runs.registered == []
 
 
 @pytest.mark.anyio
