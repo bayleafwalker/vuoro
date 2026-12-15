@@ -215,7 +215,8 @@ async def test_review_capacity_is_fail_closed_until_worker_finishes(reviewer, in
         assert release.wait(timeout=5)
         return status()
 
-    monkeypatch.setattr(resolver, "_review_slots", BoundedSemaphore(1))
+    slots = BoundedSemaphore(1)
+    monkeypatch.setattr(resolver, "_review_slots", slots)
     monkeypatch.setattr(resolver, "_review", slow_review)
     token = assertion()
     first = asyncio.create_task(invoke(token))
@@ -231,6 +232,10 @@ async def test_review_capacity_is_fail_closed_until_worker_finishes(reviewer, in
         assert not received
     finally:
         release.set()
+        # The cancelled request returns before its worker releases the slot.
+        # Drain the worker before monkeypatch restores the original semaphore.
+        assert await asyncio.to_thread(slots.acquire, timeout=5)
+        slots.release()
 
 
 def test_review_uses_explicit_tls_and_rereads_reviewer_token(reviewer, monkeypatch):
