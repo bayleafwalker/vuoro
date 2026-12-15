@@ -1237,3 +1237,8 @@ identity, offline install, owner guards, common wire checks and byte-identical
 rollback. The candidate is not production-qualified: actual SDK wheel
 metadata omits its new native transport dependency and restored consumer
 import fails. Production pins remain unchanged.
+
+The [isolated consumer follow-up](python-dependency-consumer-2026-12-15.md)
+shows that declaring `httpx2` repairs a directly generated 0.30.0 SDK wheel in
+a clean consumer and supports a native loopback request. It does not repair or
+qualify the canonical Vuoro SDK wheel builder, so the adoption refusal stands.
