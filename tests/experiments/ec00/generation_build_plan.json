@@ -1,0 +1,15 @@
+{
+  "schema": "ec00-generation-build-plan/v1",
+  "source_commit": "2c255035caf3eb74e269ead2b4e0d2eb7c079172",
+  "workload": "Regenerate the frozen Operator Action v1 Python and TypeScript projections. Both contracts cover thirteen shared operations. The protobuf input also has two retained v2 pagination and watch RPCs. Preserve them in the artifacts.",
+  "arms": ["openapi", "protobuf-grpc", "protobuf-connect"],
+  "orders": [["openapi", "protobuf-grpc", "protobuf-connect"], ["protobuf-grpc", "protobuf-connect", "openapi"], ["protobuf-connect", "openapi", "protobuf-grpc"], ["openapi", "protobuf-connect", "protobuf-grpc"], ["protobuf-connect", "protobuf-grpc", "openapi"], ["protobuf-grpc", "openapi", "protobuf-connect"]],
+  "warmup_cycles": 1,
+  "repetitions_per_order": 2,
+  "node_sha256": "f89c69d163e2686ed04cae19f5680668d4c1c64a072a70c1a6e50842a7a9e433",
+  "protoc_sha256": "2c089b2c3fdcac51b420e467f9594ad0176b396998d2b4571f93b9f2ad8ee953",
+  "python_sha256": "f8188f8dec8f4ae9865dc6789323327c50bb275a5a301373d675464fdbbf933f",
+  "generation": "Run each arm's pinned v1 emitters sequentially into a fresh output directory with the existing normalizations. Include OpenAPI emission, OpenAPI Python and TS generation, or native Python gRPC or Connect generation plus protobuf TS. Compare the complete selected source trees by relative path and SHA-256 against the frozen trees before building.",
+  "build": "Compile fresh generated Python files to bytecode and typecheck that arm's fresh generated TypeScript sources using TypeScript 5.9.3 with the candidate compiler options. Wall seconds and child CPU seconds for each phase. Record every sample, median, nearest-rank p95, and sample standard deviation. An unsuccessful command or any byte drift invalidates the run.",
+  "exclusions": "Already-restored dependencies, package installation, Go and Rust builds, production package building, workload parallelism, contract scope equivalence, maintainer effort, and live service measurements. This is a bounded fixture measurement."
+}

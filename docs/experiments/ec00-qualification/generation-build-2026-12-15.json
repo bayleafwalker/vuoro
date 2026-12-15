@@ -1,0 +1,439 @@
+{
+  "metrics": {
+    "openapi": {
+      "build_cpu_s": {
+        "n": 12,
+        "p50": 1.0328809999999993,
+        "p95": 1.0798839999999998,
+        "sd": 0.01997186790933289
+      },
+      "build_wall_s": {
+        "n": 12,
+        "p50": 0.520712756499961,
+        "p95": 0.5463510649988166,
+        "sd": 0.00992469703667202
+      },
+      "generation_cpu_s": {
+        "n": 12,
+        "p50": 1.599661499999998,
+        "p95": 1.6246519999999993,
+        "sd": 0.010840460993216337
+      },
+      "generation_wall_s": {
+        "n": 12,
+        "p50": 1.346358366999084,
+        "p95": 1.3623065179999685,
+        "sd": 0.010191202480876441
+      }
+    },
+    "protobuf-connect": {
+      "build_cpu_s": {
+        "n": 12,
+        "p50": 0.8633024999999979,
+        "p95": 0.891414999999995,
+        "sd": 0.010003732244424258
+      },
+      "build_wall_s": {
+        "n": 12,
+        "p50": 0.4187986199995066,
+        "p95": 0.4309160499997233,
+        "sd": 0.006584668689017269
+      },
+      "generation_cpu_s": {
+        "n": 12,
+        "p50": 0.37059349999999824,
+        "p95": 0.37657399999999974,
+        "sd": 0.0025746601658655473
+      },
+      "generation_wall_s": {
+        "n": 12,
+        "p50": 0.3293071524994957,
+        "p95": 0.3380051309995906,
+        "sd": 0.004075664058449444
+      }
+    },
+    "protobuf-grpc": {
+      "build_cpu_s": {
+        "n": 12,
+        "p50": 0.8656135000000003,
+        "p95": 0.8977879999999949,
+        "sd": 0.01077351475912721
+      },
+      "build_wall_s": {
+        "n": 12,
+        "p50": 0.41837631250018603,
+        "p95": 0.4294322409987217,
+        "sd": 0.004624085017318387
+      },
+      "generation_cpu_s": {
+        "n": 12,
+        "p50": 0.2708115000000024,
+        "p95": 0.2846189999999993,
+        "sd": 0.004726355159200846
+      },
+      "generation_wall_s": {
+        "n": 12,
+        "p50": 0.22865619599997444,
+        "p95": 0.23936534099993878,
+        "sd": 0.004242265342855093
+      }
+    }
+  },
+  "npm_lock_sha256": "813e89e02b8716381d3a9aa4c445d6953b47aacc184f09f16d6335e9899befa5",
+  "plan_sha256": "531195f4eb90b9ea4c56302dfa8d0b97665e8900662f4c89d5bccb7730111985",
+  "python_lock_sha256": "96161a92636333d06bec555d8b62d99f70e0bb07614a34e4c9973f0e8af9ad6b",
+  "samples": [
+    {
+      "arm": "openapi",
+      "build_cpu_s": 1.0198129999999999,
+      "build_wall_s": 0.5041562839996914,
+      "cycle": 0,
+      "generation_cpu_s": 1.661255,
+      "generation_wall_s": 1.4025554509989888,
+      "warmup": true
+    },
+    {
+      "arm": "protobuf-grpc",
+      "build_cpu_s": 0.9027720000000001,
+      "build_wall_s": 0.42953480599862814,
+      "cycle": 0,
+      "generation_cpu_s": 0.2678919999999998,
+      "generation_wall_s": 0.224216605998663,
+      "warmup": true
+    },
+    {
+      "arm": "protobuf-connect",
+      "build_cpu_s": 0.8613249999999999,
+      "build_wall_s": 0.42298830400068255,
+      "cycle": 0,
+      "generation_cpu_s": 0.3659780000000006,
+      "generation_wall_s": 0.32005923699944105,
+      "warmup": true
+    },
+    {
+      "arm": "openapi",
+      "build_cpu_s": 1.0325639999999998,
+      "build_wall_s": 0.5214481550010532,
+      "cycle": 1,
+      "generation_cpu_s": 1.5949169999999997,
+      "generation_wall_s": 1.3306364549989667,
+      "warmup": false
+    },
+    {
+      "arm": "protobuf-grpc",
+      "build_cpu_s": 0.8627060000000002,
+      "build_wall_s": 0.4185224590000871,
+      "cycle": 1,
+      "generation_cpu_s": 0.2712830000000004,
+      "generation_wall_s": 0.22726179600067553,
+      "warmup": false
+    },
+    {
+      "arm": "protobuf-connect",
+      "build_cpu_s": 0.8655219999999986,
+      "build_wall_s": 0.41904245099976833,
+      "cycle": 1,
+      "generation_cpu_s": 0.36808500000000066,
+      "generation_wall_s": 0.32906401000036567,
+      "warmup": false
+    },
+    {
+      "arm": "protobuf-grpc",
+      "build_cpu_s": 0.8697970000000002,
+      "build_wall_s": 0.4162409319997096,
+      "cycle": 2,
+      "generation_cpu_s": 0.2662010000000006,
+      "generation_wall_s": 0.22368793399982678,
+      "warmup": false
+    },
+    {
+      "arm": "protobuf-connect",
+      "build_cpu_s": 0.8607610000000001,
+      "build_wall_s": 0.42490486099995906,
+      "cycle": 2,
+      "generation_cpu_s": 0.3711500000000001,
+      "generation_wall_s": 0.3239592520003498,
+      "warmup": false
+    },
+    {
+      "arm": "openapi",
+      "build_cpu_s": 1.0290730000000003,
+      "build_wall_s": 0.5213558060004289,
+      "cycle": 2,
+      "generation_cpu_s": 1.6246519999999993,
+      "generation_wall_s": 1.3623065179999685,
+      "warmup": false
+    },
+    {
+      "arm": "protobuf-connect",
+      "build_cpu_s": 0.867872000000002,
+      "build_wall_s": 0.42219719300010183,
+      "cycle": 3,
+      "generation_cpu_s": 0.37657399999999974,
+      "generation_wall_s": 0.3380051309995906,
+      "warmup": false
+    },
+    {
+      "arm": "openapi",
+      "build_cpu_s": 1.0262449999999994,
+      "build_wall_s": 0.5121817649996956,
+      "cycle": 3,
+      "generation_cpu_s": 1.5985409999999973,
+      "generation_wall_s": 1.350592210999821,
+      "warmup": false
+    },
+    {
+      "arm": "protobuf-grpc",
+      "build_cpu_s": 0.8651250000000026,
+      "build_wall_s": 0.42269305499939946,
+      "cycle": 3,
+      "generation_cpu_s": 0.269089000000001,
+      "generation_wall_s": 0.22802195999975083,
+      "warmup": false
+    },
+    {
+      "arm": "openapi",
+      "build_cpu_s": 1.0798839999999998,
+      "build_wall_s": 0.5463510649988166,
+      "cycle": 4,
+      "generation_cpu_s": 1.6007819999999988,
+      "generation_wall_s": 1.3510018239994679,
+      "warmup": false
+    },
+    {
+      "arm": "protobuf-connect",
+      "build_cpu_s": 0.8509400000000014,
+      "build_wall_s": 0.40897931800100196,
+      "cycle": 4,
+      "generation_cpu_s": 0.37135299999999916,
+      "generation_wall_s": 0.3298925239996606,
+      "warmup": false
+    },
+    {
+      "arm": "protobuf-grpc",
+      "build_cpu_s": 0.8715779999999995,
+      "build_wall_s": 0.4212980519987468,
+      "cycle": 4,
+      "generation_cpu_s": 0.2686239999999991,
+      "generation_wall_s": 0.2257734230006463,
+      "warmup": false
+    },
+    {
+      "arm": "protobuf-connect",
+      "build_cpu_s": 0.8635640000000002,
+      "build_wall_s": 0.42147835200012196,
+      "cycle": 5,
+      "generation_cpu_s": 0.3675700000000006,
+      "generation_wall_s": 0.32626100099878386,
+      "warmup": false
+    },
+    {
+      "arm": "protobuf-grpc",
+      "build_cpu_s": 0.8661019999999979,
+      "build_wall_s": 0.41607279400159314,
+      "cycle": 5,
+      "generation_cpu_s": 0.2846189999999993,
+      "generation_wall_s": 0.23936534099993878,
+      "warmup": false
+    },
+    {
+      "arm": "openapi",
+      "build_cpu_s": 1.0508360000000003,
+      "build_wall_s": 0.5249604420005198,
+      "cycle": 5,
+      "generation_cpu_s": 1.6082339999999995,
+      "generation_wall_s": 1.3422975779994886,
+      "warmup": false
+    },
+    {
+      "arm": "protobuf-grpc",
+      "build_cpu_s": 0.8977879999999949,
+      "build_wall_s": 0.4294322409987217,
+      "cycle": 6,
+      "generation_cpu_s": 0.27034000000000447,
+      "generation_wall_s": 0.23016146900044987,
+      "warmup": false
+    },
+    {
+      "arm": "openapi",
+      "build_cpu_s": 1.0451979999999992,
+      "build_wall_s": 0.5200697069994931,
+      "cycle": 6,
+      "generation_cpu_s": 1.610432000000003,
+      "generation_wall_s": 1.3607902149997244,
+      "warmup": false
+    },
+    {
+      "arm": "protobuf-connect",
+      "build_cpu_s": 0.8677339999999987,
+      "build_wall_s": 0.41560881300028996,
+      "cycle": 6,
+      "generation_cpu_s": 0.37234300000000076,
+      "generation_wall_s": 0.3257933810000395,
+      "warmup": false
+    },
+    {
+      "arm": "openapi",
+      "build_cpu_s": 1.0742629999999949,
+      "build_wall_s": 0.535637831000713,
+      "cycle": 7,
+      "generation_cpu_s": 1.615035000000006,
+      "generation_wall_s": 1.3507203919998574,
+      "warmup": false
+    },
+    {
+      "arm": "protobuf-grpc",
+      "build_cpu_s": 0.8670439999999999,
+      "build_wall_s": 0.4157138650007255,
+      "cycle": 7,
+      "generation_cpu_s": 0.27150100000000066,
+      "generation_wall_s": 0.2292963170002622,
+      "warmup": false
+    },
+    {
+      "arm": "protobuf-connect",
+      "build_cpu_s": 0.8586660000000066,
+      "build_wall_s": 0.41243043299982673,
+      "cycle": 7,
+      "generation_cpu_s": 0.3725989999999939,
+      "generation_wall_s": 0.32955029499862576,
+      "warmup": false
+    },
+    {
+      "arm": "protobuf-grpc",
+      "build_cpu_s": 0.8647879999999972,
+      "build_wall_s": 0.416380927001228,
+      "cycle": 8,
+      "generation_cpu_s": 0.27021400000000284,
+      "generation_wall_s": 0.2285730550011067,
+      "warmup": false
+    },
+    {
+      "arm": "protobuf-connect",
+      "build_cpu_s": 0.8630409999999955,
+      "build_wall_s": 0.41986954900130513,
+      "cycle": 8,
+      "generation_cpu_s": 0.3688539999999989,
+      "generation_wall_s": 0.3278090389994759,
+      "warmup": false
+    },
+    {
+      "arm": "openapi",
+      "build_cpu_s": 1.0355609999999942,
+      "build_wall_s": 0.5263431709990982,
+      "cycle": 8,
+      "generation_cpu_s": 1.5907040000000094,
+      "generation_wall_s": 1.3488050399992062,
+      "warmup": false
+    },
+    {
+      "arm": "protobuf-connect",
+      "build_cpu_s": 0.873227,
+      "build_wall_s": 0.4114074310000433,
+      "cycle": 9,
+      "generation_cpu_s": 0.3691260000000014,
+      "generation_wall_s": 0.3305237889999262,
+      "warmup": false
+    },
+    {
+      "arm": "openapi",
+      "build_cpu_s": 1.0168609999999987,
+      "build_wall_s": 0.5147771009997086,
+      "cycle": 9,
+      "generation_cpu_s": 1.590592000000001,
+      "generation_wall_s": 1.3375835429997096,
+      "warmup": false
+    },
+    {
+      "arm": "protobuf-grpc",
+      "build_cpu_s": 0.8529309999999981,
+      "build_wall_s": 0.41823016600028495,
+      "cycle": 9,
+      "generation_cpu_s": 0.27348500000000087,
+      "generation_wall_s": 0.23058285300066927,
+      "warmup": false
+    },
+    {
+      "arm": "openapi",
+      "build_cpu_s": 1.0190650000000048,
+      "build_wall_s": 0.51605835600094,
+      "cycle": 10,
+      "generation_cpu_s": 1.591304000000001,
+      "generation_wall_s": 1.339027370999247,
+      "warmup": false
+    },
+    {
+      "arm": "protobuf-connect",
+      "build_cpu_s": 0.891414999999995,
+      "build_wall_s": 0.4309160499997233,
+      "cycle": 10,
+      "generation_cpu_s": 0.3700369999999964,
+      "generation_wall_s": 0.32996377799827314,
+      "warmup": false
+    },
+    {
+      "arm": "protobuf-grpc",
+      "build_cpu_s": 0.8610889999999998,
+      "build_wall_s": 0.4114973520008789,
+      "cycle": 10,
+      "generation_cpu_s": 0.2742150000000052,
+      "generation_wall_s": 0.23564696100038418,
+      "warmup": false
+    },
+    {
+      "arm": "protobuf-connect",
+      "build_cpu_s": 0.8601170000000025,
+      "build_wall_s": 0.4098572269995202,
+      "cycle": 11,
+      "generation_cpu_s": 0.3680710000000005,
+      "generation_wall_s": 0.3221835420008574,
+      "warmup": false
+    },
+    {
+      "arm": "protobuf-grpc",
+      "build_cpu_s": 0.8608419999999981,
+      "build_wall_s": 0.4192872800012992,
+      "cycle": 11,
+      "generation_cpu_s": 0.2738589999999945,
+      "generation_wall_s": 0.22728264100078377,
+      "warmup": false
+    },
+    {
+      "arm": "openapi",
+      "build_cpu_s": 1.0331979999999987,
+      "build_wall_s": 0.5192400089999865,
+      "cycle": 11,
+      "generation_cpu_s": 1.593982000000004,
+      "generation_wall_s": 1.3315557980004087,
+      "warmup": false
+    },
+    {
+      "arm": "protobuf-grpc",
+      "build_cpu_s": 0.8688470000000024,
+      "build_wall_s": 0.4230540340013249,
+      "cycle": 12,
+      "generation_cpu_s": 0.26796600000000126,
+      "generation_wall_s": 0.2287393369988422,
+      "warmup": false
+    },
+    {
+      "arm": "openapi",
+      "build_cpu_s": 1.031165999999999,
+      "build_wall_s": 0.51276549800059,
+      "cycle": 12,
+      "generation_cpu_s": 1.601116999999995,
+      "generation_wall_s": 1.3439116939989617,
+      "warmup": false
+    },
+    {
+      "arm": "protobuf-connect",
+      "build_cpu_s": 0.8591510000000113,
+      "build_wall_s": 0.4185547889992449,
+      "cycle": 12,
+      "generation_cpu_s": 0.3719820000000027,
+      "generation_wall_s": 0.3316683960001683,
+      "warmup": false
+    }
+  ],
+  "source_commit": "2c255035caf3eb74e269ead2b4e0d2eb7c079172"
+}

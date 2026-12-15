@@ -1220,6 +1220,11 @@ metrics, process CPU/RSS, four-way load and durable cursor replay. It is a
 synthetic loopback proxy, not production EC-01 performance, generation/build,
 maintenance evidence or a speedup/architecture finding. ER-043 remains open.
 
+A later three-arm experiment measured generation and compilation for the
+frozen v1 Python and TypeScript clients. It used the exact locked executables
+and required byte-identical regenerated outputs before compiling. Full owner
+build and maintenance costs remain open. [Generation and build timing, 15 December 2026](generation-build-2026-12-15.md)
+
 ## Bounded local source-chain rollback (6 December 2026)
 
 The [ER-047 local-chain rehearsal](local-chain-rollback-2026-12-06.md)
