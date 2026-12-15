@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 import vuoro_service
-from fastapi import FastAPI
+from fastapi import APIRouter, FastAPI
 from vuoro_service import cli
 
 SRC = Path(vuoro_service.__file__).parent
@@ -39,17 +39,21 @@ def test_mcp_serve_runs_the_edge_factory(monkeypatch) -> None:
     assert kwargs == {"factory": True, "host": "127.0.0.1", "port": 8081, "workers": 1}
 
 
-def test_private_owner_listener_is_loopback_only_without_proxy_rewriting(monkeypatch):
+@pytest.mark.parametrize("included", [False, True])
+def test_private_owner_listener_is_loopback_only_without_proxy_rewriting(monkeypatch, included):
     import uvicorn
     from vuoro_service.cli import serve_private_delivery_app
 
     app = FastAPI(openapi_url=None, docs_url=None, redoc_url=None)
+    routes = APIRouter() if included else app
     for path in (
         "/internal/operator-request-delivery/v1",
         "/internal/operator-request-delivery/v1/resolve",
         "/internal/operator-request-delivery/v1/receipts",
     ):
-        app.add_api_route(path, lambda: {"ok": True}, methods=["POST"])
+        routes.add_api_route(path, lambda: {"ok": True}, methods=["POST"], include_in_schema=False)
+    if included:
+        app.include_router(routes)
     calls: list[tuple[object, dict]] = []
     monkeypatch.setattr(uvicorn, "run", lambda target, **kwargs: calls.append((target, kwargs)))
     serve_private_delivery_app(app)
@@ -63,12 +67,23 @@ def test_private_owner_listener_is_loopback_only_without_proxy_rewriting(monkeyp
     }
 
 
-def test_private_owner_listener_refuses_non_owner_routes(monkeypatch):
+@pytest.mark.parametrize(
+    ("extra_path", "extra_method"),
+    [("/health/live", "POST"), ("", "GET"), ("", "POST")],
+)
+def test_private_owner_listener_refuses_extra_included_routes(monkeypatch, extra_path, extra_method):
     import uvicorn
     from vuoro_service.cli import serve_private_delivery_app
 
-    app = FastAPI()
-    app.get("/health/live")(lambda: {"ok": True})
+    app = FastAPI(openapi_url=None, docs_url=None, redoc_url=None)
+    prefix = "/internal/operator-request-delivery/v1"
+    router = APIRouter()
+    for path in ("", "/resolve", "/receipts"):
+        router.add_api_route(path, lambda: {"ok": True}, methods=["POST"], include_in_schema=False)
+    app.include_router(router, prefix=prefix)
+    extra = APIRouter()
+    extra.add_api_route(extra_path, lambda: {"ok": True}, methods=[extra_method], include_in_schema=False)
+    app.include_router(extra, prefix=prefix)
     monkeypatch.setattr(uvicorn, "run", lambda *_args, **_kwargs: pytest.fail("must not start"))
     with pytest.raises(ValueError, match="exact owner-only route set"):
         serve_private_delivery_app(app)
