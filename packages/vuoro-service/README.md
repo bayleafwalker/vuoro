@@ -3,6 +3,13 @@
 Modular HTTP and process shell that composes immutable, released owner
 adapters. Domain state machines and migrations remain in their owner packages.
 
+Service 0.1.116 includes Sprintctl 0.32.0 with operator attention, deferral,
+caller-relative procedure progress and exclusive step starts. New clients
+must discover the steps read and use progress-v2 for writes. After rollback,
+keep progress disabled and reconcile unfinished effects with their owner.
+Work schemas 32–35 remain compatible. Upgrading from 0.1.115 requires no
+migration.
+
 Service 0.1.115 starts the private operator-request delivery listener with
 routers included by FastAPI. The listener checks the three owner POST routes
 before binding to loopback. The release includes MCP Edge 0.1.12 and Sprintctl

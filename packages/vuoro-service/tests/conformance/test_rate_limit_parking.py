@@ -21,7 +21,7 @@ def owner(request):
     if url is None:
         pytest.skip("requires configured disposable PostgreSQL owner")
     from importlib.metadata import version
-    assert version("sprintctl") == "0.31.4"
+    assert version("sprintctl") == "0.32.0"
     owner = SprintctlProvider(url)
     try:
         yield owner

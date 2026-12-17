@@ -28,9 +28,9 @@ _EXPECTED_ADAPTER_KIT = (
     "https://github.com/bayleafwalker/vuoro/releases/download/"
     "vuoro-adapter-kit-v0.2.2/vuoro_adapter_kit-0.2.2-py3-none-any.whl"
 )
-_EXPECTED_WORK_OPERATION_COUNT = 130
+_EXPECTED_WORK_OPERATION_COUNT = 135
 _EXPECTED_WORK_METADATA_SHA256 = (
-    "eb53bedf63e08f80ff6eb7e4bea07d6e00c130dc7c0b97d8c61b0d3adc60e81e"
+    "73545f823fb29ac5a091a5ef8de22a164fc33c618eb008cc692074c796310180"
 )
 
 
@@ -93,6 +93,54 @@ def _assert_owner_metadata() -> None:
     assert "checkpoint" in outcome["input_schema"]["required"]
     encoded = json.dumps(specs, sort_keys=True, separators=(",", ":")).encode()
     assert hashlib.sha256(encoded).hexdigest() == _EXPECTED_WORK_METADATA_SHA256
+
+
+async def _assert_attention_boundary(client, protocol, request, registry) -> None:
+    """Check admission at the real service boundary before any owner mutation."""
+    lookup = {"request_id": "req_01JBC3D4E5F6G7H8J9K0MNPQRS"}
+    edit = {**lookup, "expected_revision": 1, "idempotency_key": "attention-check"}
+    trigger = {"kind": "change", "source": "build", "observed_revision": "a"}
+    specs = {spec["name"]: spec for spec in catalog_operation_specs(resource_schema_available=False)}
+    progress = {**edit, "work_item_id": 1, "session_id": "gate", "step_id": "review",
+                "status": "in-progress", "note": "Check admission only"}
+    for suffix, args in (
+        ("attention", lookup),
+        ("steps", lookup),
+        ("progress", progress),
+        ("defer", {**edit, "trigger": trigger}),
+        ("defer-clear", edit),
+    ):
+        operation = "work.request.progress-v2" if suffix == "progress" else f"work.request.{suffix}-v1"
+        assert registry.get(operation) is not None, operation
+        spec = specs[operation]
+        read = suffix in {"attention", "steps"}
+        assert spec["repo_scoped"] is True
+        assert spec["required_authority"] == ("work:read" if read else "work:evidence")
+        assert spec["execution_semantics"] == ("read" if read else "write")
+        assert spec["idempotency"] == "not-allowed"
+        assert set(spec["input_schema"]["required"]) == set(args)
+        authorized = "reader-token" if read else "evidence-token"
+        unauthorized = "unprivileged-token" if read else "reader-token"
+        invalid = {
+            "attention": {**lookup, "workspace_id": "other"},
+            "steps": {**lookup, "actor": "other"},
+            "progress": {**progress, "status": "authorized"},
+            "defer": {**edit, "trigger": {**trigger, "until": "2030-01-01T00:00:00Z"}},
+            "defer-clear": {**edit, "expected_revision": True},
+        }[suffix]
+        for token, repo, payload, status, code in (
+            (unauthorized, "sprintctl", args, 403, "authority-required"),
+            (authorized, "other", args, 403, "repo-unauthorized"),
+            (authorized, "sprintctl", invalid, 422, "schema-validation-failed"),
+        ):
+            response = await client.post(
+                "/api/invoke/v1",
+                headers={**protocol, "Authorization": f"Bearer {token}"},
+                json={**request, "request_id": f"gate-{suffix}-{code}", "repo_id": repo,
+                      "operation": operation, "arguments": payload},
+            )
+            assert response.status_code == status, response.text
+            assert response.json()["error"]["code"] == code, response.text
 
 
 async def _exercise() -> None:
@@ -180,6 +228,12 @@ async def _exercise() -> None:
                         authorities=frozenset({"work:read"}),
                         repo_ids=frozenset({"sprintctl"}),
                     ),
+                    "evidence-token": Identity(
+                        actor="release-gate:evidence",
+                        environment="released-wheel-gate",
+                        authorities=frozenset({"work:evidence"}),
+                        repo_ids=frozenset({"sprintctl"}),
+                    ),
                     "project-reader-token": Identity(
                         actor="release-gate:project-reader",
                         environment="released-wheel-gate",
@@ -251,6 +305,7 @@ async def _exercise() -> None:
             )
             assert malformed.status_code == 422, malformed.text
             assert malformed.json()["error"]["code"] == "schema-validation-failed"
+            await _assert_attention_boundary(client, protocol, request, registry)
         connection.close()
 
 
