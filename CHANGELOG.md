@@ -5,6 +5,10 @@ recorded here.
 
 ## Unreleased
 
+- vuoro-client adds optional attention reads and revision-bound deferral
+  and clearing for operator requests. These require corresponding owner
+  catalog entries. Existing request snapshots are unchanged.
+
 - vuoro-service publishes a versioned tenant runtime to work schema map as
   package data, with a checked-in JSON Schema and a pure lookup helper for
   semantic versions and pinned image identities. Historical entries identify

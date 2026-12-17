@@ -291,6 +291,54 @@ class AsyncVuoroClient:
             "work.request.get-v1", {"request_id": request_id}, repo_id=repo_id
         )
 
+    async def get_operator_request_attention(
+        self, request_id: str, *, repo_id: str | None = None
+    ) -> dict[str, Any]:
+        """Read the owner's attention projection for a specific request."""
+        return await self.invoke(
+            "work.request.attention-v1", {"request_id": request_id}, repo_id=repo_id
+        )
+
+    async def defer_operator_request(
+        self,
+        *,
+        request_id: str,
+        expected_revision: int,
+        trigger: Mapping[str, Any],
+        idempotency_key: str,
+        repo_id: str | None = None,
+    ) -> dict[str, Any]:
+        """Defer review until a time or a change to an observed source."""
+        return await self.invoke(
+            "work.request.defer-v1",
+            {
+                "request_id": request_id,
+                "expected_revision": expected_revision,
+                "trigger": dict(trigger),
+                "idempotency_key": idempotency_key,
+            },
+            repo_id=repo_id,
+        )
+
+    async def clear_operator_request_deferral(
+        self,
+        *,
+        request_id: str,
+        expected_revision: int,
+        idempotency_key: str,
+        repo_id: str | None = None,
+    ) -> dict[str, Any]:
+        """Clear a deferral at the reviewed revision without resolving work."""
+        return await self.invoke(
+            "work.request.defer-clear-v1",
+            {
+                "request_id": request_id,
+                "expected_revision": expected_revision,
+                "idempotency_key": idempotency_key,
+            },
+            repo_id=repo_id,
+        )
+
     async def get_operator_request_continuation(
         self, request_id: str, *, repo_id: str | None = None
     ) -> dict[str, Any]:

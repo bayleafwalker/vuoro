@@ -81,6 +81,17 @@ def test_operator_request_methods_are_thin_catalog_invocations():
                 idempotency_key="receipt-request-1",
                 repo_id="project-a",
             )
+            request_id = "req_01JBC3D4E5F6G7H8J9K0MNPQRT"
+            await client.get_operator_request_attention(request_id, repo_id="project-a")
+            await client.defer_operator_request(
+                request_id=request_id, expected_revision=1,
+                trigger={"kind": "change", "source": "build", "observed_revision": "a"},
+                idempotency_key="defer-001", repo_id="project-a",
+            )
+            await client.clear_operator_request_deferral(
+                request_id=request_id, expected_revision=2,
+                idempotency_key="clear-001", repo_id="project-a",
+            )
         finally:
             await client.aclose()
 
@@ -101,6 +112,9 @@ def test_operator_request_methods_are_thin_catalog_invocations():
         "work.request.supersede-v1",
         "work.request.continuation-v1",
         "work.request.continuation-receipt-v1",
+        "work.request.attention-v1",
+        "work.request.defer-v1",
+        "work.request.defer-clear-v1",
     ]
     assert all(call[2] == {"repo_id": "project-a"} for call in calls)
     assert calls[0][1]["idempotency_key"] == "publish-request-1"
@@ -122,3 +136,10 @@ def test_operator_request_methods_are_thin_catalog_invocations():
         "expected_work_revision": "item:example@status:pending",
         "idempotency_key": "receipt-request-1",
     }
+    scoped = {"request_id": "req_01JBC3D4E5F6G7H8J9K0MNPQRT"}
+    assert calls[14][1] == scoped
+    assert calls[15][1] == {
+        **scoped, "expected_revision": 1, "idempotency_key": "defer-001",
+        "trigger": {"kind": "change", "source": "build", "observed_revision": "a"},
+    }
+    assert calls[16][1] == {**scoped, "expected_revision": 2, "idempotency_key": "clear-001"}

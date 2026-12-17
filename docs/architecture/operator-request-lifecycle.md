@@ -112,3 +112,25 @@ The Sprintctl migration is deployment-only. Runtime startup remains read-only
 and rejects an owner that lacks the exact schema capability. The request
 tables have no foreign-key cascade from a work item, so archival of source
 work cannot erase the request history.
+
+## Optional attention operations
+
+The Sprintctl owner advertises attention separately from the original request
+snapshot. Clients check the catalog before use. An absent capability leaves
+deferral unknown. Read the request normally and keep it visible.
+
+* `work.request.attention-v1` uses `work:read` and the request ID. Join the
+  result only at the same request ID and revision. The review classification
+  is one of `review`, `deferred`, `needs-refresh` or `closed`.
+* `work.request.defer-v1` uses `work:evidence` and a UTC deadline or a
+  change trigger naming a source and its observed revision from the current
+  blocker. `work.request.defer-clear-v1` uses the same scope without a trigger.
+  Both require the expected request revision and a distinct idempotency key.
+  A lost reply can be retried with that exact key and payload. After a conflict
+  reread the request before deciding whether to defer again.
+
+Deferral controls attention only. It never grants authority or records completion.
+The owner evaluates time and material changes on read. Stale work and expired
+instructions require revalidation even during deferral. No scheduler or client
+clock has to write a transition for a deadline to take effect. Older releases
+can still read the original snapshot. They cannot infer attention state from it.
