@@ -101,15 +101,19 @@ async def _assert_attention_boundary(client, protocol, request, registry) -> Non
     edit = {**lookup, "expected_revision": 1, "idempotency_key": "attention-check"}
     trigger = {"kind": "change", "source": "build", "observed_revision": "a"}
     specs = {spec["name"]: spec for spec in catalog_operation_specs(resource_schema_available=False)}
+    progress = {**edit, "work_item_id": 1, "session_id": "gate", "step_id": "review",
+                "status": "in-progress", "note": "Check admission only"}
     for suffix, args in (
         ("attention", lookup),
+        ("steps", lookup),
+        ("progress", progress),
         ("defer", {**edit, "trigger": trigger}),
         ("defer-clear", edit),
     ):
-        operation = f"work.request.{suffix}-v1"
+        operation = "work.request.progress-v2" if suffix == "progress" else f"work.request.{suffix}-v1"
         assert registry.get(operation) is not None, operation
         spec = specs[operation]
-        read = suffix == "attention"
+        read = suffix in {"attention", "steps"}
         assert spec["repo_scoped"] is True
         assert spec["required_authority"] == ("work:read" if read else "work:evidence")
         assert spec["execution_semantics"] == ("read" if read else "write")
@@ -119,6 +123,8 @@ async def _assert_attention_boundary(client, protocol, request, registry) -> Non
         unauthorized = "unprivileged-token" if read else "reader-token"
         invalid = {
             "attention": {**lookup, "workspace_id": "other"},
+            "steps": {**lookup, "actor": "other"},
+            "progress": {**progress, "status": "authorized"},
             "defer": {**edit, "trigger": {**trigger, "until": "2030-01-01T00:00:00Z"}},
             "defer-clear": {**edit, "expected_revision": True},
         }[suffix]

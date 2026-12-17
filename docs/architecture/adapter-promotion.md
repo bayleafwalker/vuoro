@@ -167,7 +167,8 @@ It does not import Sprintctl from a neighboring checkout or change the
 schema/runtime contract.
 
 For the first repin after Sprintctl 0.31.4, the work gate also requires
-the repository-scoped attention read and both deferral writes. It exercises
+the attention and step reads, both deferral writes and protected progress-v2.
+It exercises
 missing authority, a foreign repository and malformed arguments for each
 operation through the service. This checks admission only. Successful writes,
 revision conflicts, lost replies and resurfacing after material changes
