@@ -5,7 +5,7 @@ recorded here.
 
 ## Unreleased
 
-- vuoro-client adds optional attention reads and revision-bound deferral
+- vuoro-client 0.1.9 adds optional attention reads and revision-bound deferral
   and clearing for operator requests. These require corresponding owner
   catalog entries. Existing request snapshots are unchanged.
 
