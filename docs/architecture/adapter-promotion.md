@@ -166,6 +166,13 @@ revision pinned by `EXPECTED_TOTAL`, `EXPECTED_DOMAIN_COUNTS`, and
 It does not import Sprintctl from a neighboring checkout or change the
 schema/runtime contract.
 
+For the first repin after Sprintctl 0.31.4, the work gate also requires
+the repository-scoped attention read and both deferral writes. It exercises
+missing authority, a foreign repository and malformed arguments for each
+operation through the service. This checks admission only. Successful writes,
+revision conflicts, lost replies and resurfacing after material changes
+require the Sprintctl PostgreSQL suite.
+
 ## Repin checklist
 
 A `sprintctl` repin touches more than the composition manifest. Each of the
@@ -194,8 +201,9 @@ manifest will fail CI on the second pass.
   `.github/workflows/ci.yml` does (install the built `vuoro-service` wheel,
   then the pinned adapter wheels with `--no-deps`), then run the script and
   read the assertion failure's actual value. `EXPECTED_TOTAL` and
-  `EXPECTED_DOMAIN_COUNTS` change only when operations are added or removed,
-  not on every repin.
+  `EXPECTED_DOMAIN_COUNTS` change only when operations are added or removed.
+  Record the digest of each reviewed new descriptor in `REVIEWED_ADDITIONS`
+  and verify that the historical catalog guard still passes unchanged.
 
 ## Source acceptance commands
 

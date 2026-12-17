@@ -95,7 +95,49 @@ def _assert_owner_metadata() -> None:
     assert hashlib.sha256(encoded).hexdigest() == _EXPECTED_WORK_METADATA_SHA256
 
 
-async def _exercise() -> None:
+async def _assert_attention_boundary(client, protocol, request, registry) -> None:
+    """Check admission at the real service boundary before any owner mutation."""
+    lookup = {"request_id": "req_01JBC3D4E5F6G7H8J9K0MNPQRS"}
+    edit = {**lookup, "expected_revision": 1, "idempotency_key": "attention-check"}
+    trigger = {"kind": "change", "source": "build", "observed_revision": "a"}
+    specs = {spec["name"]: spec for spec in catalog_operation_specs(resource_schema_available=False)}
+    for suffix, args in (
+        ("attention", lookup),
+        ("defer", {**edit, "trigger": trigger}),
+        ("defer-clear", edit),
+    ):
+        operation = f"work.request.{suffix}-v1"
+        assert registry.get(operation) is not None, operation
+        spec = specs[operation]
+        read = suffix == "attention"
+        assert spec["repo_scoped"] is True
+        assert spec["required_authority"] == ("work:read" if read else "work:evidence")
+        assert spec["execution_semantics"] == ("read" if read else "write")
+        assert spec["idempotency"] == "not-allowed"
+        assert set(spec["input_schema"]["required"]) == set(args)
+        authorized = "reader-token" if read else "evidence-token"
+        unauthorized = "unprivileged-token" if read else "reader-token"
+        invalid = {
+            "attention": {**lookup, "workspace_id": "other"},
+            "defer": {**edit, "trigger": {**trigger, "until": "2030-01-01T00:00:00Z"}},
+            "defer-clear": {**edit, "expected_revision": True},
+        }[suffix]
+        for token, repo, payload, status, code in (
+            (unauthorized, "sprintctl", args, 403, "authority-required"),
+            (authorized, "other", args, 403, "repo-unauthorized"),
+            (authorized, "sprintctl", invalid, 422, "schema-validation-failed"),
+        ):
+            response = await client.post(
+                "/api/invoke/v1",
+                headers={**protocol, "Authorization": f"Bearer {token}"},
+                json={**request, "request_id": f"gate-{suffix}-{code}", "repo_id": repo,
+                      "operation": operation, "arguments": payload},
+            )
+            assert response.status_code == status, response.text
+            assert response.json()["error"]["code"] == code, response.text
+
+
+async def _exercise(*, require_attention: bool) -> None:
     with tempfile.TemporaryDirectory(prefix="vuoro-released-work-") as directory:
         connection = db.get_connection(Path(directory) / "work.db")
         db.init_db(connection)
@@ -180,6 +222,12 @@ async def _exercise() -> None:
                         authorities=frozenset({"work:read"}),
                         repo_ids=frozenset({"sprintctl"}),
                     ),
+                    "evidence-token": Identity(
+                        actor="release-gate:evidence",
+                        environment="released-wheel-gate",
+                        authorities=frozenset({"work:evidence"}),
+                        repo_ids=frozenset({"sprintctl"}),
+                    ),
                     "project-reader-token": Identity(
                         actor="release-gate:project-reader",
                         environment="released-wheel-gate",
@@ -251,6 +299,8 @@ async def _exercise() -> None:
             )
             assert malformed.status_code == 422, malformed.text
             assert malformed.json()["error"]["code"] == "schema-validation-failed"
+            if require_attention:
+                await _assert_attention_boundary(client, protocol, request, registry)
         connection.close()
 
 
@@ -266,7 +316,8 @@ def main(argv: list[str] | None = None) -> int:
     assert hashlib.sha256(wheel.read_bytes()).hexdigest() == pin["artifact_sha256"]
     assert importlib.metadata.version(pin["distribution"]) == pin["distribution_version"]
     _assert_owner_metadata()
-    asyncio.run(_exercise())
+    # The existing 0.31.4 lock predates attention. Fail closed on every new pin.
+    asyncio.run(_exercise(require_attention=pin["distribution_version"] != "0.31.4"))
     return 0
 
 
