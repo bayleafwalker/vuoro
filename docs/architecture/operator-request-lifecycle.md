@@ -134,3 +134,28 @@ The owner evaluates time and material changes on read. Stale work and expired
 instructions require revalidation even during deferral. No scheduler or client
 clock has to write a transition for a deadline to take effect. Older releases
 can still read the original snapshot. They cannot infer attention state from it.
+
+## Optional procedure step read
+
+An owner advertising `work.request.steps-v1` accepts a `request_id` under
+`work:read`. The client method `get_operator_request_steps` returns the
+owner's request and material revisions, readiness and ordered steps. Each
+step includes its ID, progress status, latest event revision (null before
+any progress), and ownership relative to the authenticated principal
+(`none`, `self`, `other` or `conflict`). The read exposes no operator
+identifiers and acquires no ownership.
+
+Join only to the same repository, workspace, principal, request and request revision.
+Refresh the request on a mismatch. A missing capability leaves ownership
+unknown. Do not infer an unstarted procedure from partial event pages.
+The owner reports stale work as `needs-refresh` and distinguishes `open`,
+`reported` and `closed` requests. A conflict or uncertain outcome requires
+reconciliation before repeating an action. No result authorizes execution.
+
+New progress submissions through `record_operator_request_progress` require
+`work.request.progress-v2` with `work:evidence`. The inputs and acknowledgement
+match v1. Older owners can accept v1 without enforcing exclusive starts, so
+the client never retries against v1. Discover both operations before starting
+a procedure. Match the same authenticated principal when refreshing ownership.
+After response loss, reuse the exact key and arguments, then reread progress
+and reconcile the target. An acknowledgement can be a historical replay.

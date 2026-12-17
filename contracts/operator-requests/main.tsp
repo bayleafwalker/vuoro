@@ -391,3 +391,27 @@ model RequestAttention {
   review: "deferred" | "review" | "needs-refresh" | "closed";
   deferral: UntilDeferral | ChangeDeferral | null;
 }
+
+@minValue(1)
+scalar StepRevision extends int32;
+
+model RequestStepState {
+  @minLength(1)
+  @maxLength(128)
+  step_id: string;
+  status: "unstarted" | "in-progress" | "blocked" | "uncertain" | "completed";
+  ownership: "none" | "self" | "other" | "conflict";
+  event_revision: StepRevision | null;
+}
+
+/** Caller-relative progress with no principal identifiers or effect grants. */
+@jsonSchema
+model RequestSteps {
+  request_id: RequestId;
+  request_revision: StepRevision;
+  material_revision: StepRevision;
+  readiness: "open" | "needs-refresh" | "reported" | "closed";
+  @minItems(1)
+  @maxItems(64)
+  steps: RequestStepState[];
+}
