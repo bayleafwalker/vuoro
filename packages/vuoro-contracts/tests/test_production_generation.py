@@ -550,3 +550,33 @@ def test_compiled_attention_does_not_confer_authority(operator_request_schemas):
                     dict(attention, deferral=dict(record, set_revision=False)),
                     dict(attention, deferral=dict(record, recorded_at="yesterday"))):
         assert not validator.is_valid(invalid)
+
+
+def test_compiled_steps_preserve_relative_ownership_and_nullable_event(operator_request_schemas):
+    bundle, registry = operator_request_schemas
+    validator = Draft202012Validator(bundle["$defs"]["RequestSteps"], registry=registry)
+    states = [("unstarted", "none", None), ("in-progress", "self", 2),
+              ("blocked", "other", 3), ("uncertain", "conflict", 4), ("completed", "self", 5)]
+    steps = [{"step_id": f"step-{n}", "status": status, "ownership": ownership,
+              "event_revision": revision} for n, (status, ownership, revision) in enumerate(states)]
+    for readiness in ("open", "needs-refresh", "reported", "closed"):
+        validator.validate({"request_id": "req_01JBC3D4E5F6G7H8J9K0MNPQRS", "request_revision": 5,
+                            "material_revision": 1, "readiness": readiness, "steps": steps})
+
+
+def test_compiled_steps_reject_drift_identity_and_authority(operator_request_schemas):
+    bundle, registry = operator_request_schemas
+    validator = Draft202012Validator(bundle["$defs"]["RequestSteps"], registry=registry)
+    step = {"step_id": "s" * 128, "status": "in-progress", "ownership": "self", "event_revision": 1}
+    result = {"request_id": "req_01JBC3D4E5F6G7H8J9K0MNPQRS", "request_revision": 2,
+              "material_revision": 1, "readiness": "open", "steps": [step]}
+    validator.validate(result)
+    validator.validate(dict(result, steps=[dict(step, step_id=str(n)) for n in range(64)]))
+    for changes in ({"step_id": ""}, {"step_id": "s" * 129}, {"status": "done"}, {"ownership": "admin"},
+                    {"actor": "another"}, {"event_revision": 0}, {"event_revision": True},
+                    {"event_revision": 2147483648}):
+        assert not validator.is_valid(dict(result, steps=[step | changes]))
+    for changes in ({"request_id": "wrong"}, {"steps": []}, {"steps": [step] * 65}, {"readiness": "ready"},
+                    {"approved": True}, {"material_revision": False}, {"request_revision": 0},
+                    {"material_revision": 2147483648}):
+        assert not validator.is_valid(result | changes)

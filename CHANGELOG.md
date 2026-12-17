@@ -5,6 +5,11 @@ recorded here.
 
 ## Unreleased
 
+- vuoro-client 0.1.9 adds an optional read for operator procedure progress and
+  caller-relative step ownership on owners advertising `work.request.steps-v1`.
+  Progress submissions require `work.request.progress-v2` and fail closed
+  on older owners without exclusive starts.
+
 - vuoro-client 0.1.9 adds optional attention reads and revision-bound deferral
   and clearing for operator requests. These require corresponding owner
   catalog entries. Existing request snapshots are unchanged.

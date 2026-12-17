@@ -92,6 +92,7 @@ def test_operator_request_methods_are_thin_catalog_invocations():
                 request_id=request_id, expected_revision=2,
                 idempotency_key="clear-001", repo_id="project-a",
             )
+            await client.get_operator_request_steps(request_id, repo_id="project-a")
         finally:
             await client.aclose()
 
@@ -105,7 +106,7 @@ def test_operator_request_methods_are_thin_catalog_invocations():
         "work.request.revise-v1",
         "work.request.dependent-add-v1",
         "work.request.dependent-withdraw-v1",
-        "work.request.progress-v1",
+        "work.request.progress-v2",
         "work.request.report-performed-v1",
         "work.request.attest-v1",
         "work.request.decline-v1",
@@ -115,6 +116,7 @@ def test_operator_request_methods_are_thin_catalog_invocations():
         "work.request.attention-v1",
         "work.request.defer-v1",
         "work.request.defer-clear-v1",
+        "work.request.steps-v1",
     ]
     assert all(call[2] == {"repo_id": "project-a"} for call in calls)
     assert calls[0][1]["idempotency_key"] == "publish-request-1"
@@ -143,3 +145,31 @@ def test_operator_request_methods_are_thin_catalog_invocations():
         "trigger": {"kind": "change", "source": "build", "observed_revision": "a"},
     }
     assert calls[16][1] == {**scoped, "expected_revision": 2, "idempotency_key": "clear-001"}
+    assert calls[17][1] == scoped
+
+
+def test_progress_does_not_fall_back_to_an_owner_without_exclusive_starts():
+    from unittest.mock import AsyncMock
+
+    import pytest
+    from vuoro_client.errors import OperationNotFoundError
+
+    async def run():
+        client = AsyncVuoroClient(Profile(name="test", endpoint="http://test", credential_ref="token:test"),
+                                  lambda _: "synthetic-token")
+        client.catalog = AsyncMock(return_value={"revision": "old", "operations": [
+            {"name": "work.request.progress-v1", "input_schema": {"type": "object"}},
+        ]})
+        client._http.post = AsyncMock(side_effect=AssertionError("unexpected progress write"))
+        try:
+            with pytest.raises(OperationNotFoundError):
+                await client.record_operator_request_progress(
+                    request_id="req_01JBC3D4E5F6G7H8J9K0MNPQRS", expected_revision=2,
+                    work_item_id=17, session_id="ses-a", step_id="check", status="in-progress",
+                    note="Checking.", idempotency_key="progress-request-1", repo_id="project-a",
+                )
+            client._http.post.assert_not_awaited()
+        finally:
+            await client.aclose()
+
+    asyncio.run(run())

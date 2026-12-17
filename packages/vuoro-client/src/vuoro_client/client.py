@@ -291,6 +291,14 @@ class AsyncVuoroClient:
             "work.request.get-v1", {"request_id": request_id}, repo_id=repo_id
         )
 
+    async def get_operator_request_steps(
+        self, request_id: str, *, repo_id: str | None = None
+    ) -> dict[str, Any]:
+        """Read procedure progress relative to the authenticated caller without claiming a step."""
+        return await self.invoke(
+            "work.request.steps-v1", {"request_id": request_id}, repo_id=repo_id
+        )
+
     async def get_operator_request_attention(
         self, request_id: str, *, repo_id: str | None = None
     ) -> dict[str, Any]:
@@ -479,9 +487,9 @@ class AsyncVuoroClient:
         idempotency_key: str,
         repo_id: str | None = None,
     ) -> dict[str, Any]:
-        """Persist one dependent's procedure progress without closing its request."""
+        """Record progress only on owners enforcing exclusive starts."""
         return await self.invoke(
-            "work.request.progress-v1",
+            "work.request.progress-v2",
             {"request_id": request_id, "expected_revision": expected_revision,
              "work_item_id": work_item_id, "session_id": session_id, "step_id": step_id,
              "status": status, "note": note, "idempotency_key": idempotency_key},
