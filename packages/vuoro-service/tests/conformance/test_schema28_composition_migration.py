@@ -36,9 +36,9 @@ pytestmark = pytest.mark.essential_safety
 
 # Runtime catalog includes compatibility-derived owner features; the registration-only
 # catalog gate has a separate revision.
-# Sprintctl 0.31.4 tightens ten operator-request input schema patterns.
-CATALOG_REVISION = '713b0d9d46d1056a0cdd12c51d80c61d593faceb7d97a271b725d1d8f0d87795'
-CATALOG_TOTAL = 157
+# Sprintctl 0.32.0 adds five operator-request operations.
+CATALOG_REVISION = 'fe2b714257e3c23191f1d1b6268e0eff99bf0fc3e99351cdacf62c5a5c1eda87'
+CATALOG_TOTAL = 162
 INBOX_OPERATIONS = ('work.agent.register-v1', 'work.agent.observe-v1', 'work.agent.retire-v1',
                     'work.agent.list-v1', 'work.agent.describe-v1', 'work.message.send-v1',
                     'work.message.read-v1', 'work.message.status-v1', 'work.message.receipt-v1',
@@ -389,7 +389,7 @@ def test_actual_old_closure_refusal_explicit35_cli_migration_and_runtime_ddl_den
         response = client.get('/api/meta/v1/handshake', headers={'X-Vuoro-Client-Protocol': '1'})
         assert response.status_code == 200, response.json()
         handshake = response.json()
-        assert handshake['service_version'] == '0.1.115' and handshake['compatibility']['state'] == 'compatible'
+        assert handshake['service_version'] == '0.1.116' and handshake['compatibility']['state'] == 'compatible'
         assert all(x['state'] == 'compatible' for x in handshake['compatibility']['domains'].values())
         catalog = client.get('/api/catalog/v1', headers={'X-Vuoro-Client-Protocol': '1'}).json()
         assert len(catalog['operations']) == CATALOG_TOTAL
@@ -518,7 +518,7 @@ def test_actual_old_closure_refusal_explicit35_cli_migration_and_runtime_ddl_den
         request_page = invoke('work.request.list-v1', {'limit': 20}, 'x' * 40)
         assert request_page['requests'] == [] and request_page['next_after_request_id'] is None
 
-        # Exercise the released 0.31.4 owner through the composed service with
+        # Exercise the released 0.32.0 owner through the composed service with
         # only the separately provisioned DML runtime role. Byte-limited pages
         # may be short but each cursor must advance to the last returned note.
         parent = invoke('work.run.register-v1', {
