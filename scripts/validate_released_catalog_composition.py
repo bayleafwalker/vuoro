@@ -15,9 +15,9 @@ from vuoro_workspace import FsObjectStore
 from vuoro_workspace.vuoro_adapter import KnowledgeApplication, register_knowledge_catalog
 
 
-EXPECTED_TOTAL = 157
-EXPECTED_REVISION = "8170f50fa138f19d36b311600f8ba14562838019d8e16e7e53d21147e538f39c"
-EXPECTED_DOMAIN_COUNTS = {"work": 133, "audit": 5, "knowledge": 19}
+EXPECTED_TOTAL = 162
+EXPECTED_REVISION = "69119da1f9c7e6abcd903e427b13ed54e8a8ff5b9a20cf64fb7d6875dd7cc76f"
+EXPECTED_DOMAIN_COUNTS = {"work": 138, "audit": 5, "knowledge": 19}
 
 # Sprintctl 0.31.4 changed only the end anchor on these input properties.
 STRICT_IDEMPOTENCY_OPERATIONS = frozenset({
@@ -36,6 +36,11 @@ STRICT_IDEMPOTENCY_PATTERN = r"^[A-Za-z0-9._:-]{8,128}(?![\s\S])"
 LEGACY_IDEMPOTENCY_PATTERN = r"^[A-Za-z0-9._:-]{8,128}$"
 
 REVIEWED_ADDITIONS = {
+    "work.request.attention-v1": "a603cef0c9f2d54f36d3a0be1265ca104ac4a072b6ffb2a343eef9fbd559f3a3",
+    "work.request.defer-clear-v1": "83b4a44ed0d1ea19fb2742c317964ef6c1c93818b02adfd4bcd6812c190c7846",
+    "work.request.defer-v1": "5589bd9bf67213e4f02aa53130ff4e818760d2a039074155d5ab008018d9e0a9",
+    "work.request.progress-v2": "5b8acc78a46ac3ba068781c4dd4c3d8ec50c00660cf299d2f9bc307803549d65",
+    "work.request.steps-v1": "643267985c1e9541904db26dc7c25989103ef93b2df9766eaf9701f7dff5b253",
     "work.item.create-v1": "a0498424a8d4380269b1d07b78a204f09aaf443a7b6aced84e2c7b710dc79954",
     "work.outcome.accept-v1": "604b3ddbff7954381a12ab875d8b1cf953c94e204b047f749a826c1d5d14a84c",
     "work.outcome.review-queue-v1": "70e992e558af39736fe9db20e4e9ac29b53a40f26494cdc0b73e814260831dcf",

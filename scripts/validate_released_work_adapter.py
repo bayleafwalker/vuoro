@@ -28,9 +28,9 @@ _EXPECTED_ADAPTER_KIT = (
     "https://github.com/bayleafwalker/vuoro/releases/download/"
     "vuoro-adapter-kit-v0.2.2/vuoro_adapter_kit-0.2.2-py3-none-any.whl"
 )
-_EXPECTED_WORK_OPERATION_COUNT = 130
+_EXPECTED_WORK_OPERATION_COUNT = 135
 _EXPECTED_WORK_METADATA_SHA256 = (
-    "eb53bedf63e08f80ff6eb7e4bea07d6e00c130dc7c0b97d8c61b0d3adc60e81e"
+    "73545f823fb29ac5a091a5ef8de22a164fc33c618eb008cc692074c796310180"
 )
 
 
@@ -143,7 +143,7 @@ async def _assert_attention_boundary(client, protocol, request, registry) -> Non
             assert response.json()["error"]["code"] == code, response.text
 
 
-async def _exercise(*, require_attention: bool) -> None:
+async def _exercise() -> None:
     with tempfile.TemporaryDirectory(prefix="vuoro-released-work-") as directory:
         connection = db.get_connection(Path(directory) / "work.db")
         db.init_db(connection)
@@ -305,8 +305,7 @@ async def _exercise(*, require_attention: bool) -> None:
             )
             assert malformed.status_code == 422, malformed.text
             assert malformed.json()["error"]["code"] == "schema-validation-failed"
-            if require_attention:
-                await _assert_attention_boundary(client, protocol, request, registry)
+            await _assert_attention_boundary(client, protocol, request, registry)
         connection.close()
 
 
@@ -322,8 +321,7 @@ def main(argv: list[str] | None = None) -> int:
     assert hashlib.sha256(wheel.read_bytes()).hexdigest() == pin["artifact_sha256"]
     assert importlib.metadata.version(pin["distribution"]) == pin["distribution_version"]
     _assert_owner_metadata()
-    # The existing 0.31.4 lock predates attention. Fail closed on every new pin.
-    asyncio.run(_exercise(require_attention=pin["distribution_version"] != "0.31.4"))
+    asyncio.run(_exercise())
     return 0
 
 
