@@ -510,3 +510,43 @@ def test_compiled_continuation_rejects_wire_drift(continuation_validator, change
     else:
         value["protected_effect_authorized"] = True
     assert list(continuation_validator.iter_errors(value))
+
+
+def test_compiled_deferral_triggers_are_exclusive_and_revision_bound(operator_request_schemas):
+    bundle, registry = operator_request_schemas
+    args = {"request_id": "req_01JBC3D4E5F6G7H8J9K0MNPQRS", "expected_revision": 5,
+            "idempotency_key": "defer-request-1"}
+    until = {"kind": "until", "until": "2026-12-17T14:00:00Z"}
+    change = {"kind": "change", "source": "build", "observed_revision": "a"}
+    defer, clear = [Draft202012Validator(bundle["$defs"][name], registry=registry,
+                                         format_checker=FormatChecker())
+                    for name in ("DeferRequest", "ClearRequestDeferral")]
+    clear.validate(args)
+    for trigger in (until, change):
+        defer.validate(dict(args, trigger=trigger))
+        assert not clear.is_valid(dict(args, trigger=trigger))
+    for trigger in (None, {}, dict(until, source="build"), dict(until, until="tomorrow"),
+                    dict(change, observed_revision=""), dict(change, until=until["until"])):
+        assert not defer.is_valid(dict(args, trigger=trigger))
+    for name, value in (("expected_revision", True), ("expected_revision", 0),
+                        ("idempotency_key", "short"), ("actor", "other")):
+        invalid = {**args, name: value}
+        assert not clear.is_valid(invalid)
+        assert not defer.is_valid(dict(invalid, trigger=until))
+
+
+def test_compiled_attention_does_not_confer_authority(operator_request_schemas):
+    bundle, registry = operator_request_schemas
+    validator = Draft202012Validator(bundle["$defs"]["RequestAttention"], registry=registry,
+                                    format_checker=FormatChecker())
+    attention = {"request_id": "req_01JBC3D4E5F6G7H8J9K0MNPQRS", "request_revision": 5,
+                 "review": "review", "deferral": None}
+    validator.validate(attention)
+    record = {"kind": "change", "source": "build", "observed_revision": "a",
+              "set_revision": 4, "recorded_at": "2026-12-17T12:00:00Z"}
+    for review in ("deferred", "needs-refresh", "closed"):
+        validator.validate(dict(attention, deferral=record, review=review))
+    for invalid in (dict(attention, review="ready"), dict(attention, approved=True),
+                    dict(attention, deferral=dict(record, set_revision=False)),
+                    dict(attention, deferral=dict(record, recorded_at="yesterday"))):
+        assert not validator.is_valid(invalid)

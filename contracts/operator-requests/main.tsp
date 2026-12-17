@@ -331,3 +331,63 @@ model ContinuationReceipt {
 @minLength(1)
 @maxLength(256)
 scalar ReceiptRoutingSession extends string;
+
+/** Attention is read separately to preserve the v1 request snapshot. */
+@pattern("^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}([.][0-9]+)?(Z|[+]00:00)(?![\\s\\S])")
+@format("date-time")
+scalar AttentionTime extends string;
+
+model UntilTrigger {
+  kind: "until";
+  until: AttentionTime;
+}
+
+model ChangeTrigger {
+  kind: "change";
+  @minLength(1)
+  @maxLength(1024)
+  source: string;
+  @minLength(1)
+  @maxLength(512)
+  observed_revision: string;
+}
+
+@jsonSchema
+model ClearRequestDeferral {
+  request_id: RequestId;
+  @minValue(1)
+  expected_revision: int32;
+  @pattern("^[A-Za-z0-9._:-]{8,128}(?![\\s\\S])")
+  idempotency_key: string;
+}
+
+@jsonSchema
+model DeferRequest {
+  ...ClearRequestDeferral;
+  trigger: UntilTrigger | ChangeTrigger;
+}
+
+model DeferralStamp {
+  @minValue(1)
+  set_revision: int32;
+  recorded_at: AttentionTime;
+}
+
+model UntilDeferral {
+  ...UntilTrigger;
+  ...DeferralStamp;
+}
+
+model ChangeDeferral {
+  ...ChangeTrigger;
+  ...DeferralStamp;
+}
+
+@jsonSchema
+model RequestAttention {
+  request_id: RequestId;
+  @minValue(1)
+  request_revision: int32;
+  review: "deferred" | "review" | "needs-refresh" | "closed";
+  deferral: UntilDeferral | ChangeDeferral | null;
+}
