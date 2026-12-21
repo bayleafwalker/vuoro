@@ -1,0 +1,100 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:vuoro:task-capsule:v1:pilot:checkpoint",
+  "title": "Task Capsule v1 candidate checkpoint (local pilot)",
+  "description": "Structural shape only. The reference parser also checks exact UTF-8 bytes, duplicate keys, finite numbers, safe integer bounds, nesting and total request size. No authorization, correctness or completion is implied by validation.",
+  "type": "object",
+  "maxProperties": 128,
+  "propertyNames": {
+    "type": "string",
+    "maxLength": 8192
+  },
+  "required": [
+    "schema"
+  ],
+  "properties": {
+    "schema": {
+      "const": "vuoro-task-capsule/v1"
+    },
+    "objective": {
+      "type": "string",
+      "maxLength": 8192
+    },
+    "completion_criteria": {
+      "type": "array",
+      "maxItems": 128,
+      "items": {
+        "type": "string",
+        "maxLength": 8192
+      }
+    },
+    "checkpoint": {
+      "$ref": "#/$defs/object"
+    },
+    "sources": {
+      "type": "array",
+      "maxItems": 128,
+      "items": {
+        "$ref": "#/$defs/object"
+      }
+    },
+    "pending": {
+      "$ref": "#/$defs/array"
+    },
+    "findings": {
+      "$ref": "#/$defs/array"
+    },
+    "producer": {
+      "$ref": "#/$defs/object"
+    },
+    "assertion_scope": {
+      "const": "client-reported"
+    }
+  },
+  "additionalProperties": {
+    "$ref": "#/$defs/value"
+  },
+  "$defs": {
+    "object": {
+      "type": "object",
+      "maxProperties": 128,
+      "propertyNames": {
+        "type": "string",
+        "maxLength": 8192
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/value"
+      }
+    },
+    "array": {
+      "type": "array",
+      "maxItems": 128,
+      "items": {
+        "$ref": "#/$defs/value"
+      }
+    },
+    "value": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "number"
+        },
+        {
+          "type": "string",
+          "maxLength": 8192
+        },
+        {
+          "$ref": "#/$defs/object"
+        },
+        {
+          "$ref": "#/$defs/array"
+        }
+      ]
+    }
+  }
+}
