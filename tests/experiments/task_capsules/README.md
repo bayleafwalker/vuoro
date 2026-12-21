@@ -66,6 +66,47 @@ Pilot maxima: 32 KiB per checkpoint, 64 KiB retained checkpoint bytes per capsul
 
 ## Recovery limitations and next gate
 
-No database backup, restore, provenance checking, reconciliation, or stale-copy anti-resurrection mechanism is implemented. Reopening the **same current** database is not restoration: operator replacement with an older snapshot, file modification, host loss, compromised clock, stale journal or media failure have not been qualified; do not restore a prior database as though revocation/deletion survived it. SQLite row deletion (secure_delete enabled) is not a forensic erasure guarantee, especially for media, journals or pre-existing copies. Stop on store failure; do not fall back to another database silently. An intentionally retained portable export can be imported into a new authority domain, but it does not establish recency or revive old grants.
+The original `CapsuleStore` still uses a combined local database. Reopening its
+current file is ordinary restart; it has no safe stale-snapshot restore.
+Existing local instances continue to use that API and file format.
 
-Remaining gates before a hosted experiment: independent real harnesses resuming an agreed synthetic task; threat model and actual principal authentication, abuse/resource isolation, no public allocation by default; HTTP contract and explicit opt-in route; durable revocation and deletion across qualified recovery; operational monitoring and restore drills. Rollback of this source-only experiment is simply removing the isolated code/tests; there is no deployed route, schema migration or service to unwind.
+`RecoveryStore.create(authority, payload)` starts a new v1 experiment with one
+current authority file and a separate payload file. The authority records
+capsule IDs, committed heads, revision digests and receipts, idempotency,
+expiry, grants and tombstones. Only the exact checkpoint bodies go in the
+payload. The same SQLite transaction updates both files. This mode requires
+rollback journals, synchronous writes and a local filesystem with SQLite's
+locking and sync guarantees. It refuses WAL mode and a legacy combined store.
+The pilot variant caps simultaneous capsules at 50 globally, including after
+roster changes, and retains the combined store's other limits.
+
+`store.backup(snapshot)` snapshots only the payload using SQLite's backup API.
+For recovery, stop all service processes and identify the independently
+retained **current** authority file. Call
+`RecoveryStore.recover(authority, snapshot, new_payload)` with a fresh output
+path. It checks the paired store binding, prunes expired or deleted payloads,
+and reconciles every current committed revision against the authoritative
+digest. Missing or changed current bodies stop recovery with no destination
+installed. If recovery succeeds, start with the unchanged authority path and
+the new payload path. Keep the existing payload and its sidecars untouched
+while checking the staged result. A still-live capsule can be recovered
+from a backup older than a revoke or delete if all its current revisions
+are present.
+
+Authority file loss or uncertainty about its currentness stops recovery of the
+whole domain. No operation restores an authority snapshot. An operator must
+protect the current authority against volume rollbacks and exclude it from the
+payload backup/restore job. Simultaneous rollback of both files is outside this
+protocol's trust boundary. This local drill does not qualify machine or volume
+failure, filesystem guarantees, backup retention or forensic erasure. Previously
+emitted backups and exports require their own deletion policy.
+
+`checkpoint_snapshot` returns the metadata and exact body from one authorized
+revision. The HTTP adapter can pass its verified `subject` to checkpoint
+methods so that token scope, subject, and current grant are checked in the
+same transaction.
+
+Before hosting, verify the deployed isolation, authority provenance,
+backup lifecycle, service stop, and real harness substitution against the
+candidate endpoint. The recovery tests run with
+`python -m unittest discover -s tests/experiments -v`.

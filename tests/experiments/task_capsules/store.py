@@ -288,11 +288,16 @@ class CapsuleStore:
     Opening an existing database verifies the local version, not its provenance.
     """
 
-    @classmethod
-    def create(cls, path, *, clock=time.time):
+    @staticmethod
+    def _create_file(path):
         path = Path(path).resolve()
         fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
         os.close(fd)
+        return path
+
+    @classmethod
+    def create(cls, path, *, clock=time.time):
+        path = cls._create_file(path)
         conn = sqlite3.connect(path)
         try:
             conn.execute("PRAGMA foreign_keys=ON")
@@ -376,11 +381,13 @@ class CapsuleStore:
                 "head": c["head"], "expires_at": c["expires"], "used_bytes": c["used"],
                 "quota_bytes": c["quota"], "max_revisions": c["max_revisions"]}
 
-    def _authorized(self, conn, now, capsule_id, token, scope):
+    def _authorized(self, conn, now, capsule_id, token, scope, subject=None):
         if not is_id(capsule_id):
             fail("not-found")
         grant = conn.execute("SELECT * FROM grants WHERE token_hash=?", (_token_hash(token),)).fetchone()
         if grant is None or grant["capsule_id"] != capsule_id or grant["revoked"] is not None or grant["expires"] <= now:
+            fail("not-found")
+        if subject is not None and grant["subject"] != subject:
             fail("not-found")
         row = self._live(conn, now, grant["owner"], capsule_id)
         if scope not in json.loads(grant["scopes"]):
@@ -479,21 +486,35 @@ class CapsuleStore:
             if cur.rowcount != 1:
                 fail("not-found")
 
-    def get(self, capsule_id, token):
+    def get(self, capsule_id, token, *, subject=None):
         with self._tx() as (conn, now):
-            row, _ = self._authorized(conn, now, capsule_id, token, "read")
+            row, _ = self._authorized(conn, now, capsule_id, token, "read", subject)
             return self._meta(row)
 
-    def checkpoint(self, capsule_id, token):
+    def checkpoint(self, capsule_id, token, *, subject=None):
+        return self.checkpoint_snapshot(capsule_id, token, subject=subject)[1]
+
+    def checkpoint_snapshot(self, capsule_id, token, *, subject=None):
+        """Return metadata and exact checkpoint bytes from one authorized snapshot."""
         with self._tx() as (conn, now):
-            c, _ = self._authorized(conn, now, capsule_id, token, "read")
+            c, _ = self._authorized(conn, now, capsule_id, token, "read", subject)
             if c["head"] == 0:
                 fail("checkpoint-absent")
-            row = conn.execute("SELECT body FROM revisions WHERE owner=? AND capsule_id=? AND revision=?",
+            row = conn.execute("SELECT * FROM revisions WHERE owner=? AND capsule_id=? AND revision=?",
                                (c["owner"], capsule_id, c["head"])).fetchone()
-            return row["body"]
+            return self._meta(c), self._revision_body(conn, row)
 
-    def put(self, capsule_id, token, body: bytes, if_match: str, key: str):
+    @staticmethod
+    def _revision_body(conn, row):
+        return row["body"]
+
+    @staticmethod
+    def _insert_revision(conn, owner, capsule_id, revision, prior, sha, body, accepted_at, receipt):
+        conn.execute("INSERT INTO revisions VALUES (?,?,?,?,?,?,?,?)", (
+            owner, capsule_id, revision, prior, sha, body, accepted_at, receipt
+        ))
+
+    def put(self, capsule_id, token, body: bytes, if_match: str, key: str, *, subject=None):
         key = _key(key)
         if if_match is None:
             fail("precondition-required")
@@ -502,7 +523,7 @@ class CapsuleStore:
         ensure_checkpoint(body)
         fp = digest(json_bytes([if_match, digest(body)]))
         with self._tx() as (conn, now):
-            c, g = self._authorized(conn, now, capsule_id, token, "write")
+            c, g = self._authorized(conn, now, capsule_id, token, "write", subject)
             owner, principal = c["owner"], g["subject"]
             old = self._get_idem(conn, owner, principal, "put", capsule_id, key, fp)
             if old is not None:
@@ -517,26 +538,27 @@ class CapsuleStore:
                 prior = conn.execute("SELECT sha FROM revisions WHERE owner=? AND capsule_id=? AND revision=?",
                                      (owner,capsule_id,c["head"])).fetchone()[0]
             sha, receipt = digest(body), new_id()
-            conn.execute("INSERT INTO revisions VALUES (?,?,?,?,?,?,?,?)", (
-                owner,capsule_id,rev,prior,sha,body,utc_timestamp(now),receipt
-            ))
+            self._insert_revision(conn, owner, capsule_id, rev, prior, sha, body, utc_timestamp(now), receipt)
             conn.execute("UPDATE capsules SET head=?,used=used+? WHERE owner=? AND id=?",
                          (rev,len(body),owner,capsule_id))
             result = {**self._meta(self._record(conn,owner,capsule_id)), "receipt_id":receipt, "sha256":sha}
             self._save_idem(conn, owner, principal, "put", capsule_id, key, fp, result)
             return result
 
-    def export(self, capsule_id, token):
+    def export(self, capsule_id, token, *, subject=None):
         with self._tx() as (conn, now):
-            c, _ = self._authorized(conn, now, capsule_id, token, "export")
+            c, _ = self._authorized(conn, now, capsule_id, token, "export", subject)
             history = conn.execute("SELECT * FROM revisions WHERE owner=? AND capsule_id=? ORDER BY revision",
                                    (c["owner"], capsule_id)).fetchall()
-            records = [{
-                "revision": r["revision"], "parent_revision": r["revision"]-1,
-                "previous_digest":r["previous_digest"], "length": len(r["body"]), "sha256":r["sha"],
-                "accepted_at":r["accepted_at"], "receipt_id":r["receipt_id"],
-                "checkpoint_b64":base64.b64encode(r["body"]).decode("ascii"),
-            } for r in history]
+            records = []
+            for r in history:
+                body = self._revision_body(conn, r)
+                records.append({
+                    "revision": r["revision"], "parent_revision": r["revision"]-1,
+                    "previous_digest": r["previous_digest"], "length": len(body), "sha256": r["sha"],
+                    "accepted_at": r["accepted_at"], "receipt_id": r["receipt_id"],
+                    "checkpoint_b64": base64.b64encode(body).decode("ascii"),
+                })
             v = {"schema":EXPORT_SCHEMA, "checkpoint_schema":CHECKPOINT_SCHEMA, "capsule_id":capsule_id,
                  "source_incarnation_id":c["incarnation"], "head":c["head"],
                  "coverage":{"first_revision":1 if c["head"] else 0,"last_revision":c["head"],"complete":True},
@@ -563,9 +585,9 @@ class CapsuleStore:
                 (owner,cid,new_id(),now+ttl,MAX_BYTES,MAX_REVISIONS,data["head"],sum(map(len,bodies))),
             )
             for r, body in zip(data["revisions"],bodies,strict=True):
-                conn.execute("INSERT INTO revisions VALUES (?,?,?,?,?,?,?,?)", (
+                self._insert_revision(conn,
                     owner,cid,r["revision"],r["previous_digest"],r["sha256"],body,r["accepted_at"],r["receipt_id"]
-                ))
+                )
             result = self._meta(self._record(conn, owner, cid))
             self._save_idem(conn, owner, owner, "import", cid, key, fp, result)
             return result
