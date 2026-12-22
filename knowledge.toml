@@ -58,6 +58,7 @@ doc_id = "vuoro-agentic-estate"
 title = "The agentic estate"
 purpose = "observation"
 lifecycle = "ratified"
+ratified_at = "2026-09-12"
 observed = "2026-09-12"
 delegates = [
   { question = "component-status", source = "vuoro-disposition-register", scope = { repos = ["*"] } },
@@ -124,3 +125,60 @@ purpose = "proposal"
 lifecycle = "proposed"
 observed = "2026-10-17"
 subjects = ["product-direction", "estate-enablement"]
+
+# These subjects name no components because no source maps them yet.
+[[subjects]]
+id = "learning"
+title = "Accepted-outcome learning records, comparisons and decision feedback"
+
+[[subjects]]
+id = "evidence"
+title = "Evidence records, source and artifact references, and verification"
+
+[[subjects]]
+id = "execution"
+title = "Native and isolated execution, attempts and handoff acceptance"
+
+[[subjects]]
+id = "work"
+title = "Work records, run and receipt correlation, and owner acceptance"
+
+[[subjects]]
+id = "work-identity"
+title = "Stable work identity across agents, sessions and providers"
+
+[[subjects]]
+id = "identity"
+title = "Principal, agent, worker and session identities"
+
+[[subjects]]
+id = "delegation"
+title = "Bounded, expiring and revocable delegation to agents"
+
+[[subjects]]
+id = "authority"
+title = "Work, execution and effect authority boundaries"
+
+[[subjects]]
+id = "sovite"
+title = "Sovite model and agent setup, admission, execution and receipts"
+
+[[subjects]]
+id = "capacity"
+title = "Capacity allocation across lanes and subscription windows"
+
+[[subjects]]
+id = "continuation"
+title = "Continuation and rediscovery across successive sessions"
+
+[[subjects]]
+id = "model-evaluation"
+title = "Model and decision-model trials on accepted-outcome evidence"
+
+[[subjects]]
+id = "product"
+title = "Vuoro product delivery scope, qualification and acceptance"
+
+[[subjects]]
+id = "distribution"
+title = "Self-hosted reference distribution and isolated pilot"

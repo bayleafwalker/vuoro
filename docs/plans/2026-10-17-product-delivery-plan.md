@@ -3,6 +3,7 @@ doc_id: vuoro-product-delivery-plan-2026-10-17
 title: Vuoro product delivery plan
 purpose: proposal
 lifecycle: ratified
+ratified_at: 2026-10-17
 effective: 2026-10-17
 subjects: [product, work-identity, evidence, authority, learning, knowledge-workspace, distribution]
 related: [vuoro-knowledge-workspace-phase0, vuoro-knowledge-workspace-roadmap]
