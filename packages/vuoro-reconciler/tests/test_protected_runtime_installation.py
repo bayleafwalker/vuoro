@@ -11,6 +11,7 @@ import errno
 import importlib.machinery
 import importlib.util
 import py_compile
+import tempfile
 
 import pytest
 
@@ -19,6 +20,17 @@ from vuoro_reconciler.protected_copy_codec import _canonical, _hash
 
 _REAL_PACKAGE = module._package
 _REAL_ORIGINS = module._loaded_origins
+
+
+@pytest.fixture
+def tmp_path(pytestconfig):
+    # Admission pins the metadata of every ancestor directory. Under the shared
+    # system temp directory, any other process creating an entry changes that
+    # metadata and causes a refusal unrelated to the fault under test. Use a
+    # root inside this checkout's ignored pytest cache instead.
+    base = pytestconfig.cache.mkdir("protected-runtime-installation")
+    with tempfile.TemporaryDirectory(dir=base) as root:
+        yield Path(root).resolve()
 
 
 def test_actual_mutable_uid_owned_file_refuses_even_without_write_mode(tmp_path):
