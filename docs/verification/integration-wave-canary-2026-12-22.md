@@ -54,7 +54,7 @@ under such writes and 0 of 8 when quiet. The test's file passed 4 of 4 runs
 under the same writes with a private `/tmp`. The first `dates` run shared
 `/tmp` with two other suites. The profile runner reported this as a candidate failure:
 it cannot tell the two apart when a test step fails. Run parallel local
-profiles with a private `/tmp` until the test is fixed.
+profiles with a private `/tmp` on revisions without the fix listed below.
 
 ## Publisher
 
@@ -65,7 +65,9 @@ has no branch protection, so the promotion gate was procedural.
 
 ## Follow-ups
 
-- Fix the temporary-directory sensitivity of the installation admission test.
+- Resolved the same day: the installation admission tests now use a private root
+  inside the checkout, so writes to the shared temporary directory no longer
+  affect them.
 - Resolved the same day: `main` stays unprotected by operator decision, and the
   topology rule that called it protected was corrected.
 - Integrate by merge commit, not squash: that keeps candidate commits
