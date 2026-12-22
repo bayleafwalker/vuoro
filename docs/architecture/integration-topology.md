@@ -4,7 +4,7 @@ Status: ratified direction. Implementation remains owner-staged and
 evidence-gated.
 
 [Portable governed execution](portable-execution.md) defines what a candidate
-is. This document defines how candidates reach a protected default branch and
+is. This document defines how candidates reach the default branch and
 which verification runs at each boundary. Branch names are a publication
 projection of a frozen plan; they are never an input from which topology is
 inferred.
@@ -53,9 +53,9 @@ The ratified topology is artifact-first, with Git used only as a publication
 surface:
 
 ```text
-protected main
+main
     ▲
-    │ protected pull request, repository-full profile
+    │ pull request, repository-full profile
     │
 integration/<plan-id>/<integration-id>   (short-lived, publisher-created)
     ▲
@@ -74,12 +74,15 @@ disposable workers, worker-focused profile
 
 Rules:
 
-- `main` is protected in every ecosystem repository.
+- Branch protection on the Git host is each repository's choice, not a
+  requirement. Vuoro leaves `main` unprotected (operator decision, 2026-12-22):
+  merging to it deploys no service. Integration candidates still arrive by
+  pull request, and the full gate must pass before merge.
 - No branch is authoritative execution state. The authoritative results are
   the candidate bundles, receipts, and Actionq terminal outcomes.
 - Integration is a fresh action over immutable bundles in a clean environment.
   Merging into a shared mutable checkout is forbidden.
-- A remote branch is materialized only when a protected pull request needs
+- A remote branch is materialized only when a pull request needs
   one, named `integration/<plan-id>/<integration-id>`.
 - Deleting a published branch must not destroy evidence, and republication
   from the same integration candidate must be deterministic.
@@ -97,7 +100,7 @@ rather than before and after every worker attempt.
 | `worker-focused` | inside the worker attempt | frozen in the `ExecutionEnvelope` | narrow, adversarial falsification of the changed component; fast enough to iterate |
 | `candidate-review` | after candidate publication | compiled plan | independent re-verification of one candidate; does not trust the worker's completion claim |
 | `integration-broad` | in a fresh integration action | integration action | detects cross-candidate conflict in the combined tree |
-| `repository-full` | at the protected pull request | promotion policy | comprehensive release-level gate |
+| `repository-full` | at the pull request | promotion policy | comprehensive release-level gate |
 
 Profile names are declared by the compiled plan and resolved to registered
 commands by repository policy. A candidate never selects its own profile: an
@@ -175,8 +178,8 @@ Promotion must record that base.
 - Infrastructure failure and candidate failure are distinct terminal
   classifications. Only infrastructure failure is retryable without producing
   a new candidate.
-- Git-host checks are verifiers that produce receipts. Branch protection is a
-  promotion gate, not the evidence of record; a green check with an unsettled
+- Git-host checks are verifiers that produce receipts. Branch protection, where
+  used, is a promotion gate, not the evidence of record; a green check with an unsettled
   Actionq action is not an accepted candidate.
 - A published pull request must be traceable to its plan, envelopes, candidate
   results, reviews, and integration receipts.

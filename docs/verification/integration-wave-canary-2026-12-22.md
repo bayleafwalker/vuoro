@@ -66,6 +66,7 @@ has no branch protection, so the promotion gate was procedural.
 ## Follow-ups
 
 - Fix the temporary-directory sensitivity of the installation admission test.
-- Protect `main`, or change the topology rule that says it is protected.
+- Resolved the same day: `main` stays unprotected by operator decision, and the
+  topology rule that called it protected was corrected.
 - Integrate by merge commit, not squash: that keeps candidate commits
   reachable from `main` after their branch and bundles are gone.
