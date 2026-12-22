@@ -30,6 +30,7 @@
   },
   "escalate_paths": [
     ".github/**",
+    ".gitmodules",
     "Dockerfile",
     "scripts/**",
     "packages/vuoro-demo/**",

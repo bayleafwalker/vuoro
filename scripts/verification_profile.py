@@ -4,8 +4,10 @@
 # ///
 """Resolve and run a named verification profile for the checked-out candidate.
 
-    uv run --script scripts/verification_profile.py resolve worker-focused
-    uv run --script scripts/verification_profile.py run candidate-review --receipt r.json
+    git show refs/remotes/origin/main:scripts/verification_profile.py > "$tmp/profile.py"
+    uv run --script "$tmp/profile.py" run candidate-review --receipt r.json
+
+Run the copy from main, as above: a candidate's own copy is candidate code.
 
 The commands are the steps of the ordinary CI job. `.github/verification-profiles.json`
 only labels each step with the cheapest profile that includes it, so a profile
@@ -13,7 +15,7 @@ is a superset of the one before it by construction, and an unlabelled step
 runs in repository-full only.
 
 Policy, workflow and risk surfaces are read from `--policy-ref` (default
-`origin/main`), never from the candidate. The changed paths are everything
+`refs/remotes/origin/main`), never from the candidate. The changed paths are everything
 since the candidate's merge base with that ref. A required_on_change surface,
 a protected path or an escalate path raises any request to repository-full; a
 path no focused step covers raises worker-focused to integration-broad.
@@ -41,6 +43,9 @@ import yaml
 
 POLICY_PATH = ".github/verification-profiles.json"
 MANIFEST_PATH = "vuoro.dispatch.json"
+# Fully qualified: Git resolves a bare `origin/main` to a tag or local branch of
+# that name first, and anyone who can push a tag could then supply the policy.
+POLICY_REF = "refs/remotes/origin/main"
 FULL = "repository-full"
 BROAD = "integration-broad"
 FOCUSED = "worker-focused"
@@ -60,7 +65,8 @@ class Refused(Exception):
 
 
 def git(root: Path, *args: str) -> str:
-    done = subprocess.run(["git", "-C", str(root), *args], capture_output=True, text=True)
+    done = subprocess.run(["git", "-C", str(root), *args], capture_output=True,
+                          encoding="utf-8", errors="surrogateescape")
     if done.returncode:
         raise Refused(f"git {args[0]} failed: {done.stderr.strip()}")
     return done.stdout
@@ -138,7 +144,7 @@ def resolve(root: Path, requested: str, policy_ref: str) -> tuple[dict[str, Any]
     policy, workflow = trusted["policy"], trusted["workflow"]
     policy_commit = git(root, "rev-parse", f"{policy_ref}^{{commit}}").strip()
     base = git(root, "merge-base", policy_ref, "HEAD").strip()
-    changed = git(root, "diff", "--name-only", "--no-renames", "-z", base, "HEAD").split("\0")[:-1]
+    changed = git(root, "diff", "--name-only", "--no-renames", "--ignore-submodules=none", "-z", base, "HEAD").split("\0")[:-1]
     profile, reasons = select_profile(requested, changed, policy, trusted["manifest"])
     plan = {
         "schema_version": "vuoro-verification-receipt/v1",
@@ -169,6 +175,9 @@ def step_environment(ambient: Mapping[str, str], job_env: Mapping[str, str], scr
     env = {k: v for k, v in ambient.items() if not k.startswith("GIT_") and k not in _AMBIENT}
     for name, value in job_env.items():
         env.setdefault(name, value)  # a workstation may point at its own PostgreSQL
+    # `uv run --script` puts this script's private interpreter first on PATH.
+    own = str(Path(sys.executable).parent)
+    env["PATH"] = os.pathsep.join(p for p in env.get("PATH", "").split(os.pathsep) if p != own)
     env.update({
         "GH_CONFIG_DIR": os.path.join(scratch, "no-gh-config"),
         "GIT_CONFIG_GLOBAL": os.devnull,
@@ -180,19 +189,30 @@ def step_environment(ambient: Mapping[str, str], job_env: Mapping[str, str], scr
 
 
 def _dirty(root: Path) -> str:
-    return git(root, "status", "--porcelain", "--untracked-files=no").strip()
+    return git(root, "status", "--porcelain", "--untracked-files=no", "--ignore-submodules=none").strip()
+
+
+def _unsupported(workflow: Mapping[str, Any], job: Mapping[str, Any], steps: list[dict[str, Any]]) -> list[str]:
+    """Settings GitHub would honour and this runner does not implement."""
+    found = [f"workflow {key}" for key in ("defaults", "env") if key in workflow]
+    found += ["job defaults"] if "defaults" in job else []
+    found += ["job env expression"] if "${{" in json.dumps(job.get("env", {})) else []
+    for step in steps:
+        extra = set(step) - {"name", "run", "shell", "env", "id", "setup", "hosted_only"}
+        if extra or step.get("shell", "bash") != "bash" or "${{" in step["run"] + json.dumps(step.get("env", {})):
+            found.append(step["name"])
+    return found
 
 
 def run(root: Path, requested: str, policy_ref: str, receipt_path: Path | None) -> int:
     hosted = os.environ.get("GITHUB_ACTIONS") == "true"
-    if git(root, "status", "--porcelain").strip():
+    if git(root, "status", "--porcelain", "--ignore-submodules=none").strip():
         raise Refused("the candidate checkout is not clean; a result must name an exact tree")
     plan, trusted = resolve(root, requested, policy_ref)
     policy, workflow = trusted["policy"], trusted["workflow"]
     job = workflow["jobs"][policy["job"]]
     steps = select_steps(plan["profile"], plan["changed_paths"], policy, workflow)
-    unsupported = [s["name"] for s in steps if "${{" in s["run"] or "if" in s]
-    if unsupported:
+    if unsupported := _unsupported(workflow, job, steps):
         raise Refused(f"steps need the hosted workflow engine: {unsupported}")
     results: list[dict[str, Any]] = []
     status, code = "passed", 0
@@ -240,7 +260,7 @@ def main(argv: list[str] | None = None) -> int:
         command = commands.add_parser(name)
         command.add_argument("profile", help="requested profile; policy may raise it")
         command.add_argument("--root", type=Path, default=Path.cwd(), help="candidate checkout")
-        command.add_argument("--policy-ref", default="origin/main", help="trusted revision holding the policy")
+        command.add_argument("--policy-ref", default=POLICY_REF, help="trusted revision holding the policy")
         if name == "run":
             command.add_argument("--receipt", type=Path, help="write the JSON receipt here")
     args = parser.parse_args(argv)

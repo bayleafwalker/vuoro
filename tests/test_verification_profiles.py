@@ -8,8 +8,10 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import os
 from pathlib import Path
 import subprocess
+import sys
 
 import pytest
 import yaml
@@ -30,6 +32,40 @@ CHEAPER = PROFILES[:-1]
 
 def names(profile: str, changed: list[str]) -> list[str]:
     return [s["name"] for s in vp.select_steps(profile, changed, POLICY, CI)]
+
+
+#: Frozen on purpose: moving a check to a costlier profile, or dropping a job,
+#: must be a visible edit here and not a side effect.
+FOCUSED_STEPS = {
+    "Test vuoro-client", "Test vuoro-service", "Test vuoro-mcp-edge", "Test vuoro-reconciler",
+    "Test vuoro-knowledge", "Validate authored knowledge metadata",
+}
+REVIEW_STEPS = {
+    "Build the vuoro-client wheel", "Build the vuoro-service wheel", "Build the vuoro-schema-runtime wheel",
+    "Build the vuoro-adapter-kit wheel", "Build the vuoro-contracts wheel", "Validate built release identities",
+    "Exercise shared wheels in an isolated Python 3.11 environment", "Exercise built served contract",
+    "Validate dispatch and verification artifacts", "Validate candidate workflow distribution references",
+    "Parse the dispatch manifest",
+}
+FULL_ONLY_STEPS = {
+    "Fetch immutable adapter wheels", "Exercise pinned released work adapter",
+    "Exercise pinned released audit adapter", "Exercise complete released three-domain catalog",
+}
+CI_JOBS = {
+    "contracts-production-toolchain", "ec00-browser-connect", "ec00-large-cas", "ec00-offline-packages",
+    "ec00-transport-failures", "lane-service-image", "mcp-strict-client", "native-settlement-demo",
+    "service-image", "settlement-scenario", "test", "workspace-store",
+}
+
+
+def test_the_partition_and_the_full_job_set_are_frozen() -> None:
+    by_profile = {p: {n for n, s in POLICY["steps"].items() if s["profile"] == p} for p in PROFILES}
+    assert by_profile == {
+        "worker-focused": FOCUSED_STEPS, "candidate-review": REVIEW_STEPS,
+        "integration-broad": {"Test the whole workspace tree"}, "repository-full": set(),
+    }
+    assert {s["name"] for s in JOB_STEPS} - set(POLICY["steps"]) - set(POLICY["setup"]) == FULL_ONLY_STEPS
+    assert set(CI["jobs"]) == CI_JOBS
 
 
 def test_every_label_names_a_real_uniquely_named_step() -> None:
@@ -77,6 +113,13 @@ def test_the_hosted_workflow_reuses_the_pull_request_workflows() -> None:
     called = {job["uses"] for job in flow["jobs"].values() if "uses" in job}
     assert called == {f"./{path}" for path in [POLICY["workflow"], *POLICY["hosted_only_workflows"]]}
     assert flow["permissions"] == {"contents": "read"}
+    jobs = flow["jobs"]
+    assert jobs["stratified"]["if"] == "needs.resolve.outputs.profile != 'repository-full'"
+    assert {j["if"] for j in jobs.values() if "uses" in j} == {"needs.resolve.outputs.profile == 'repository-full'"}
+    for name in ("resolve", "stratified"):
+        script = next(s["run"] for s in jobs[name]["steps"] if "run" in s)
+        assert "git show refs/remotes/origin/main:scripts/verification_profile.py >" in script
+        assert "HEAD" not in script and "scripts/verification_profile.py resolve" not in script
     assert flow[True]["workflow_dispatch"]["inputs"]["profile"]["options"] == PROFILES
 
 
@@ -153,6 +196,16 @@ def repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     _git(root, "switch", "-qc", "candidate")
     monkeypatch.setenv("TRACE", str(tmp_path / "trace"))
     return root
+
+
+def _set_step(root: Path, **fields: object) -> None:
+    """Change the trusted `focused` step on main, then return to the candidate."""
+    _git(root, "switch", "-q", "main")
+    flow = yaml.safe_load((root / "ci.yml").read_text())
+    next(s for s in flow["jobs"]["test"]["steps"] if s.get("name") == "focused").update(fields)
+    _commit(root, {"ci.yml": yaml.safe_dump(flow)})
+    _git(root, "switch", "-q", "candidate")
+    _git(root, "rebase", "-q", "main")
 
 
 def _run(root: Path, profile: str) -> tuple[int, list[str], dict]:
@@ -251,3 +304,72 @@ def test_ambient_git_and_agent_credentials_do_not_reach_a_step(tmp_path: Path) -
     assert not {"SSH_AUTH_SOCK", "DBUS_SESSION_BUS_ADDRESS", "GIT_CONFIG_COUNT"} & set(env)
     assert env["GIT_CONFIG_GLOBAL"] == "/dev/null" and env["VUORO_PG_BIN"] == "/pg"
     assert not Path(env["GH_CONFIG_DIR"]).exists()
+
+
+@pytest.mark.parametrize("decoy", ["tag", "branch"])
+def test_a_ref_named_like_the_remote_branch_cannot_supply_the_policy(repo: Path, decoy: str) -> None:
+    _git(repo, "update-ref", vp.POLICY_REF, "main")
+    _commit(repo, {"core/a.py": "a = 2\n"})
+    _git(repo, decoy, "origin/main")
+    _commit(repo, {"docs/a.md": "a"})
+    assert _git(repo, "rev-parse", "origin/main") != _git(repo, "rev-parse", "main")
+    parsed = vp.main(["run", vp.FOCUSED, "--root", str(repo), "--receipt", str(repo.parent / "r.json")])
+    receipt = json.loads((repo.parent / "r.json").read_text())
+    assert parsed == 3 and receipt["profile"] == vp.FULL
+    assert receipt["policy_commit"] == _git(repo, "rev-parse", "main")
+
+
+def test_a_submodule_cannot_hide_a_risk_path(repo: Path) -> None:
+    (repo / ".gitmodules").write_text('[submodule "x"]\n\tpath = core/x\n\turl = ./x\n\tignore = all\n')
+    _git(repo, "add", ".gitmodules")
+    _git(repo, "update-index", "--add", "--cacheinfo", f"160000,{_git(repo, 'rev-parse', 'HEAD')},core/x")
+    _git(repo, "commit", "-qm", "submodule")
+    plan = vp.resolve(repo, "candidate-review", "main")[0]
+    assert "core/x" in plan["changed_paths"] and plan["profile"] == vp.FULL
+
+
+def test_a_file_name_that_is_not_utf8_is_handled(repo: Path) -> None:
+    (repo / "docs").mkdir()
+    Path(os.fsdecode(bytes(repo) + b"/docs/\xff.md")).write_text("a")
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-qm", "bytes")
+    assert _run(repo, vp.FOCUSED)[0] == 0
+
+
+def test_a_failing_pipe_fails_a_bash_step(repo: Path) -> None:
+    _set_step(repo, shell="bash", run="false | true")
+    _commit(repo, {"docs/a.md": "a"})
+    assert _run(repo, vp.FOCUSED)[0] == 1
+
+
+def test_a_step_that_edits_the_tree_fails(repo: Path) -> None:
+    _set_step(repo, run="echo changed > docs/a.md")
+    _commit(repo, {"docs/a.md": "a"})
+    code, _, receipt = _run(repo, vp.FOCUSED)
+    assert (code, receipt["status"]) == (1, "candidate-failure")
+
+
+def test_hosted_setup_runs_only_on_the_host(repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _git(repo, "switch", "-q", "main")
+    _commit(repo, {vp.POLICY_PATH: json.dumps({**MINI_POLICY, "setup": {"prepare": {"hosted_only": True}}})})
+    _git(repo, "switch", "-q", "candidate")
+    _git(repo, "rebase", "-q", "main")
+    _commit(repo, {"docs/a.md": "a"})
+    assert _run(repo, vp.FOCUSED)[1] == ["focused"]
+    monkeypatch.setenv("GITHUB_ACTIONS", "true")
+    assert _run(repo, vp.FOCUSED)[1] == ["focused", "prepare", "focused"]
+
+
+@pytest.mark.parametrize("fields", [
+    {"if": "always()"}, {"working-directory": "docs"}, {"continue-on-error": True}, {"shell": "python"},
+    {"env": {"X": "${{ github.sha }}"}}, {"run": "echo ${{ github.sha }}"},
+])
+def test_step_settings_the_runner_lacks_are_refused(repo: Path, fields: dict) -> None:
+    _set_step(repo, **fields)
+    _commit(repo, {"docs/a.md": "a"})
+    assert _run(repo, vp.FOCUSED) == (2, [], {})
+
+
+def test_a_step_does_not_see_the_runners_private_interpreter(tmp_path: Path) -> None:
+    own = str(Path(sys.executable).parent)
+    assert vp.step_environment({"PATH": f"{own}:/bin"}, {}, str(tmp_path))["PATH"] == "/bin"

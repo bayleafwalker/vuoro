@@ -42,7 +42,7 @@ jobs:
         env:
           REQUESTED: ${{ inputs.profile }}
         run: |
-          git show origin/main:scripts/verification_profile.py > "$RUNNER_TEMP/verification_profile.py"
+          git show refs/remotes/origin/main:scripts/verification_profile.py > "$RUNNER_TEMP/verification_profile.py"
           uv run --script "$RUNNER_TEMP/verification_profile.py" resolve "$REQUESTED" | tee "$RUNNER_TEMP/plan.json"
           echo "profile=$(jq -r .profile "$RUNNER_TEMP/plan.json")" >> "$GITHUB_OUTPUT"
 
@@ -65,7 +65,7 @@ jobs:
         env:
           REQUESTED: ${{ inputs.profile }}
         run: |
-          git show origin/main:scripts/verification_profile.py > "$RUNNER_TEMP/verification_profile.py"
+          git show refs/remotes/origin/main:scripts/verification_profile.py > "$RUNNER_TEMP/verification_profile.py"
           uv run --script "$RUNNER_TEMP/verification_profile.py" run "$REQUESTED" \
             --receipt "$RUNNER_TEMP/verification-receipt.json"
       - uses: actions/upload-artifact@v4

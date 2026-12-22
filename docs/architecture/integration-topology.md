@@ -126,11 +126,14 @@ construction. A step without a label runs in `repository-full` only.
 Run a profile on a clean checkout, or on hosted runners at a pushed ref:
 
 ```bash
-uv run --script scripts/verification_profile.py resolve worker-focused
-uv run --script scripts/verification_profile.py run candidate-review --receipt receipt.json
+tmp=$(mktemp -d)
+git show refs/remotes/origin/main:scripts/verification_profile.py > "$tmp/profile.py"
+uv run --script "$tmp/profile.py" resolve worker-focused
+uv run --script "$tmp/profile.py" run candidate-review --receipt "$tmp/receipt.json"
 gh workflow run verification-profile.yml --ref <branch> -f profile=candidate-review
 ```
 
+The runner comes from main because a candidate's own copy is candidate code.
 The policy, the workflow and the risk surfaces are read from `origin/main`,
 not from the candidate, and the changed paths are everything since the merge
 base with it. A change to a `required_on_change` risk surface, a protected
@@ -146,7 +149,8 @@ jobs it could not run, never 0.
 
 A branch author who edits `.github/` can change what a hosted run executes,
 in this workflow as in any pull request check. Those paths are protected and
-need review; the local command above does not trust them.
+need review. The local command above takes nothing from the candidate except
+the code under test.
 
 ## Stale base and rollback
 
