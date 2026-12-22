@@ -1,0 +1,86 @@
+name: verification profile
+run-name: "${{ inputs.profile }} @ ${{ github.sha }}"
+
+# Run one named profile against the ref this workflow is dispatched at:
+#   gh workflow run verification-profile.yml --ref <branch> -f profile=candidate-review
+# The profile is a request. Policy is read from main, never from the candidate,
+# and raises the request when a changed path demands more.
+# See docs/architecture/integration-topology.md.
+on:
+  workflow_dispatch:
+    inputs:
+      profile:
+        description: Requested profile; policy may raise it
+        type: choice
+        default: candidate-review
+        options:
+          - worker-focused
+          - candidate-review
+          - integration-broad
+          - repository-full
+
+permissions:
+  contents: read
+
+jobs:
+  resolve:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      profile: ${{ steps.resolve.outputs.profile }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v8.3.2
+        with:
+          python-version: "3.12"
+      - name: Resolve the request against the policy on main
+        id: resolve
+        shell: bash
+        env:
+          REQUESTED: ${{ inputs.profile }}
+        run: |
+          git show origin/main:scripts/verification_profile.py > "$RUNNER_TEMP/verification_profile.py"
+          uv run --script "$RUNNER_TEMP/verification_profile.py" resolve "$REQUESTED" | tee "$RUNNER_TEMP/plan.json"
+          echo "profile=$(jq -r .profile "$RUNNER_TEMP/plan.json")" >> "$GITHUB_OUTPUT"
+
+  stratified:
+    needs: resolve
+    if: needs.resolve.outputs.profile != 'repository-full'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v8.3.2
+        with:
+          python-version: "3.12"
+          enable-cache: true
+      - name: Run the resolved profile
+        shell: bash
+        env:
+          REQUESTED: ${{ inputs.profile }}
+        run: |
+          git show origin/main:scripts/verification_profile.py > "$RUNNER_TEMP/verification_profile.py"
+          uv run --script "$RUNNER_TEMP/verification_profile.py" run "$REQUESTED" \
+            --receipt "$RUNNER_TEMP/verification-receipt.json"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: verification-receipt
+          path: ${{ runner.temp }}/verification-receipt.json
+          if-no-files-found: warn
+
+  repository-full:
+    needs: resolve
+    if: needs.resolve.outputs.profile == 'repository-full'
+    uses: ./.github/workflows/ci.yml
+
+  repository-full-currentness:
+    needs: resolve
+    if: needs.resolve.outputs.profile == 'repository-full'
+    uses: ./.github/workflows/currentness-source.yml

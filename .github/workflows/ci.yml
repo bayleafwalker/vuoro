@@ -4,6 +4,8 @@ on:
   pull_request:
   push:
     branches: [main]
+  # repository-full for a named profile request (verification-profile.yml).
+  workflow_call:
 
 permissions:
   contents: read
@@ -192,6 +194,8 @@ jobs:
           uv run --package vuoro-workspace --extra test pytest packages/vuoro-workspace/tests -ra
       - run: uv build --package vuoro-workspace --wheel --out-dir dist/vuoro-workspace
   test:
+    # Which verification profile each step belongs to is declared in
+    # .github/verification-profiles.json; an undeclared step is repository-full.
     runs-on: ubuntu-24.04
     env:
       # vuoro-ops isolated-restore tests fail, never skip, without PostgreSQL 16.
@@ -205,19 +209,30 @@ jobs:
           enable-cache: true
       - name: Install disposable PostgreSQL 16 tools
         run: sudo apt-get update && sudo apt-get install -y postgresql-16
-      - run: uv sync --all-packages --all-extras
-      - run: uv run --package vuoro-client --extra test pytest packages/vuoro-client/tests
-      - run: uv run --package vuoro-service --extra test pytest packages/vuoro-service/tests
-      - run: uv run --package vuoro-mcp-edge --extra test pytest packages/vuoro-mcp-edge/tests
-      - run: uv run --package vuoro-reconciler --extra test pytest packages/vuoro-reconciler/tests
-      - run: uv run --package vuoro-knowledge --extra test pytest packages/vuoro-knowledge/tests
+      - name: Sync the workspace
+        run: uv sync --all-packages --all-extras
+      - name: Test vuoro-client
+        run: uv run --package vuoro-client --extra test pytest packages/vuoro-client/tests
+      - name: Test vuoro-service
+        run: uv run --package vuoro-service --extra test pytest packages/vuoro-service/tests
+      - name: Test vuoro-mcp-edge
+        run: uv run --package vuoro-mcp-edge --extra test pytest packages/vuoro-mcp-edge/tests
+      - name: Test vuoro-reconciler
+        run: uv run --package vuoro-reconciler --extra test pytest packages/vuoro-reconciler/tests
+      - name: Test vuoro-knowledge
+        run: uv run --package vuoro-knowledge --extra test pytest packages/vuoro-knowledge/tests
       - name: Validate authored knowledge metadata
         run: uv run --package vuoro-knowledge vuoro-knowledge validate --root . --errors-only
-      - run: uv build --package vuoro-client --wheel --out-dir dist/vuoro-client
-      - run: uv build --package vuoro-service --wheel --out-dir dist/vuoro-service
-      - run: uv build --package vuoro-schema-runtime --wheel --out-dir dist/vuoro-schema-runtime
-      - run: uv build --package vuoro-adapter-kit --wheel --out-dir dist/vuoro-adapter-kit
-      - run: uv build --package vuoro-contracts --wheel --out-dir dist/vuoro-contracts
+      - name: Build the vuoro-client wheel
+        run: uv build --package vuoro-client --wheel --out-dir dist/vuoro-client
+      - name: Build the vuoro-service wheel
+        run: uv build --package vuoro-service --wheel --out-dir dist/vuoro-service
+      - name: Build the vuoro-schema-runtime wheel
+        run: uv build --package vuoro-schema-runtime --wheel --out-dir dist/vuoro-schema-runtime
+      - name: Build the vuoro-adapter-kit wheel
+        run: uv build --package vuoro-adapter-kit --wheel --out-dir dist/vuoro-adapter-kit
+      - name: Build the vuoro-contracts wheel
+        run: uv build --package vuoro-contracts --wheel --out-dir dist/vuoro-contracts
       - name: Validate built release identities
         run: >-
           uv run --package vuoro-service --extra test python
@@ -229,25 +244,34 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          uv venv --python 3.11 /tmp/vuoro-shared-wheel-python311
-          uv pip install --no-config --python /tmp/vuoro-shared-wheel-python311/bin/python \
+          uv venv --python 3.11 "$RUNNER_TEMP"/vuoro-shared-wheel-python311
+          uv pip install --no-config --python "$RUNNER_TEMP"/vuoro-shared-wheel-python311/bin/python \
             dist/vuoro-schema-runtime/*.whl dist/vuoro-adapter-kit/*.whl
-          /tmp/vuoro-shared-wheel-python311/bin/python -c \
+          "$RUNNER_TEMP"/vuoro-shared-wheel-python311/bin/python -c \
             'from vuoro_schema_runtime import migration_asset, render_schema_sql; from vuoro_adapter_kit import object_schema, operation_spec; a=migration_asset(1, "initial", "CREATE SCHEMA __SCHEMA__"); assert render_schema_sql(a.sql, "central") == '"'"'CREATE SCHEMA "central"'"'"'; s=object_schema({"value": {"type": "string"}}, required=("value",)); assert operation_spec("work.read.items", input_schema=s, result_schema=object_schema({}), execution_semantics="read", idempotency="not-allowed")["owning_domain"] == "work"'
       - name: Exercise built served contract
         shell: bash
         run: |
-          uv venv --python 3.12 /tmp/vuoro-served-conformance
-          uv pip install --no-config --python /tmp/vuoro-served-conformance/bin/python \
+          uv venv --python 3.12 "$RUNNER_TEMP"/vuoro-served-conformance
+          uv pip install --no-config --python "$RUNNER_TEMP"/vuoro-served-conformance/bin/python \
             dist/vuoro-client/*.whl dist/vuoro-service/*.whl \
             'httpx>=0.27,<1'
-          /tmp/vuoro-served-conformance/bin/python \
+          "$RUNNER_TEMP"/vuoro-served-conformance/bin/python \
             scripts/validate_served_conformance.py
+      - name: Validate dispatch and verification artifacts
+        shell: bash
+        run: |
+          validator="$RUNNER_TEMP/validate_verification_artifacts.py"
+          curl --fail --location --silent --show-error --output "$validator" \
+            https://raw.githubusercontent.com/bayleafwalker/agentops/5f0a6bae6a28e97f179c7ff38a4c5255abb7030e/scripts/validate_verification_artifacts.py
+          printf '%s  %s\n' '4e09501de08d3af680555fd5c25b6df3f4caeb2f27fd5728d4c04d01826b06ad' "$validator" | sha256sum --check
+          python "$validator" --root .
       - name: Validate candidate workflow distribution references
         run: python scripts/validate_workflow_distribution.py
       # Native compiler/SDK tests run with their exact qualified tools in
       # contracts-production-toolchain; this job retains all ordinary tests.
-      - run: >-
+      - name: Test the whole workspace tree
+        run: >-
           uv run pytest
           --ignore=packages/vuoro-contracts/tests/test_production_generation.py
           --ignore=packages/vuoro-contracts/tests/test_production_generation_regressions.py
@@ -260,57 +284,58 @@ jobs:
       - name: Exercise pinned released work adapter
         shell: bash
         run: |
-          uv venv --python 3.12 /tmp/vuoro-released-wheel
-          uv pip install --no-config --python /tmp/vuoro-released-wheel/bin/python \
+          uv venv --python 3.12 "$RUNNER_TEMP"/vuoro-released-wheel
+          uv pip install --no-config --python "$RUNNER_TEMP"/vuoro-released-wheel/bin/python \
             dist/vuoro-service/*.whl \
             'httpx>=0.27,<1' 'click>=8.1'
           # Install the owner and its immutable shared dependency explicitly.
           # Sprintctl metadata names the same adapter-kit release; --no-deps
           # keeps this gate from resolving a different artifact.
-          uv pip install --no-config --python /tmp/vuoro-released-wheel/bin/python \
+          uv pip install --no-config --python "$RUNNER_TEMP"/vuoro-released-wheel/bin/python \
             --no-deps \
             dist/adapters/vuoro_adapter_kit-*.whl \
             dist/adapters/sprintctl-*.whl
-          uv pip check --python /tmp/vuoro-released-wheel/bin/python
-          /tmp/vuoro-released-wheel/bin/python \
+          uv pip check --python "$RUNNER_TEMP"/vuoro-released-wheel/bin/python
+          "$RUNNER_TEMP"/vuoro-released-wheel/bin/python \
             scripts/validate_released_work_adapter.py \
             packages/vuoro-service/composition/adapter-pins.json \
             dist/adapters
       - name: Exercise pinned released audit adapter
         shell: bash
         run: |
-          uv venv --python 3.12 /tmp/vuoro-released-audit-wheel
-          uv pip install --no-config --python /tmp/vuoro-released-audit-wheel/bin/python \
+          uv venv --python 3.12 "$RUNNER_TEMP"/vuoro-released-audit-wheel
+          uv pip install --no-config --python "$RUNNER_TEMP"/vuoro-released-audit-wheel/bin/python \
             dist/vuoro-service/*.whl \
             'httpx>=0.27,<1'
-          uv pip install --no-config --python /tmp/vuoro-released-audit-wheel/bin/python \
+          uv pip install --no-config --python "$RUNNER_TEMP"/vuoro-released-audit-wheel/bin/python \
             --no-deps \
             dist/adapters/vuoro_adapter_kit-*.whl \
             dist/adapters/vuoro_schema_runtime-*.whl \
             dist/adapters/auditctl-*.whl
-          uv pip check --python /tmp/vuoro-released-audit-wheel/bin/python
-          /tmp/vuoro-released-audit-wheel/bin/python \
+          uv pip check --python "$RUNNER_TEMP"/vuoro-released-audit-wheel/bin/python
+          "$RUNNER_TEMP"/vuoro-released-audit-wheel/bin/python \
             scripts/validate_released_audit_adapter.py \
             packages/vuoro-service/composition/adapter-pins.json \
             dist/adapters
       - name: Exercise complete released three-domain catalog
         shell: bash
         run: |
-          uv venv --python 3.12 /tmp/vuoro-released-three-domain-wheel
-          uv pip install --no-config --python /tmp/vuoro-released-three-domain-wheel/bin/python \
+          uv venv --python 3.12 "$RUNNER_TEMP"/vuoro-released-three-domain-wheel
+          uv pip install --no-config --python "$RUNNER_TEMP"/vuoro-released-three-domain-wheel/bin/python \
             dist/vuoro-service/*.whl \
             'httpx>=0.27,<1' 'click>=8.1' 'psycopg[binary]>=3.2,<4'
-          uv pip install --no-config --python /tmp/vuoro-released-three-domain-wheel/bin/python \
+          uv pip install --no-config --python "$RUNNER_TEMP"/vuoro-released-three-domain-wheel/bin/python \
             --no-deps \
             dist/adapters/vuoro_adapter_kit-*.whl \
             dist/adapters/vuoro_schema_runtime-*.whl \
             dist/adapters/sprintctl-*.whl \
             dist/adapters/auditctl-*.whl \
             dist/adapters/vuoro_workspace-*.whl
-          uv pip check --python /tmp/vuoro-released-three-domain-wheel/bin/python
-          /tmp/vuoro-released-three-domain-wheel/bin/python \
+          uv pip check --python "$RUNNER_TEMP"/vuoro-released-three-domain-wheel/bin/python
+          "$RUNNER_TEMP"/vuoro-released-three-domain-wheel/bin/python \
             scripts/validate_released_catalog_composition.py
-      - run: python -m json.tool vuoro.dispatch.json >/dev/null
+      - name: Parse the dispatch manifest
+        run: python -m json.tool vuoro.dispatch.json >/dev/null
 
   settlement-scenario:
     # agentops#2524 (M1-4): the differentiated settlement scenario end to

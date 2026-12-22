@@ -1,0 +1,40 @@
+{
+  "schema_version": "vuoro-verification-profiles/v1",
+  "workflow": ".github/workflows/ci.yml",
+  "job": "test",
+  "hosted_only_workflows": [".github/workflows/currentness-source.yml"],
+  "profiles": ["worker-focused", "candidate-review", "integration-broad", "repository-full"],
+  "setup": {
+    "Install disposable PostgreSQL 16 tools": {"hosted_only": true},
+    "Sync the workspace": {"hosted_only": false}
+  },
+  "steps": {
+    "Test vuoro-client": {"profile": "worker-focused", "paths": ["packages/vuoro-client/**"]},
+    "Test vuoro-service": {"profile": "worker-focused", "paths": ["packages/vuoro-service/**"]},
+    "Test vuoro-mcp-edge": {"profile": "worker-focused", "paths": ["packages/vuoro-mcp-edge/**"]},
+    "Test vuoro-reconciler": {"profile": "worker-focused", "paths": ["packages/vuoro-reconciler/**"]},
+    "Test vuoro-knowledge": {"profile": "worker-focused", "paths": ["packages/vuoro-knowledge/**"]},
+    "Validate authored knowledge metadata": {"profile": "worker-focused", "paths": ["docs/**"]},
+    "Build the vuoro-client wheel": {"profile": "candidate-review"},
+    "Build the vuoro-service wheel": {"profile": "candidate-review"},
+    "Build the vuoro-schema-runtime wheel": {"profile": "candidate-review"},
+    "Build the vuoro-adapter-kit wheel": {"profile": "candidate-review"},
+    "Build the vuoro-contracts wheel": {"profile": "candidate-review"},
+    "Validate built release identities": {"profile": "candidate-review"},
+    "Exercise shared wheels in an isolated Python 3.11 environment": {"profile": "candidate-review"},
+    "Exercise built served contract": {"profile": "candidate-review"},
+    "Validate dispatch and verification artifacts": {"profile": "candidate-review"},
+    "Validate candidate workflow distribution references": {"profile": "candidate-review"},
+    "Parse the dispatch manifest": {"profile": "candidate-review"},
+    "Test the whole workspace tree": {"profile": "integration-broad"}
+  },
+  "escalate_paths": [
+    ".github/**",
+    "Dockerfile",
+    "scripts/**",
+    "packages/vuoro-demo/**",
+    "packages/vuoro-mcp-edge/**",
+    "packages/vuoro-reconciler/**",
+    "tests/experiments/**"
+  ]
+}
