@@ -3,6 +3,7 @@ doc_id: vuoro-decision-records-and-lane-feedback-2026-11-09
 title: Decision records and practical lane feedback
 purpose: proposal
 lifecycle: ratified
+ratified_at: 2026-11-09
 effective: 2026-11-09
 subjects: [evidence, learning, capacity, continuation]
 related: [vuoro-product-delivery-plan-2026-10-17, vuoro-accepted-outcome-learning, vuoro-model-evaluation-integration-2026-10-25]
