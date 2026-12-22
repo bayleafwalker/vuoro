@@ -8,6 +8,7 @@ from types import ModuleType
 from importlib.machinery import ModuleSpec
 import io
 import errno
+import fcntl
 import importlib.machinery
 import importlib.util
 import py_compile
@@ -27,10 +28,16 @@ def tmp_path(pytestconfig):
     # Admission pins the metadata of every ancestor directory. Under the shared
     # system temp directory, any other process creating an entry changes that
     # metadata and causes a refusal unrelated to the fault under test. Use a
-    # root inside this checkout's ignored pytest cache instead.
+    # root inside this checkout's ignored pytest cache instead. The base is an
+    # ancestor too, so lock it: concurrent runs in one checkout take turns.
     base = pytestconfig.cache.mkdir("protected-runtime-installation")
-    with tempfile.TemporaryDirectory(dir=base) as root:
-        yield Path(root).resolve()
+    descriptor = os.open(base, os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC)
+    try:
+        fcntl.flock(descriptor, fcntl.LOCK_EX)
+        with tempfile.TemporaryDirectory(dir=base) as root:
+            yield Path(root).resolve()
+    finally:
+        os.close(descriptor)
 
 
 def test_actual_mutable_uid_owned_file_refuses_even_without_write_mode(tmp_path):
