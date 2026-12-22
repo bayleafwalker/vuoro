@@ -10,7 +10,7 @@ here opens a listener on `0.0.0.0` by default.
 from __future__ import annotations
 
 import argparse
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 import logging
 import os
 
@@ -22,6 +22,23 @@ from vuoro_worker.mcp_client import MCPClient
 from vuoro_worker.custom_tools import build_custom_tools
 from vuoro_worker.managed_agents import HTTPQueueClient
 from vuoro_worker.poller import Poller
+
+REPOSITORY_WRITE_CREDENTIALS = (
+    "FJ_TOKEN", "FORGEJO_TOKEN", "GH_ENTERPRISE_TOKEN", "GH_TOKEN",
+    "GITEA_TOKEN", "GITHUB_ENTERPRISE_TOKEN", "GITHUB_TOKEN", "GIT_ASKPASS",
+)
+
+
+def refuse_repository_credentials(environ: Mapping[str, str]) -> None:
+    """Neither process may start holding a forge credential.
+
+    This package composes agent execution; push authority belongs to the
+    separately held publisher identity (docs/architecture/publisher-boundary.md).
+    A credential here is a deployment mistake: stop, and name only the variable.
+    """
+    held = [name for name in REPOSITORY_WRITE_CREDENTIALS if environ.get(name)]
+    if held:
+        raise SystemExit(f"refusing to start with a repository credential present: {', '.join(held)}")
 
 
 def _identities_from_env() -> dict[str, Identity]:
@@ -107,6 +124,8 @@ def _run_poll(internal_mcp_url: str, poll_interval_seconds: float) -> int:
 def main(argv: Sequence[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
+    if args.command is not None:
+        refuse_repository_credentials(os.environ)
     if args.command == "serve-internal-mcp":
         return _run_serve_internal_mcp(args.host, args.port)
     if args.command == "poll":

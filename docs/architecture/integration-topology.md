@@ -34,6 +34,8 @@ Auditctl
 The trusted publisher is not the runner, not the worker, and not Vuoro. It is
 the only identity in the system holding write credentials to a governed
 repository.
+[Trusted publisher boundary](publisher-boundary.md) names it for this
+repository and records what is measured and what is still open.
 
 Vuoro composes released capabilities and transports observation. It does not
 hold push authority, name integration branches, select verification profiles,
