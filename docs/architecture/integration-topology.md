@@ -108,23 +108,49 @@ matched something are not falsifying gates.
 
 ### Vuoro profile resolution
 
-Vuoro's registered commands resolve as follows. Each profile is a superset of
-the one above it.
+The commands are the steps of the `test` job in `.github/workflows/ci.yml`.
+`.github/verification-profiles.json` labels each step with the cheapest
+profile that includes it, so each profile is a superset of the one above it by
+construction. A step without a label runs in `repository-full` only.
 
-- `worker-focused` — package tests for the changed package:
-  `uv run --package vuoro-client --extra test pytest packages/vuoro-client/tests`
-  or the `vuoro-service` equivalent.
-- `candidate-review` — both package test suites, both wheel builds, and
-  `scripts/validate_verification_artifacts.py`.
-- `integration-broad` — the above plus `uv run pytest` on the combined tree.
-- `repository-full` — the above plus pinned adapter fetch and the released
-  wheel smoke that proves the installed artifact registers and fails closed on
-  incompatibility.
+- `worker-focused`: the suite of each changed package, or the documentation
+  metadata check for `docs/`. A changed path that no focused step covers raises
+  the request to `integration-broad`.
+- `candidate-review`: every focused suite, the wheel builds and their
+  isolated-environment checks, and the dispatch and verification artifact
+  validator.
+- `integration-broad`: the above plus `uv run pytest` on the combined tree.
+- `repository-full`: every job of `ci.yml` and `currentness-source.yml`. This
+  is what each pull request runs, unconditionally.
 
-Changes to compatibility, migration, identity, authority, invocation, or
-adapter composition paths escalate to `repository-full` regardless of the
-profile the plan named, because `vuoro.dispatch.json` marks them
-`required_on_change`.
+Run a profile on a clean checkout, or on hosted runners at a pushed ref:
+
+```bash
+tmp=$(mktemp -d)
+git show refs/remotes/origin/main:scripts/verification_profile.py > "$tmp/profile.py"
+uv run --script "$tmp/profile.py" resolve worker-focused
+uv run --script "$tmp/profile.py" run candidate-review --receipt "$tmp/receipt.json"
+gh workflow run verification-profile.yml --ref <branch> -f profile=candidate-review
+```
+
+The runner comes from main because a candidate's own copy is candidate code.
+The policy, the workflow and the risk surfaces are read from `origin/main`,
+not from the candidate, and the changed paths are everything since the merge
+base with it. A change to a `required_on_change` risk surface, a protected
+path, or an `escalate_paths` entry runs `repository-full` whatever was
+requested. Client, service, workspace, contracts, MCP edge and reconciler
+changes therefore always take the full gate; the cheaper profiles serve
+documentation, the remaining packages and tests.
+
+The receipt names the candidate tree, base, policy commit and the outcome of
+each step. A preparation failure is reported as an infrastructure failure, not
+as a candidate failure. A local `repository-full` run exits 3 with the hosted
+jobs it could not run, never 0.
+
+A branch author who edits `.github/` can change what a hosted run executes,
+in this workflow as in any pull request check. Those paths are protected and
+need review. The local command above takes nothing from the candidate except
+the code under test.
 
 ## Stale base and rollback
 
