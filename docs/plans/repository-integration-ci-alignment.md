@@ -33,10 +33,11 @@ sprintctl items remain the execution authority.
 
 ## Current state
 
-- `.github/workflows/ci.yml` is a single flat job running package tests, both
-  wheel builds, the full suite, pinned adapter fetch, and released-wheel smoke
-  on every pull request and every push to `main`. There is one profile, and it
-  is the most expensive one.
+- V-I1 and V-I2 landed on 2026-12-22 (pull requests 369 and 370). V-I3 ran the
+  same day; see
+  [the canary record](../verification/integration-wave-canary-2026-12-22.md).
+- Every pull request still runs all jobs. Cheaper profiles are available by
+  name through `verification-profile.yml` and `scripts/verification_profile.py`.
 - `AGENTS.md` already names the command set that the four profiles partition.
 - `vuoro.dispatch.json` already marks the risk surfaces that must escalate to
   the full profile regardless of the profile a plan names.
