@@ -58,11 +58,14 @@ and creates none of its own. Republishing the same candidate therefore yields
 the same commit, and deleting the branch loses nothing that the candidate
 bundle and receipts hold.
 
+## Accepted limit
+
+`main` is unprotected by operator decision (2026-12-22). A `repo.write` token
+is therefore not restricted to `integration/` branches; the publication
+procedure keeps the publisher off `main`, not GitHub.
+
 ## Open gaps
 
-- `main` has no branch protection or ruleset, although the topology contract
-  requires it. A `repo.write` token is not restricted to `integration/`
-  branches, so today only procedure keeps the publisher off `main`.
 - The maintainer account can also push. Interactive coordinator sessions use
   it, including for every workflow change.
 - The package release workflows hold `contents: write`, which also permits
