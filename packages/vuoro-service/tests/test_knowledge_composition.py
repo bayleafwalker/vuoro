@@ -132,7 +132,7 @@ def test_compose_knowledge_registers_the_owner_operations_and_gates_the_schema(t
     registry = CatalogRegistry()
     state = _compose_knowledge(_pin(tmp_path), registry, _environ(tmp_path))
     names = [op.name for op in registry.catalog().operations]
-    assert len(names) == 19 and "knowledge.workspace.identity-v1" in names
+    assert len(names) == 21 and "knowledge.workspace.identity-v1" in names
     assert all(name.startswith("knowledge.") for name in names)
     assert state.state == "incompatible"
     assert state.api_version == "vuoro-workspace/v1"

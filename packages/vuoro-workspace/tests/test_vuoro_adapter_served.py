@@ -50,7 +50,7 @@ EVERY = ("knowledge:read", "knowledge:contribute", "knowledge:review", "knowledg
 
 #: Pinned so any change to a knowledge operation's served contract is a
 #: deliberate, reviewed catalog revision change.
-KNOWLEDGE_CATALOG_REVISION = "5c1ac393ca0feae24727efba0187ee32a8a1d336256769d522153a6c7ed36c62"
+KNOWLEDGE_CATALOG_REVISION = "0caa439c10f823cd8aea0857739e4a65d2c25a122ef00e98e0b8de749f6ef588"
 EXPECTED_OPERATIONS = {
     "knowledge.workspace.identity-v1": ("knowledge:read", "read", "not-allowed"),
     "knowledge.workspace.create-v1": ("knowledge:admin", "write", "required"),
@@ -68,6 +68,8 @@ EXPECTED_OPERATIONS = {
     "knowledge.artifact.download-v1": ("knowledge:read", "read", "not-allowed"),
     "knowledge.workspace.search-v1": ("knowledge:read", "read", "not-allowed"),
     "knowledge.workspace.changes-v1": ("knowledge:read", "read", "not-allowed"),
+    "knowledge.workspace.context-v1": ("knowledge:read", "read", "not-allowed"),
+    "knowledge.workspace.affected-v1": ("knowledge:read", "read", "not-allowed"),
     "knowledge.item.delete-v1": ("knowledge:admin", "write", "required"),
     "knowledge.artifact.delete-v1": ("knowledge:admin", "write", "required"),
     "knowledge.workspace.reconcile-v1": ("knowledge:admin", "write", "not-allowed"),

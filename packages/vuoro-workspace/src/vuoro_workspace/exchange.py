@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING, Any
 from psycopg.types.json import Jsonb
 
 from . import errors as E
+from .context import RETENTION, export_context
 from .errors import WorkspaceError
 from .extraction import extract
 from .ids import is_ulid, new_ulid, normalize, request_digest
@@ -54,9 +55,12 @@ def export_workspace(store: "WorkspaceStore", p: "Principal", ws: str, dest: str
         versions = cur.fetchall()
         cur.execute("SELECT * FROM relation WHERE workspace_id = %s ORDER BY relation_id", (ws,))
         relations = cur.fetchall()
+        live_items = {i["item_id"] for i in items if i["deleted_at"] is None}
+        live_artifacts = {a["artifact_id"] for a in artifacts if a["deleted_at"] is None}
+        context = export_context(
+            cur, ws, {r["revision_id"] for r in revisions if r["item_id"] in live_items}
+            | {v["version_id"] for v in versions if v["artifact_id"] in live_artifacts}, relations, store.now())
 
-    live_items = {i["item_id"] for i in items if i["deleted_at"] is None}
-    live_artifacts = {a["artifact_id"] for a in artifacts if a["deleted_at"] is None}
     tombstones = [{"kind": "item", "id": i["item_id"], "deleted_at": i["deleted_at"]} for i in items if i["deleted_at"]]
     tombstones += [{"kind": "artifact", "id": a["artifact_id"], "deleted_at": a["deleted_at"]}
                    for a in artifacts if a["deleted_at"]]
@@ -132,6 +136,8 @@ def export_workspace(store: "WorkspaceStore", p: "Principal", ws: str, dest: str
         "publication_history": publication_history_from(proposals, versions, live_items, live_artifacts),
         "missing": missing,
         "tombstones": tombstones,
+        "context": context,
+        "retention": list(RETENTION) if tombstones else [],
     })
     raw = json.dumps(manifest, indent=2, sort_keys=True).encode()
     (root / MANIFEST).write_bytes(raw)
@@ -290,6 +296,12 @@ def _load_bundle(root: Path) -> tuple[dict[str, Any], dict[str, bytes]]:
                 problems.append(f"relation {rid} repository citation is malformed")
         elif kinds.get(rel.get("target_id")) != rel.get("target_kind"):
             problems.append(f"relation {rid} target is not a {rel.get('target_kind')} in the bundle")
+    context = manifest.get("context", {})
+    if not isinstance(context, dict) or any(
+            not isinstance(context.get(key, []), list) or any(not isinstance(v, str) or v not in kinds
+                                                              for v in context.get(key, []))
+            for key in ("superseded_revisions", "basis_deleted_revisions")):
+        problems.append("context names a version outside the bundle")
     if problems:
         raise WorkspaceError(E.IMPORT_INVALID, "bundle failed validation", problems=problems[:50])
     return manifest, files
@@ -332,7 +344,7 @@ def import_workspace(store: "WorkspaceStore", p: "Principal", src: str, *, name:
         origin = {"format": EXPORT_FORMAT, "source_workspace_id": manifest["workspace"].get("workspace_id"),
                   "snapshot_seq": manifest.get("snapshot_seq"), "imported_at": store.now(),
                   "imported_by": p.principal_id}
-        store._insert_workspace(cur, ws, tenant_id, ws_name, p.principal_id, normalize(origin))
+        store._insert_workspace(cur, ws, tenant_id, ws_name, p.principal_id, None)
         mapping: dict[str, dict[str, str]] = {"workspace": {origin["source_workspace_id"]: ws}, "item": {},
                                               "revision": {}, "proposal": {}, "artifact": {}, "artifact_version": {},
                                               "relation": {}}
@@ -437,6 +449,13 @@ def import_workspace(store: "WorkspaceStore", p: "Principal", src: str, *, name:
                  Jsonb(rel["target_ref"]) if rel.get("target_ref") is not None else None,
                  rel["created_by"], rel.get("created_at") or store.now()),
             )
+        # Local ids of versions whose superseding or underlying record was deleted at the source.
+        carried = {key: [{**rmap, **vmap}[v] for v in ids]
+                   for key, ids in manifest.get("context", {}).items()
+                   if key in ("superseded_revisions", "basis_deleted_revisions") and ids}
+        if carried:
+            origin["context"] = carried
+        cur.execute("UPDATE workspace SET origin = %s WHERE workspace_id = %s", (Jsonb(normalize(origin)), ws))
         for kind, pairs in mapping.items():
             for source_id, local_id in pairs.items():
                 cur.execute("INSERT INTO origin_map (workspace_id, entity_kind, source_id, local_id) VALUES (%s,%s,%s,%s)",

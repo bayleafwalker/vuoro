@@ -20,6 +20,7 @@ import psycopg
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
+from . import context as C
 from . import errors as E
 from .errors import WorkspaceError
 from .extraction import EXTRACTABLE_TYPES, EXTRACTOR, EXTRACTOR_VERSION, Extraction, extract
@@ -362,9 +363,12 @@ class WorkspaceStore:
     # -------------------------------------------------------------- knowledge
 
     def item_create(self, p: Principal, ws: str, title: str, body_md: str, *, sources: Sequence[Any] = (),
-                    relations: Sequence[Mapping[str, Any]] = (), idempotency_key: str | None = None) -> dict[str, Any]:
+                    relations: Sequence[Mapping[str, Any]] = (), context: Mapping[str, Any] | None = None,
+                    idempotency_key: str | None = None) -> dict[str, Any]:
+        """Create an item with its first draft. ``context`` declares its kind (:mod:`.context`)."""
         _text(title, "title")
         _body(body_md)
+        sources = C.with_declaration(sources, context)
         request = {"title": title, "body_md": body_md, "sources": list(sources), "relations": list(relations)}
 
         def run(cur: Any, _: Access | None) -> dict[str, Any]:
@@ -446,14 +450,18 @@ class WorkspaceStore:
 
     def revision_draft(self, p: Principal, ws: str, item_id: str, title: str, body_md: str, *,
                        parent_revision_id: str | None = None, sources: Sequence[Any] = (),
-                       relations: Sequence[Mapping[str, Any]] = (), idempotency_key: str | None = None) -> dict[str, Any]:
+                       relations: Sequence[Mapping[str, Any]] = (), context: Mapping[str, Any] | None = None,
+                       idempotency_key: str | None = None) -> dict[str, Any]:
+        """Draft a revision. The declared kind is not inherited: undeclared means unknown."""
         _text(title, "title")
         _body(body_md)
+        sources = C.with_declaration(sources, context)
         request = {"item_id": item_id, "title": title, "body_md": body_md, "parent_revision_id": parent_revision_id,
                    "sources": list(sources), "relations": list(relations)}
 
         def run(cur: Any, _: Access | None) -> dict[str, Any]:
             item = self._item_for_update(cur, ws, item_id)
+            C.refuse_kind_change(cur, item_id, sources)
             parent = parent_revision_id or item["approved_revision_id"]
             if parent_revision_id is not None:
                 cur.execute("SELECT 1 FROM knowledge_revision WHERE revision_id = %s AND item_id = %s AND workspace_id = %s",
@@ -515,7 +523,7 @@ class WorkspaceStore:
 
         def run(cur: Any, _: Access | None) -> dict[str, Any]:
             cur.execute(
-                "SELECT pr.*, r.author_id AS revision_author FROM proposal pr JOIN knowledge_revision r "
+                "SELECT pr.*, r.author_id AS revision_author, r.sources AS revision_sources FROM proposal pr JOIN knowledge_revision r "
                 "ON r.revision_id = pr.revision_id WHERE pr.proposal_id = %s AND pr.workspace_id = %s FOR UPDATE OF pr",
                 (proposal_id, ws),
             )
@@ -544,6 +552,7 @@ class WorkspaceStore:
                     expected_base_revision_id=prop["expected_base_revision_id"], current_revision_id=current,
                     current_revision=normalize(self._revision_row(cur, current)) if current else None,
                 )
+            C.refuse_kind_change(cur, prop["item_id"], prop["revision_sources"])
             if current:
                 cur.execute("UPDATE knowledge_revision SET state = 'superseded' WHERE revision_id = %s", (current,))
             cur.execute("UPDATE knowledge_revision SET state = 'approved', reviewed_by = %s, reviewed_at = %s "
@@ -1046,6 +1055,16 @@ class WorkspaceStore:
         ]
         return {"workspace_id": ws, "scope": scope, "results": results, "total": total,
                 "index_watermark": watermark, "index_complete": index_complete}
+
+    def context(self, p: Principal, ws: str, *, ids: Sequence[str] | None = None, kinds: Sequence[str] | None = None,
+                limit: int = 50, after: str | None = None) -> dict[str, Any]:
+        """Kind, authority, expiry and state of records, and whether each may govern new work."""
+        return C.workspace_context(self, p, ws, ids=ids, kinds=kinds, limit=limit, after=after)
+
+    def affected(self, p: Principal, ws: str, target: Mapping[str, Any], *, depth: int = 3,
+                 limit: int = 50) -> dict[str, Any]:
+        """Records that rest on ``target``, directly or through others, within ``depth`` and ``limit``."""
+        return C.affected_records(self, p, ws, target, depth=depth, limit=limit)
 
     # ------------------------------------------------------------ change feed
 
