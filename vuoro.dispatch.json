@@ -54,8 +54,8 @@
         "id": "vuoro-agents",
         "path": "AGENTS.md",
         "kind": "AGENTS.md",
-        "digest": "6148465597c23118da63b9065d11f8823248500355eb6f2cd0454ca8751f8a19",
-        "source_rev": "git:4942cecf108d9df0bab1e9e3ea8c67dc6277d3e1",
+        "digest": "d17a31676ef8e6c09c7ef9bb69e34a17aff59e25ed36dd25b51883f0863847a3",
+        "source_rev": "git:a551df8a3ee291c3c1858e3f06b4ffe819b1d25a",
         "refs": [],
         "rules": [],
         "hooks": [],
@@ -93,7 +93,6 @@
         "docs/plans/architectural-simplification-alignment.md"
       ],
       "runbook": [
-        "/projects/dev/agentops/docs/runbooks/hybrid-dispatch.md",
         "/projects/dev/agentops/docs/runbooks/vuoro-workstation-cutover.md"
       ]
     },
