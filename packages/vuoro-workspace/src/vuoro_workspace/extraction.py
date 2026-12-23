@@ -12,8 +12,13 @@ import re
 from dataclasses import dataclass, field
 from typing import Any
 
+from .objectstore import TEXT_TYPES
+
 EXTRACTOR = "vuoro-workspace-extract"
 EXTRACTOR_VERSION = "1"
+# Types that should have searchable text. A PDF stored while ``pypdf`` was not
+# installed is ``unsupported`` but still belongs here: its text is missing.
+EXTRACTABLE_TYPES = TEXT_TYPES | {"application/pdf"}
 # Stored extracted text is capped (the schema CHECKs it); only a 200k-char
 # prefix is indexed, because a PostgreSQL tsvector is limited to 1 MB.
 MAX_TEXT_CHARS = 1_000_000
@@ -64,8 +69,6 @@ def _pdf(data: bytes) -> Extraction:
 
 
 def extract(media_type: str, data: bytes) -> Extraction:
-    from .objectstore import TEXT_TYPES
-
     if media_type in TEXT_TYPES:
         try:
             text = data.decode("utf-8")

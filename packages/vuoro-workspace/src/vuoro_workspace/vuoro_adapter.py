@@ -156,8 +156,11 @@ _STORED_RELATION = {
         "target_kind": {"type": "string"},
         "target_id": _NULLABLE_ULID,
         "target_ref": {"type": ["object", "null"]},
+        # A newer approved version of the pinned target exists; null for a
+        # repository document, whose current state only Git can answer.
+        "target_changed": {"type": ["boolean", "null"]},
     },
-    "required": ["relation_id", "kind", "target_kind", "target_id", "target_ref"],
+    "required": ["relation_id", "kind", "target_kind", "target_id", "target_ref", "target_changed"],
     "additionalProperties": False,
 }
 _FINALIZE_RESULT = {
@@ -206,6 +209,7 @@ _DOWNLOAD_RESULT = {
     "review_state": _REVIEW,
     "processing_state": _PROCESSING,
     "extraction_state": _EXTRACTION,
+    "relations": {"type": "array", "items": _STORED_RELATION},
     "content_base64": {"type": "string", "contentEncoding": "base64"},
 }
 _SEARCH_HIT = {

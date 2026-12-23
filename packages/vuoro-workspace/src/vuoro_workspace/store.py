@@ -22,10 +22,10 @@ from psycopg.types.json import Jsonb
 
 from . import errors as E
 from .errors import WorkspaceError
-from .extraction import EXTRACTOR, EXTRACTOR_VERSION, extract
+from .extraction import EXTRACTABLE_TYPES, EXTRACTOR, EXTRACTOR_VERSION, Extraction, extract
 from .ids import canonical_json, new_ulid, normalize, request_digest
 from .migrations import DEFAULT_SCHEMA, require_compatible_schema
-from .objectstore import ObjectStore, artifact_key, resolve_media_type, workspace_prefix
+from .objectstore import ObjectStore, artifact_key, resolve_media_type, verified_media_type, workspace_prefix
 
 ROLES = ("reader", "contributor", "reviewer", "administrator")
 ROLE_RANK = {role: rank for rank, role in enumerate(ROLES, start=1)}
@@ -752,13 +752,7 @@ class WorkspaceStore:
                 if ready and extraction and extraction.state == "ready":
                     try:
                         with self.conn.transaction():  # savepoint: indexing never fails finalize
-                            cur.execute(
-                                "INSERT INTO extraction (extraction_id, workspace_id, version_id, extractor, "
-                                "extractor_version, text_content, truncated, anchors, created_at) "
-                                "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s) ON CONFLICT DO NOTHING",
-                                (new_ulid(), ws, version_id, EXTRACTOR, EXTRACTOR_VERSION, extraction.text,
-                                 extraction.truncated, Jsonb(extraction.anchors), now),
-                            )
+                            self._insert_extraction(cur, ws, version_id, extraction)
                     except psycopg.Error:
                         extraction_state = "failed"
                 result = normalize({
@@ -783,6 +777,14 @@ class WorkspaceStore:
             if idempotency_key:
                 self._ledger_store(cur, ws, p, op, idempotency_key, digest, result)
             return result
+
+    def _insert_extraction(self, cur: Any, ws: str, version_id: str, extraction: Extraction) -> None:
+        cur.execute(
+            "INSERT INTO extraction (extraction_id, workspace_id, version_id, extractor, extractor_version, "
+            "text_content, truncated, anchors, created_at) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s) ON CONFLICT DO NOTHING",
+            (new_ulid(), ws, version_id, EXTRACTOR, EXTRACTOR_VERSION, extraction.text, extraction.truncated,
+             Jsonb(extraction.anchors), self.now()),
+        )
 
     def _advance_pointer(self, cur: Any, column: str, artifact_id: str, version_id: str) -> None:
         """Move ``latest_version_id``/``approved_version_id`` forward only.
@@ -867,30 +869,46 @@ class WorkspaceStore:
                 raise WorkspaceError(E.NOT_FOUND, "revision not available")
             if rev["state"] not in ("approved", "superseded") and not access.can(CONTRIBUTE):
                 raise WorkspaceError(E.NOT_FOUND, "revision not available")
-            # Relations are filtered by what this caller may see: a reader never
-            # learns the ids of drafts, unreviewed versions or deleted targets.
-            cur.execute(
-                "SELECT rel.relation_id, rel.kind, rel.target_kind, rel.target_id, rel.target_ref FROM relation rel "
-                "LEFT JOIN knowledge_revision tr ON rel.target_kind = 'revision' AND tr.revision_id = rel.target_id "
-                "LEFT JOIN knowledge_item ti ON ti.item_id = tr.item_id "
-                "LEFT JOIN artifact_version tv ON rel.target_kind = 'artifact_version' AND tv.version_id = rel.target_id "
-                "LEFT JOIN artifact ta ON ta.artifact_id = tv.artifact_id "
-                "WHERE rel.workspace_id = %(ws)s AND rel.source_kind = 'revision' AND rel.source_id = %(src)s AND ("
-                " rel.target_kind = 'repository_document'"
-                " OR (rel.target_kind = 'revision' AND ti.deleted_at IS NULL"
-                "     AND (%(working)s OR tr.state IN ('approved','superseded')))"
-                " OR (rel.target_kind = 'artifact_version' AND ta.deleted_at IS NULL AND tv.processing_state = 'ready'"
-                "     AND (%(working)s OR tv.review_state = 'approved'))"
-                ") ORDER BY rel.relation_id",
-                {"ws": ws, "src": revision_id, "working": access.can(CONTRIBUTE)},
-            )
-            relations = cur.fetchall()
+            relations = self._visible_relations(cur, ws, access, "revision", revision_id)
             watermark = self._visible_watermark(cur, ws, access)
         return normalize({
             **rev, "workspace_id": ws, "publication_state": rev["state"],
             "approved_revision_id": item["approved_revision_id"], "sources_supplied": True,
             "relations": relations, "watermark": watermark,
         })
+
+    def _visible_relations(self, cur: Any, ws: str, access: Access, source_kind: str, source_id: str) -> list[dict[str, Any]]:
+        """Relations of one version, filtered by what this caller may see.
+
+        A reader never learns the ids of drafts, unreviewed versions or
+        deleted targets. ``target_changed`` says whether a newer approved
+        version of the pinned target exists, whatever the state of the pinned
+        one. Unpublished newer versions never count. It is null for a repository
+        document: Git owns that answer (``vuoro-knowledge get``).
+        """
+        cur.execute(
+            "SELECT rel.relation_id, rel.kind, rel.target_kind, rel.target_id, rel.target_ref, "
+            "CASE rel.target_kind WHEN 'revision' THEN tr.state = 'superseded' OR EXISTS ("
+            "  SELECT 1 FROM knowledge_revision c WHERE c.revision_id = ti.approved_revision_id "
+            "  AND (c.created_at, c.revision_id) > (tr.created_at, tr.revision_id)) "
+            " WHEN 'artifact_version' THEN EXISTS (SELECT 1 FROM artifact_version c "
+            "  WHERE c.version_id = ta.approved_version_id "
+            "  AND (c.created_at, c.version_id) > (tv.created_at, tv.version_id)) END AS target_changed "
+            "FROM relation rel "
+            "LEFT JOIN knowledge_revision tr ON rel.target_kind = 'revision' AND tr.revision_id = rel.target_id "
+            "LEFT JOIN knowledge_item ti ON ti.item_id = tr.item_id "
+            "LEFT JOIN artifact_version tv ON rel.target_kind = 'artifact_version' AND tv.version_id = rel.target_id "
+            "LEFT JOIN artifact ta ON ta.artifact_id = tv.artifact_id "
+            "WHERE rel.workspace_id = %(ws)s AND rel.source_kind = %(kind)s AND rel.source_id = %(src)s AND ("
+            " rel.target_kind = 'repository_document'"
+            " OR (rel.target_kind = 'revision' AND ti.deleted_at IS NULL"
+            "     AND (%(working)s OR tr.state IN ('approved','superseded')))"
+            " OR (rel.target_kind = 'artifact_version' AND ta.deleted_at IS NULL AND tv.processing_state = 'ready'"
+            "     AND (%(working)s OR tv.review_state = 'approved'))"
+            ") ORDER BY rel.relation_id",
+            {"ws": ws, "kind": source_kind, "src": source_id, "working": access.can(CONTRIBUTE)},
+        )
+        return cur.fetchall()
 
     def download(self, p: Principal, ws: str, artifact_id: str, version: str = "latest-approved", *,
                  max_bytes: int | None = None) -> dict[str, Any]:
@@ -911,6 +929,7 @@ class WorkspaceStore:
             cur.execute("SELECT * FROM artifact_version WHERE version_id = %s AND artifact_id = %s AND workspace_id = %s",
                         (version_id, artifact_id, ws))
             row = cur.fetchone()
+            relations = self._visible_relations(cur, ws, access, "artifact_version", version_id) if row else []
         if row is None or row["processing_state"] != "ready":
             raise WorkspaceError(E.NOT_FOUND, "version not available")
         if row["review_state"] != "approved" and not access.can(CONTRIBUTE):
@@ -923,10 +942,12 @@ class WorkspaceStore:
         if data is None or _sha256(data) != row["sha256"]:
             raise WorkspaceError(E.OBJECT_MISSING, "stored object is missing or corrupt", version_id=version_id)
         return {
-            "artifact_id": artifact_id, "version_id": version_id, "name": art["name"], "media_type": row["media_type"],
+            "artifact_id": artifact_id, "version_id": version_id, "name": art["name"],
+            "media_type": verified_media_type(row["media_type"], data),
             "content_disposition": "attachment",
             "size": row["size_bytes"], "sha256": row["sha256"], "review_state": row["review_state"],
-            "processing_state": row["processing_state"], "extraction_state": row["extraction_state"], "data": data,
+            "processing_state": row["processing_state"], "extraction_state": row["extraction_state"],
+            "relations": relations, "data": data,
         }
 
     def search(self, p: Principal, ws: str, query: str, *, scope: str = "approved", limit: int = 20,
@@ -1007,6 +1028,15 @@ class WorkspaceStore:
             )
             rows = cur.fetchall()
             total = rows[0]["total"] if rows else 0
+            # A version in scope that should have text but has none cannot be
+            # found by content: an empty result is then not proof of absence.
+            cur.execute(
+                f"SELECT NOT EXISTS (SELECT 1 FROM artifact_version v JOIN artifact a ON a.artifact_id = v.artifact_id "
+                f"WHERE v.workspace_id = %s AND a.deleted_at IS NULL AND v.processing_state = 'ready' AND {art_filter} "
+                f"AND v.media_type = ANY(%s) "
+                f"AND NOT EXISTS (SELECT 1 FROM extraction x WHERE x.version_id = v.version_id)) AS complete",
+                (ws, sorted(EXTRACTABLE_TYPES)))
+            index_complete = cur.fetchone()["complete"]
             watermark = self._visible_watermark(cur, ws, access)
         results = [
             {"kind": r["kind"], "id": r["entity_id"], "version_id": r["version_id"], "title": r["title"],
@@ -1015,7 +1045,7 @@ class WorkspaceStore:
             for r in rows
         ]
         return {"workspace_id": ws, "scope": scope, "results": results, "total": total,
-                "index_watermark": watermark, "index_complete": True}
+                "index_watermark": watermark, "index_complete": index_complete}
 
     # ------------------------------------------------------------ change feed
 
@@ -1023,7 +1053,10 @@ class WorkspaceStore:
         """Visible changes and tombstones after ``cursor``. Cursors never grant access.
 
         The watermark and cursor only advance over events the caller may see,
-        so hidden activity is not observable through them.
+        so hidden activity is not observable through them. Events of a
+        deleted item or artifact keep their identifiers, so a consumer can
+        apply the tombstone, but no longer carry their payload (titles,
+        digests, review notes).
         """
         limit = max(1, min(int(limit), 1000))
         after = 0 if cursor is None else _decode_cursor(cursor, ws)
@@ -1033,7 +1066,11 @@ class WorkspaceStore:
             if after > watermark:
                 raise WorkspaceError(E.INVALID_CURSOR, "cursor is ahead of what this caller can see; resynchronize")
             cur.execute(
-                "SELECT seq, kind, entity_kind, entity_id, version_id, tombstone, payload, created_at FROM workspace_event "
+                "SELECT seq, kind, entity_kind, entity_id, version_id, tombstone, CASE WHEN NOT tombstone AND ("
+                "(entity_kind = 'item' AND EXISTS (SELECT 1 FROM knowledge_item i WHERE i.item_id = entity_id "
+                " AND i.deleted_at IS NOT NULL)) OR (entity_kind = 'artifact' AND EXISTS (SELECT 1 FROM artifact a "
+                " WHERE a.artifact_id = entity_id AND a.deleted_at IS NOT NULL))) THEN '{}'::jsonb ELSE payload END "
+                "AS payload, created_at FROM workspace_event "
                 "WHERE workspace_id = %s AND seq > %s AND seq <= %s AND visibility = ANY(%s) ORDER BY seq LIMIT %s",
                 (ws, after, watermark, self._visible(access), limit + 1),
             )
@@ -1150,6 +1187,66 @@ class WorkspaceStore:
                        payload={"expired": len(expired), "reset": len(reset), "missing": len(missing),
                                 "orphans": len(orphans), "deleted": sum(o["status"] == "deleted" for o in orphans)})
         return report
+
+    def rebuild_index(self, p: Principal, ws: str) -> dict[str, Any]:
+        """Re-extract the searchable text of every live, ready artifact version from its stored bytes.
+
+        Extracted text is a projection: revisions, versions, reviews and
+        relations are never touched (revision text is indexed by a generated
+        column). A version keeps the text and extraction state it has unless
+        new text was extracted: missing or corrupt bytes are reported under
+        ``missing_objects``, a failed or unavailable extractor under
+        ``not_rebuilt``. A version deleted meanwhile is skipped.
+        """
+        with self.conn.transaction(), self.conn.cursor() as cur:
+            self._authorize(cur, p, ws, ADMIN)
+            cur.execute("SELECT v.version_id, v.object_key, v.sha256, v.media_type FROM artifact_version v "
+                        "JOIN artifact a ON a.artifact_id = v.artifact_id WHERE v.workspace_id = %s "
+                        "AND a.deleted_at IS NULL AND v.processing_state = 'ready' ORDER BY v.version_id", (ws,))
+            versions = cur.fetchall()
+        rebuilt: list[str] = []
+        not_rebuilt: list[dict[str, str]] = []
+        missing: list[dict[str, str]] = []
+        for row in versions:
+            version_id = row["version_id"]
+            data = self.objects.get(row["object_key"])
+            if data is None or _sha256(data) != row["sha256"]:
+                missing.append({"version_id": version_id,
+                                "reason": "object-missing" if data is None else "object-corrupt"})
+                continue
+            media_type = verified_media_type(row["media_type"], data)
+            extraction = extract(media_type, data)
+            state = extraction.state
+            with self.conn.transaction(), self.conn.cursor() as cur:
+                self._authorize(cur, p, ws, ADMIN)
+                # Lock the artifact too: a concurrent delete either waits or is seen here.
+                cur.execute("SELECT 1 FROM artifact_version v JOIN artifact a ON a.artifact_id = v.artifact_id "
+                            "WHERE v.version_id = %s AND a.deleted_at IS NULL FOR UPDATE OF v, a", (version_id,))
+                if cur.fetchone() is None:
+                    continue
+                if media_type != row["media_type"]:
+                    cur.execute("UPDATE artifact_version SET media_type = %s WHERE version_id = %s",
+                                (media_type, version_id))
+                if state == "ready":
+                    try:
+                        with self.conn.transaction():  # savepoint: a failed insert restores the old text
+                            cur.execute("DELETE FROM extraction WHERE version_id = %s AND extractor = %s",
+                                        (version_id, EXTRACTOR))
+                            self._insert_extraction(cur, ws, version_id, extraction)
+                            cur.execute("UPDATE artifact_version SET extraction_state = 'ready' WHERE version_id = %s",
+                                        (version_id,))
+                    except psycopg.Error:
+                        state = "failed"
+            if state == "ready":
+                rebuilt.append(version_id)
+            elif media_type in EXTRACTABLE_TYPES:
+                not_rebuilt.append({"version_id": version_id, "reason": state})
+        with self.conn.transaction(), self.conn.cursor() as cur:
+            self._authorize(cur, p, ws, ADMIN)
+            self._emit(cur, ws, p.principal_id, "workspace.index-rebuilt", "workspace", ws, visibility="admin",
+                       payload={"rebuilt": len(rebuilt), "not_rebuilt": len(not_rebuilt), "missing": len(missing)})
+        return {"workspace_id": ws, "rebuilt": rebuilt, "not_rebuilt": not_rebuilt,
+                "missing_objects": missing}
 
     # ------------------------------------------------------- export/import
 

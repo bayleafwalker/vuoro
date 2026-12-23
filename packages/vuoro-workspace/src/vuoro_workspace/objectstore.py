@@ -230,3 +230,12 @@ def resolve_media_type(declared: str, data: bytes) -> tuple[str | None, str]:
         # A known binary format declared as something else is a mismatch.
         return None, sniffed
     return OCTET_STREAM, sniffed
+
+
+def verified_media_type(stored: str, data: bytes) -> str:
+    """The type these bytes may be served as: the stored one only if they still support it.
+
+    Unchanged for a finalized version. A version imported without its bytes
+    carries an unchecked type until bytes matching its checksum are restored.
+    """
+    return resolve_media_type(stored, data)[0] or OCTET_STREAM

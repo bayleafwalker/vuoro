@@ -22,7 +22,9 @@ s3 = ["boto3>=1.34,<2"]
 pdf = ["pypdf>=4,<7"]
 # The served-adapter tests drive the knowledge operations through the real
 # Vuoro service shell; the adapter itself imports vuoro-service lazily.
-test = ["pytest>=8.3,<9", "httpx>=0.27,<1", "vuoro-service"]
+# vuoro-knowledge is test-only too: the context qualification resolves a cited
+# repository document through its Git owner. The packages never import each other.
+test = ["pytest>=8.3,<9", "httpx>=0.27,<1", "vuoro-service", "vuoro-knowledge"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/vuoro_workspace"]
@@ -31,3 +33,4 @@ packages = ["src/vuoro_workspace"]
 vuoro-schema-runtime = { workspace = true }
 vuoro-adapter-kit = { workspace = true }
 vuoro-service = { workspace = true }
+vuoro-knowledge = { workspace = true }
