@@ -67,8 +67,9 @@ its grants, but keep the row: the row is what stops its UUID and its stored work
 being issued to another repository. Changes take effect at the next service start.
 
 Results show the storage key as `repo_id`, which differs from the current name after a
-rename. Callers keep sending the name or UUID; the old key is refused. Startup refuses a
-name that is another row's `owner_repo_id`, because a caller that sent such a result's
+rename. Callers send a current name or the UUID. The old name works as an alias while it
+stays in `names`, and is refused after that. Startup refuses a row whose `owner_repo_id`
+is another row's name or UUID, because a caller that sent such a result's
 `repo_id` back would write to the wrong repository. So a new repository can take an old
 name only if no row uses it as its storage key. Otherwise serve it under another name or
 by UUID.

@@ -126,9 +126,29 @@ def test_rename_keeps_grant_and_rows_and_the_storage_key_routes_nowhere(tmp_path
     for token, key in ((TOKEN_A, "repo-a"), (TOKEN_B, "repo-a"), (TOKEN_B, "key-b")):
         assert invoke(token, key).status_code == 403
     for names in (["new-name"], []):
-        with pytest.raises(RepositoryAuthorityError, match="another authority's owner_repo_id"):
+        with pytest.raises(RepositoryAuthorityError, match="another authority's name or UUID"):
             RepositoryAuthorities.from_dict(
                 _map((A, "repo-a", names), (B, "key-b", ["repo-a"])), environment="test")
+
+
+@pytest.mark.parametrize("rows", [
+    [(A, B, ["repo-a"]), (B, "key-b", ["repo-b"])],
+    [(B, "key-b", ["repo-b"]), (A, B, ["repo-a"])],
+    [(A, B, ["repo-a"]), (B, A, ["repo-b"])],
+    [(A, "key-a", [B]), (B, "key-b", ["repo-b"])],
+    [(A, "key-a", [B.upper()]), (B, "key-b", ["repo-b"])],
+])
+def test_no_storage_key_or_name_may_be_another_authoritys_uuid(rows) -> None:
+    with pytest.raises(RepositoryAuthorityError, match="UUID"):
+        RepositoryAuthorities.from_dict(_map(*rows), environment="test")
+
+
+def test_a_storage_key_may_route_to_its_own_authority() -> None:
+    # A deployment may use the UUID itself as the key, or keep the old name as an alias.
+    for key, names in ((A, ["repo-a"]), ("repo-a", ["new-name", "repo-a"])):
+        authorities = RepositoryAuthorities.from_dict(
+            _map((A, key, names), (B, "key-b", ["repo-b"])), environment="test")
+        assert authorities.route(key).authority_repo_uuid == A
 
 
 def test_a_freed_name_that_is_no_storage_key_can_move_and_carries_no_grant(tmp_path) -> None:

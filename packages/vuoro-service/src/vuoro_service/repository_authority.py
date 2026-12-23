@@ -77,10 +77,12 @@ class RepositoryAuthorities:
             self._by_uuid[authority.authority_repo_uuid] = authority
             self._by_name.update(dict.fromkeys(authority.names, authority))
             owners.add(authority.owner_repo_id)
-        # Results carry the storage key as repo_id. If that key were another
-        # repository's name, a caller sending it back would reach the wrong one.
-        if any(row.owner_repo_id != name and name in owners for name, row in self._by_name.items()):
-            raise RepositoryAuthorityError("a repository name may not be another authority's owner_repo_id")
+        # Results carry the storage key as repo_id. If that key routed to another
+        # repository, a caller sending it back would reach the wrong one.
+        if any(self.route(row.owner_repo_id) not in (None, row) for row in self._by_uuid.values()):
+            raise RepositoryAuthorityError(
+                "an owner_repo_id may not be another authority's name or UUID"
+            )
         if not self._by_uuid:
             raise RepositoryAuthorityError("at least one repository authority is required")
 
