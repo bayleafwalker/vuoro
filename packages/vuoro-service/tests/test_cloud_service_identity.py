@@ -425,7 +425,7 @@ def test_private_delivery_factory_closes_store_when_real_composition_mount_is_di
     monkeypatch.setattr(composition, "verify_adapter_artifacts", lambda *_args: None)
     monkeypatch.setattr(composition, "verify_installed_composition", lambda *_args: None)
     monkeypatch.setattr(
-        composition, "_load_work_resource_observation_authorizer", lambda _path: lambda *_: True
+        composition, "_load_work_resource_observation_authorizer", lambda _path, **_kwargs: lambda *_: True
     )
     monkeypatch.setattr(composition, "_compatibility", lambda *_args: SimpleNamespace(state="compatible"))
     monkeypatch.setattr(composition, "_load_function", lambda _pin: lambda *_args, **_kwargs: None)

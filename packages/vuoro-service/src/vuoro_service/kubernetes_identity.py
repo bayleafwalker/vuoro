@@ -18,6 +18,7 @@ from fastapi import Request
 import jwt
 
 from .identity import Identity, IdentityResolutionError, PRINCIPAL_ID, StaticBearerIdentityResolver
+from .repository_authority import RepositoryAuthorities
 
 WORKLOAD_OPERATION = "work.public.item-v1"
 _MAX_TOKEN = 16_384
@@ -47,7 +48,8 @@ def _required_string(value: object) -> bool:
 
 class KubernetesIdentityResolver:
     def __init__(
-        self, primary: StaticBearerIdentityResolver, *, config_path: Path, environment: str
+        self, primary: StaticBearerIdentityResolver, *, config_path: Path, environment: str,
+        repository_authorities: RepositoryAuthorities | None = None,
     ) -> None:
         with config_path.open(encoding="utf-8") as file:
             binding = json.load(file)
@@ -56,6 +58,12 @@ class KubernetesIdentityResolver:
                 or binding["schema_version"] != "vuoro-kubernetes-identity/v1"
                 or binding["environment"] != environment):
             raise ValueError("invalid Kubernetes identity binding")
+        # With an authority map the binding grants an issued UUID, like any other
+        # identity; a name or storage key is refused.
+        self._repo_ids = (
+            frozenset({binding["repo_id"]}) if repository_authorities is None
+            else repository_authorities.owner_repo_ids([binding["repo_id"]])
+        )
         origin = urlsplit(binding["api_server"])
         if (origin.scheme != "https" or not origin.hostname or origin.username is not None
                 or origin.password is not None or origin.path not in ("", "/")
@@ -168,7 +176,7 @@ class KubernetesIdentityResolver:
             raise denied
         return KubernetesWorkloadIdentity(
             actor=binding["service_account"], environment=binding["environment"],
-            authorities=frozenset({"work:read"}), repo_ids=frozenset({binding["repo_id"]}),
+            authorities=frozenset({"work:read"}), repo_ids=self._repo_ids,
             workspace_id=binding["workspace_id"], principal_id=binding["principal_id"],
             expires_at=expiry,
         )
