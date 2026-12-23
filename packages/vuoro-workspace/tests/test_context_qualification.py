@@ -421,9 +421,9 @@ def test_rebuild_skips_an_artifact_deleted_meanwhile(env, monkeypatch):
 
     monkeypatch.setattr(e.objects, "get", delete_then_read)
     report = e.store.rebuild_index(e.admin, e.ws)
-    assert (report["rebuilt"], report["not_rebuilt"]) == ([], [])
     left = e.store.conn.execute("SELECT count(*) AS n FROM extraction WHERE version_id = %s", (art["version_id"],))
     assert left.fetchone()["n"] == 0
+    assert (report["rebuilt"], report["not_rebuilt"]) == ([], [])
 
 
 def _bundle_with_missing_bytes(e: Any, data: bytes = MD, media: str = "text/markdown", **changes: Any):
