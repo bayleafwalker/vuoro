@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import shutil
+from types import SimpleNamespace
 
 import compatibility
 from conftest import EDGE, PythonClient, TypeScriptClient, digest, load, produce, variant
@@ -60,6 +61,83 @@ def problems(path, old, new, **options):
     return compatibility.check(matrix(path, old, **options), new)["problems"]
 
 
+OPEN = {"type": "object", "properties": {"kind": {"const": "open"}}, "required": ["kind"],
+        "unevaluatedProperties": {}}
+OPEN_NAMED = {**OPEN, "properties": {**OPEN["properties"], "team": {"type": "integer"}}}
+MAP = {"type": "object", "unevaluatedProperties": {}}
+MAP_NAMED = {**MAP, "properties": {"team": {"type": "integer"}}}
+PLACES = {
+    "root": (lambda node: node, lambda value: value),
+    "property": (lambda node: {"type": "object", "properties": {"a": node}, "additionalProperties": False},
+                 lambda value: {"a": value}),
+    "array": (lambda node: {"type": "array", "items": node}, lambda value: [value]),
+    "map-value": (lambda node: {"type": "object", "unevaluatedProperties": node}, lambda value: {"x": value}),
+    "union": (lambda node: {"anyOf": [node, {"type": "null"}]}, lambda value: value),
+    "reference": (lambda node: {"$ref": "Inner.json"}, lambda value: value),
+    "deep": (lambda node: {"type": "array", "items": {"anyOf": [
+        {"type": "object", "unevaluatedProperties": {"type": "array", "items": node}}, {"type": "null"}]}},
+        lambda value: [{"x": [value]}]),
+}
+
+
+@pytest.mark.parametrize("place", PLACES)
+def test_open_object_allowance_is_for_responses_only(place):
+    """A caller may already use a name that the owner starts to declare."""
+    put, wrap = PLACES[place]
+
+    def schemas(node):
+        dialect = "https://json-schema.org/draft/2020-12/schema"
+        documents = {name: {"$schema": dialect, "$id": name, **body}
+                     for name, body in (("Inner.json", node), ("Root.json", put(node)))}
+        return compatibility.Schemas(SimpleNamespace(schemas=documents))
+
+    def fits(old, new, value, **options):
+        left, right, ref = schemas(old), schemas(new), {"$ref": "Root.json"}
+        # The witness is why the change breaks a caller.
+        assert left.accepts(ref, wrap(value)) and not right.accepts(ref, wrap(value))
+        return compatibility.included(ref, left, ref, right, **options)
+
+    named = {"kind": "open", "team": "blue"}
+    assert not fits(OPEN, OPEN_NAMED, named)
+    assert fits(OPEN, OPEN_NAMED, named, response=True)
+    # The names in a pure map are data, whoever sends them.
+    assert not fits(MAP, MAP_NAMED, {"team": "blue"})
+    assert not fits(MAP, MAP_NAMED, {"team": "blue"}, response=True)
+
+
+def test_naming_a_field_of_an_open_request_object_is_refused(tmp_path):
+    labels = ("  model Labels is Record<string>;", "  model Labels { ...Record<unknown>; }")
+    named = ("  model Labels is Record<string>;", "  model Labels { ...Record<unknown>; team?: int32; }")
+    old = produce(variant(EDGE, tmp_path / "a", "1.0.0", labels), tmp_path / "old")
+    new = produce(variant(EDGE, tmp_path / "b", "1.1.0", named), tmp_path / "new")
+    assert any(REFUSES in problem for problem in problems(tmp_path / "matrix", old, new))
+
+
+def test_new_optional_field_in_an_open_response_is_an_addition(tmp_path, edge):
+    found = {}
+    for version in ("1.0.1", "1.1.0"):
+        source = variant(EDGE, tmp_path / version, version, *RESPONSE_TAG)
+        new = produce(source, tmp_path / (version + "-out"))
+        found[version] = compatibility.check(matrix(tmp_path / "matrix", edge), new)
+        assert found[version]["matrix"][0]["additions"] == ["put: 200 response extended"]
+    assert ["higher minor version" in problem for problem in found["1.0.1"]["problems"]] == [True]
+    assert found["1.1.0"]["problems"] == []
+
+
+def test_first_release_is_an_explicit_choice(tmp_path, edge):
+    """A mistyped contract ID must not pass by comparing with nothing."""
+    typo = produce(EDGE, tmp_path / "typo", "egde/v1")
+    support = matrix(tmp_path, edge)
+    run = lambda root, *flags: compatibility.main(  # noqa: E731
+        ["--support", str(support), "--candidate", str(root), *flags])
+    assert run(typo) == 2
+    assert run(typo, "--first-release") == 0
+    assert run(edge) == 0
+    assert run(edge, "--first-release") == 2
+    support.write_text(support.read_text().replace('"retired": {"edge/v1"', '"retired": {"egde/v1"'))
+    assert run(edge) == 2
+
+
 def test_compatible_release_passes_and_lists_its_additions(tmp_path, releases, capsys):
     old, new = releases
     support = matrix(tmp_path, old)
@@ -68,7 +146,8 @@ def test_compatible_release_passes_and_lists_its_additions(tmp_path, releases, c
     assert report["problems"] == []
     assert report["matrix"] == [{"release": "1.0.0", "status": "supported", "oldClientNewServer": True,
                                  "newClientOldServer": True,
-                                 "additions": ["ping: operation added", "put: request widened"]}]
+                                 "additions": ["ping: operation added", "put: request extended",
+                                               "put: 200 response extended"]}]
     assert compatibility.check(support, old)["problems"] == []
 
 
@@ -130,7 +209,7 @@ def test_new_contract_id_is_a_separate_line_that_keeps_the_old_release(tmp_path,
     source = variant(EDGE, tmp_path / "source", "2.0.0", BREAKING["field-removed"][1])
     fresh = produce(source, tmp_path / "v2", "edge/v2")
     support = matrix(tmp_path / "matrix", edge)
-    report = compatibility.check(support, fresh)
+    report = compatibility.check(support, fresh, first_release=True)
     assert report["problems"] == [] and report["matrix"] == []
     # The rollout still depends on the retained v1 bytes.
     damaged = tmp_path / "damaged"
@@ -139,7 +218,7 @@ def test_new_contract_id_is_a_separate_line_that_keeps_the_old_release(tmp_path,
     text = support.read_text().replace(json.dumps(str(edge)), json.dumps(str(damaged)))
     support.write_text(text)
     with pytest.raises(ContractError):
-        compatibility.check(support, fresh)
+        compatibility.check(support, fresh, first_release=True)
 
 
 @pytest.mark.parametrize("change", [rename_tool, lower_bound])

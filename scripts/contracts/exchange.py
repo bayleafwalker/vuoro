@@ -4,8 +4,8 @@
 `validate` gives the verdict of the generated schemas for one JSON body.
 `show`     prints recorded exchanges with every free value redacted.
 `replay`   drives the generated Python SDK against the recorded response. It has
-           no endpoint option, and an audit hook refuses sockets, processes and
-           file writes before any generated code is loaded.
+           no endpoint option. An audit hook also stops accidental effects, but it
+           is not a sandbox: see `_guard`.
 """
 from __future__ import annotations
 
@@ -192,17 +192,22 @@ def show(bundle: ContractBundle, record: dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
-def _isolate() -> None:
-    """Refuse every route to a live effect. An audit hook cannot be removed."""
+def _guard() -> None:
+    """Stop accidental effects of trusted, inventory-checked SDK code.
+
+    This is not a sandbox. It refuses the audit events below: sockets, new processes,
+    files opened for writing and common file changes. Calls without an audit event,
+    such as os.kill and os.mkfifo, and native code still work.
+    """
     refused = ("socket.", "subprocess.", "os.exec", "os.posix_spawn", "os.spawn", "os.fork",
                "os.system", "pty.", "ctypes.", "os.remove", "os.rename", "os.mkdir", "os.rmdir",
-               "os.link", "os.symlink", "os.truncate", "shutil.", "ftplib.", "smtplib.", "urllib.")
+               "os.link", "os.symlink", "os.truncate", "os.chmod", "os.chown", "os.utime", "sqlite3.", "shutil.", "ftplib.", "smtplib.", "urllib.")
     writing = os.O_WRONLY | os.O_RDWR | os.O_CREAT | os.O_TRUNC | os.O_APPEND
 
     def hook(event: str, arguments: tuple[Any, ...]) -> None:
         if event.startswith(refused) or (event == "open" and isinstance(arguments[2], int)
                                          and arguments[2] & writing):
-            raise RuntimeError(f"replay is isolated: {event} refused")
+            raise RuntimeError(f"replay guard: {event} refused")
 
     sys.addaudithook(hook)
 
@@ -210,7 +215,7 @@ def _isolate() -> None:
 def replay(root: Path, bundle: ContractBundle, record: dict[str, Any]) -> dict[str, Any]:
     """Send the recorded request through the generated SDK to the recorded response."""
     from importlib import import_module
-    import httpx  # noqa: F401 - everything third-party loads before isolation
+    import httpx  # noqa: F401 - third-party code loads before the guard
     import httpx._transports.default  # noqa: F401
     import attrs  # noqa: F401
     import http.cookiejar  # noqa: F401
@@ -232,7 +237,7 @@ def replay(root: Path, bundle: ContractBundle, record: dict[str, Any]) -> dict[s
     transport = httpx.Client(base_url="https://replay.invalid", trust_env=False,
                              transport=httpx.MockTransport(recorded))
     sys.dont_write_bytecode = True
-    _isolate()
+    _guard()
     sys.path.insert(0, str(root / "clients/python"))
     native = import_module(package + ".client").Client(base_url="https://replay.invalid")
     guarded = import_module(package + ".validated_client").create_validated_client(

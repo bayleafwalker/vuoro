@@ -36,6 +36,8 @@ namespace Edge {
     target: Target;
     labels: Labels;
     note?: string | null;
+    sequence?: safeint;
+    ratio?: float64;
     // Absent means "the owner chooses"; the owner reports its choice.
     limit?: int32;
   }

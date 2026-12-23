@@ -116,6 +116,8 @@ UNSUPPORTED = {
     "string-format": ("note?: string | null;", "note?: url;"),
     "recursive-model": ("note?: string | null;", "note?: string | null; parent?: EdgeInput;"),
     "anonymous-record": ("labels: Labels;", "labels: Record<string>;"),
+    "read-only-field": ("limit?: int32;", "@visibility(Lifecycle.Read) limit?: int32;"),
+    "float32": ("ratio?: float64;", "ratio?: float32;"),
 }
 
 
@@ -126,8 +128,27 @@ def test_unsupported_construct_fails_generation(tmp_path, construct):
     with pytest.raises(ContractError) as refusal:
         generate.main(["--source", str(source), "--output", str(output), "--contract-id", "edge/v1", "--write"])
     assert not output.exists()
-    if construct in ("int64", "decimal", "enveloped-union", "exclusive-union"):
+    if construct in ("int64", "decimal", "enveloped-union", "exclusive-union", "read-only-field", "float32"):
         assert refusal.value.code == "schema_profile" and refusal.value.path[0] in ("EdgeInput", "Target")
+
+
+def test_exclusive_integer_bound_is_supported(tmp_path, vectors):
+    source = variant(EDGE, tmp_path / "source", "1.0.0",
+                     ("limit?: int32;", "@minValueExclusive(0) @maxValueExclusive(10) limit?: int32;"))
+    assert generate.main(["--source", str(source), "--output", str(tmp_path / "output"),
+                          "--contract-id", "edge/v1", "--write"]) == 0
+    bundle, base = load(tmp_path / "output"), json.loads(vectors.cases("request", "valid")["base"])
+    assert [value for value in range(-1, 12)
+            if not _refused(lambda: bundle.validate_request("put", {**base, "limit": value}))] == list(range(1, 10))
+
+
+def test_raw_cases_have_only_their_named_defect(edge, vectors):
+    """A lax parser and the schema alone accept them, so strict parsing is what refuses."""
+    bundle = load(edge)
+    raw = [case for case in vectors.data["request"]["invalid"] if "raw" in case]
+    assert len(raw) == 4
+    for case in raw:
+        assert bundle.validators["EdgeInput.json"].is_valid(json.loads(case["raw"])), case["name"]
 
 
 def test_parity_check_is_what_catches_the_silent_cases(tmp_path, monkeypatch):

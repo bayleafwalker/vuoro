@@ -54,6 +54,14 @@ MCP tool definitions and both SDKs. Do not write a second model of the same fiel
 | Default | `field?: T`; the owner reports the value it used | No client fills in defaults |
 | Open object | a named model with `...Record<unknown>` | Other objects refuse unknown fields |
 | Union | a plain union of models with a literal tag | See the Rust limit below |
+| Integer in a JSON number | `int32`, or `safeint` | Exact in every client. Values past 2^53 are refused while parsing |
+| Approximate number | `float64` | Both SDKs hold it exactly; use decimal text for amounts |
+
+Generation refuses `float32`, because Go and Rust would round it while Python and
+TypeScript would not. `@minValueExclusive` and `@maxValueExclusive` work on integers;
+they mean the next whole number. A field with read-only or write-only visibility is
+refused: validators treat it as a note, so a request could set it. Write separate
+request and response models.
 
 Generation refuses `int64`, `decimal`, enveloped `@discriminated` unions and `@oneOf`
 unions, because the OpenAPI document and the JSON Schema bundle would disagree about
@@ -120,9 +128,14 @@ runs the check in CI:
 - Every release marked `supported` must work with the candidate in both directions: an
   older client with the new server, and a new client with the older server. List at
   least N-1.
-- Additions pass and are listed. They need a higher minor version. A new client must not
+- An unknown contract ID is refused, so a mistyped ID cannot pass. For the first release
+  of an ID, pass `--first-release`; `releases` may then be empty.
+- Additions pass and are listed, including a new optional field in an open response. They need a higher minor version. A new client must not
   send an addition until the server reports a version that has it; an older server
   refuses it and never drops it silently.
+- Naming a field of an open request object is refused, because callers may already send
+  that name with another type. In a response it is an addition, unless the object is a
+  pure map such as `Record<unknown>`.
 - Do not use one model in both a request and a closed response. A new optional field is
   safe in the request, but an older client refuses it in the response.
 - Anything else is refused. Use a new contract ID such as `example/v2`. Its SDK has
@@ -147,9 +160,11 @@ python scripts/contracts/exchange.py replay   --bundle B --integrity-sha256 D re
 
 `show` prints field names, enum values, booleans, nulls, verdicts and evidence digests.
 Every other value is redacted, and undeclared fields are only counted. `replay` runs
-the generated Python SDK against the recorded response. It takes no address, and it
-refuses sockets, processes and file writes before generated code loads. It is isolation
-against accidents, not a sandbox for hostile code.
+the generated Python SDK against the recorded response, and takes no address. Before
+generated code loads, a Python audit hook refuses sockets, new processes, files opened
+for writing, SQLite and common file changes. It is not a sandbox. It does not stop calls
+without an audit event, such as `os.kill` and `os.mkfifo`, or native code. Replay only
+a bundle whose digest you trust; for other code use a container or a separate account.
 
 ## Upgrade and roll back the toolchain
 

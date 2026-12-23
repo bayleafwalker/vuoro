@@ -1,5 +1,5 @@
 {
-  "comment": "Each case applies set and drop to its base. A verdict holds on every surface.",
+  "comment": "Each case applies set and drop to its base; a raw case is complete but for one defect. A verdict holds on every surface.",
   "request": {
     "base": {"counter": "9007199254740995", "small": 7, "amount": "12.50", "at": "2026-12-23T10:15:30.250Z", "payload": "AP/+", "priority": "high", "target": {"kind": "text", "text": "é😀"}, "labels": {"team": "blue"}},
     "valid": [
@@ -21,6 +21,8 @@
       {"name": "bytes-empty", "covers": "bytes", "set": {"payload": ""}},
       {"name": "bytes-one", "covers": "bytes", "set": {"payload": "/w=="}},
       {"name": "union-other-member", "covers": "union", "set": {"target": {"kind": "count", "count": 0}}},
+      {"name": "sequence-largest-safe", "covers": "integer", "set": {"sequence": 9007199254740991}},
+      {"name": "ratio-fraction", "covers": "decimal", "set": {"ratio": 0.1}},
       {"name": "labels-empty", "covers": "presence", "set": {"labels": {}}},
       {"name": "label-named-like-a-field", "covers": "unknown-field", "set": {"labels": {"counter": "1", "__proto__": "x"}}}
     ],
@@ -53,9 +55,10 @@
       {"name": "required-null", "covers": "nullability", "set": {"small": null}},
       {"name": "optional-not-nullable", "covers": "nullability", "set": {"limit": null}},
       {"name": "label-null", "covers": "nullability", "set": {"labels": {"a": null}}},
-      {"name": "duplicate-key", "covers": "unknown-field", "raw": "{\"small\":1,\"small\":2}"},
-      {"name": "integer-token-past-2-53", "covers": "integer", "raw": "{\"small\":9007199254740993}"},
-      {"name": "not-a-number", "covers": "integer", "raw": "{\"small\":NaN}"}
+      {"name": "duplicate-key", "covers": "unknown-field", "raw": "{\"counter\": \"9007199254740995\", \"small\": 7, \"amount\": \"12.50\", \"at\": \"2026-12-23T10:15:30.250Z\", \"payload\": \"AP/+\", \"priority\": \"high\", \"target\": {\"kind\": \"text\", \"text\": \"é😀\"}, \"labels\": {\"team\": \"blue\"}, \"small\": 7}"},
+      {"name": "integer-token-past-2-53", "covers": "integer", "raw": "{\"counter\": \"9007199254740995\", \"small\": 7, \"amount\": \"12.50\", \"at\": \"2026-12-23T10:15:30.250Z\", \"payload\": \"AP/+\", \"priority\": \"high\", \"target\": {\"kind\": \"text\", \"text\": \"é😀\"}, \"labels\": {\"team\": \"blue\"}, \"sequence\": 9007199254740993}"},
+      {"name": "not-a-number", "covers": "integer", "raw": "{\"counter\": \"9007199254740995\", \"small\": 7, \"amount\": \"12.50\", \"at\": \"2026-12-23T10:15:30.250Z\", \"payload\": \"AP/+\", \"priority\": \"high\", \"target\": {\"kind\": \"text\", \"text\": \"é😀\"}, \"labels\": {\"team\": \"blue\"}, \"ratio\": NaN}"},
+      {"name": "infinite-number", "covers": "integer", "raw": "{\"counter\": \"9007199254740995\", \"small\": 7, \"amount\": \"12.50\", \"at\": \"2026-12-23T10:15:30.250Z\", \"payload\": \"AP/+\", \"priority\": \"high\", \"target\": {\"kind\": \"text\", \"text\": \"é😀\"}, \"labels\": {\"team\": \"blue\"}, \"ratio\": 1e999}"}
     ]
   },
   "response": {

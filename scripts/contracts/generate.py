@@ -4,6 +4,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 import argparse
 import json
+import math
 import os
 import shutil
 import subprocess
@@ -249,9 +250,10 @@ def operation_manifest(openapi: Mapping[str, Any], bundle: Mapping[str, Any], *,
 
 _PROJECTION_ANNOTATIONS = {
     "$id", "$schema", "$comment", "title", "description", "example", "examples",
-    "deprecated", "readOnly", "writeOnly", "externalDocs", "xml", "discriminator",
-    "contentMediaType", "$defs",
+    "deprecated", "externalDocs", "xml", "discriminator", "contentMediaType", "$defs",
 }
+# Both SDKs hold these exactly. A 32-bit float is not one: Go and Rust would round it.
+_EXACT_NUMBER_FORMATS = {("integer", "int64"), ("number", "double")}
 _INTEGER_FORMATS = {
     "int8": (-2**7, 2**7 - 1), "int16": (-2**15, 2**15 - 1), "int32": (-2**31, 2**31 - 1),
     "uint8": (0, 2**8 - 1), "uint16": (0, 2**16 - 1), "uint32": (0, 2**32 - 1),
@@ -276,7 +278,10 @@ def _canonical_projection(documents: Mapping[str, Any], *, openapi: bool) -> dic
             if name in active:
                 _fail()
             active.add(name)
-            finished[name] = alternatives(documents[name])
+            try:
+                finished[name] = alternatives(documents[name])
+            except ContractError as refusal:
+                raise refusal if refusal.path else ContractError("schema_profile", (name,)) from None
             active.remove(name)
         return finished[name]
 
@@ -293,8 +298,11 @@ def _canonical_projection(documents: Mapping[str, Any], *, openapi: bool) -> dic
             return []
         if not isinstance(node, Mapping):
             _fail()
+        if node.get("readOnly") or node.get("writeOnly"):
+            # Validators treat these as notes, so a request could set a read-only field.
+            _fail()
         rest = {key: value for key, value in node.items()
-                if key not in _PROJECTION_ANNOTATIONS and not key.startswith("x-")}
+                if key not in _PROJECTION_ANNOTATIONS | {"readOnly", "writeOnly"} and not key.startswith("x-")}
         found: set[str] = set()
         if openapi and rest.pop("nullable", False) is True:
             found.add("value:null")
@@ -352,13 +360,21 @@ def _canonical_projection(documents: Mapping[str, Any], *, openapi: bool) -> dic
             low, high = _INTEGER_FORMATS[format_name]
             rest["minimum"] = max(rest.get("minimum", low), low)
             rest["maximum"] = min(rest.get("maximum", high), high)
-        elif format_name is not None and kinds not in ("integer", "number"):
+        elif format_name is not None and (kinds, format_name) not in _EXACT_NUMBER_FORMATS:
             shape["format"] = format_name
         if openapi:
             # OpenAPI 3.0 exclusive bounds are booleans beside the bound.
             for bound, exclusive in (("minimum", "exclusiveMinimum"), ("maximum", "exclusiveMaximum")):
                 if rest.pop(exclusive, False) is True:
                     rest[exclusive] = rest.pop(bound)
+        if kinds == "integer":
+            # One dialect states `> 0` beside the int32 range, the other instead of it.
+            if "exclusiveMinimum" in rest:
+                low = math.floor(rest.pop("exclusiveMinimum")) + 1
+                rest["minimum"] = max(rest.get("minimum", low), low)
+            if "exclusiveMaximum" in rest:
+                high = math.ceil(rest.pop("exclusiveMaximum")) - 1
+                rest["maximum"] = min(rest.get("maximum", high), high)
         for kind in kinds if isinstance(kinds, list) else [kinds]:
             if kind == "null":
                 found.add("value:null")
@@ -393,6 +409,8 @@ def refuse_lossy_projection(openapi: Mapping[str, Any], bundle: Mapping[str, Any
     try:
         emitted = _canonical_projection(openapi["components"]["schemas"], openapi=True)
         validated = _canonical_projection(bundle["$defs"], openapi=False)
+    except ContractError as refusal:
+        raise ContractError("schema_profile", refusal.path) from None
     except Exception:
         raise ContractError("schema_profile") from None
     for name in sorted(emitted.keys() & validated.keys()):

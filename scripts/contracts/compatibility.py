@@ -92,11 +92,14 @@ def _extra(node: Mapping[str, Any]) -> Any:
     return node.get("unevaluatedProperties", node.get("additionalProperties", True))
 
 
-def included(left: Any, left_schemas: Schemas, right: Any, right_schemas: Schemas) -> bool:
+def included(left: Any, left_schemas: Schemas, right: Any, right_schemas: Schemas, *,
+             response: bool = False) -> bool:
     """True only when every value `left` admits is proven to be admitted by `right`.
 
-    An undeclared name in an open object carries no meaning, so a release may start
-    declaring it.
+    `response` allows one unproven step: an owner may start or stop declaring a name in
+    an open object that declares others, because it alone decides what it sends there.
+    A caller may already use any undeclared name, so requests get no such allowance.
+    Neither does a pure map such as `Record<unknown>`, whose names are data.
     """
     a, b = left_schemas.open(left), right_schemas.open(right)
     if _is_any(b) or _is_never(a) or left_schemas.flat(a) == right_schemas.flat(b):
@@ -105,7 +108,7 @@ def included(left: Any, left_schemas: Schemas, right: Any, right_schemas: Schema
         return False
 
     def within(x: Any, y: Any) -> bool:
-        return included(x, left_schemas, y, right_schemas)
+        return included(x, left_schemas, y, right_schemas, response=response)
 
     if "const" in a or "enum" in a:
         values = [a["const"]] if "const" in a else a["enum"]
@@ -150,7 +153,8 @@ def included(left: Any, left_schemas: Schemas, right: Any, right_schemas: Schema
         extra = _extra(a)
         if not within(extra, _extra(b)):
             return False
-        if not _is_any(left_schemas.open(extra)) and not all(
+        owner_names = response and a_props and _is_any(left_schemas.open(extra))
+        if not owner_names and not all(
                 within(extra, child) for name, child in b_props.items() if name not in a_props):
             return False
     return True
@@ -199,7 +203,8 @@ def compare(old: ContractBundle, new: ContractBundle) -> tuple[list[str], list[s
 
     Responses must satisfy both releases, because either side may be the older one.
     Requests may widen: the wider part is an addition that a client must not send
-    until the server reports the newer version.
+    until the server reports the newer version. Every change of shape that is not a
+    break is listed as an addition.
     """
     before, after = Schemas(old), Schemas(new)
     breaks: list[str] = []
@@ -213,12 +218,14 @@ def compare(old: ContractBundle, new: ContractBundle) -> tuple[list[str], list[s
             breaks.append(f"{name}: route changed")
         if a["exposure"] == "public" and b["exposure"] != "public":
             breaks.append(f"{name}: no longer public")
+        elif a["exposure"] != b["exposure"]:
+            additions.append(f"{name}: now public")
 
         def request(label: str, x: Any, y: Any) -> None:
             if not included(x, before, y, after):
                 breaks.append(f"{name}: {label} refuses values the older release accepts")
-            elif not included(y, after, x, before):
-                additions.append(f"{name}: {label} widened")
+            elif before.flat(x) != after.flat(y):
+                additions.append(f"{name}: {label} extended")
 
         if (a["request"] is None) != (b["request"] is None):
             breaks.append(f"{name}: request body appeared or disappeared")
@@ -253,10 +260,14 @@ def compare(old: ContractBundle, new: ContractBundle) -> tuple[list[str], list[s
                 breaks.append(f"{name}: {status} byte bound changed")
             if p is None:
                 continue
-            if not included({"$ref": q}, after, {"$ref": p}, before):
+            forward = included({"$ref": q}, after, {"$ref": p}, before, response=True)
+            backward = included({"$ref": p}, before, {"$ref": q}, after, response=True)
+            if not forward:
                 breaks.append(f"{name}: {status} may send values an older client refuses")
-            if not included({"$ref": p}, before, {"$ref": q}, after):
+            if not backward:
                 breaks.append(f"{name}: {status} refuses values an older server sends")
+            if forward and backward and before.flat({"$ref": p}) != after.flat({"$ref": q}):
+                additions.append(f"{name}: {status} response extended")
     return breaks, additions
 
 
@@ -281,14 +292,21 @@ def _version(text: str) -> tuple[int, int, int]:
     return int(match[1]), int(match[2]), int(match[3])
 
 
-def check(support_path: Path, candidate_root: Path) -> dict[str, Any]:
-    """Compare one candidate with every supported release of its contract ID."""
+def check(support_path: Path, candidate_root: Path, *, first_release: bool = False) -> dict[str, Any]:
+    """Compare one candidate with every supported release of its contract ID.
+
+    An ID without releases is refused unless the caller says that it is new. Otherwise
+    a mistyped ID would compare with nothing and pass.
+    """
     support = parse_json(support_path.read_bytes(), max_bytes=1024 * 1024)
     schema = json.loads(SUPPORT_SCHEMA.read_text(encoding="utf-8"))
     if not Draft202012Validator(schema).is_valid(support):
         raise ContractError("manifest", ("support",))
     candidate = _load(candidate_root)
     contract_id = candidate.manifest["contractId"]
+    known = {entry["contractId"] for entry in support["releases"]}
+    if (contract_id in known) == first_release or support["retired"].keys() - known:
+        raise ContractError("manifest", ("contractId",))
     version_text = candidate.manifest["contractVersion"]
     version = _version(version_text)
     present = identities(candidate)
@@ -337,9 +355,11 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--support", type=Path, required=True)
     parser.add_argument("--candidate", type=Path, required=True)
+    parser.add_argument("--first-release", action="store_true",
+                        help="the candidate starts a contract ID that has no release yet")
     args = parser.parse_args(argv)
     try:
-        report = check(args.support, args.candidate)
+        report = check(args.support, args.candidate, first_release=args.first_release)
     except (ContractError, OSError, KeyError) as error:
         path = "/".join(map(str, getattr(error, "path", ())))
         print(f"refused: {getattr(error, 'code', 'support')} {path}".rstrip(), file=sys.stderr)
