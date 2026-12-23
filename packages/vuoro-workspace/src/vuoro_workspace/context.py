@@ -171,7 +171,9 @@ def refuse_kind_change(cur: Any, ws: str, item_id: str, sources: Any) -> None:
 # ------------------------------------------------------- state of a version
 
 # Only the declaration entries leave the database; other sources can be large.
-_DECLARATIONS = """jsonb_path_query_array({0}.sources, '$[*] ? (@.type == "vuoro-context/v1")')"""
+# Strict mode, because the default unwraps nested arrays: this must find exactly
+# what ``_declared`` finds, or a write could store what its check did not see.
+_DECLARATIONS = """jsonb_path_query_array({0}.sources, 'strict $[*] ? (@.type == "vuoro-context/v1")', '{{}}', true)"""
 
 _VERSIONS = f"""
 SELECT 'item' AS record, i.item_id AS id, r.revision_id AS version_id, r.title, r.content_sha256,
@@ -283,11 +285,16 @@ def _states(cur: Any, ws: str, version_ids: Iterable[str], now: datetime) -> dic
             row["declaration"], row["dropped_kind"] = "dropped", earlier[-1]
         row["superseded_by"] = None
         others: dict[str, dict[str, Any]] = {}
+        replacing: set[tuple[str, str]] = set()
         for claim in claims.get(row["id"], []):
             ref = {k: claim[k] for k in ("record", "id", "version_id", "deleted")}
-            # Only a version created after the replacement was approved can have been meant to undo it.
-            until = max(claim["approved_at"], claim["target_created"])
-            if row["created_at"] <= until and _may_replace(claim["declared"], declared):
+            # Only a version created after the replacement was approved can have been meant to undo it. Claims come
+            # in approval order, and only a record's first one that counts sets that time: an edit does not.
+            key = (claim["id"], claim["target_id"])
+            first = key not in replacing and _may_replace(claim["declared"], declared)
+            if first:
+                replacing.add(key)
+            if first and row["created_at"] <= max(claim["approved_at"], claim["target_created"]):
                 row["superseded_by"] = row["superseded_by"] or ref
             else:
                 others.setdefault(claim["id"], ref)
@@ -346,10 +353,14 @@ def _entry(record: str | None, entity_id: str | None, version_id: str | None, st
             "state": state, "use": "none", **known}
 
 
-def describe(cur: Any, ws: str, version_ids: Iterable[str], now: datetime, working: bool) -> dict[str, dict[str, Any]]:
-    """One entry per version this caller may know about, whatever its state."""
+def describe(cur: Any, ws: str, version_ids: Iterable[str], now: datetime, working: bool, *,
+             basis: bool = True) -> dict[str, dict[str, Any]]:
+    """One entry per version this caller may know about, whatever its state.
+
+    ``basis=False`` leaves ``basis_changed`` null: a widely cited record has many relations to follow.
+    """
     rows = {k: r for k, r in _states(cur, ws, version_ids, now).items() if working or r["published"]}
-    changed = _basis_changed(cur, ws, list(rows), now)
+    changed = _basis_changed(cur, ws, list(rows), now) if basis else dict.fromkeys(rows)
     out = {}
     for version_id, row in rows.items():
         if row["state"] == "deleted":  # identifiers only, as in the change feed
@@ -374,7 +385,7 @@ ITEM_CURRENT = ("version_id", "kind", "state", "use", "basis_changed")
 
 def in_force(cur: Any, ws: str, version_ids: Iterable[str], now: datetime, working: bool) -> dict[str, dict[str, Any]]:
     """The part of :func:`describe` that search, read and download carry with approved text."""
-    return {v: {k: e[k] for k in IN_FORCE} for v, e in describe(cur, ws, version_ids, now, working).items()}
+    return {v: {k: e[k] for k in IN_FORCE} for v, e in describe(cur, ws, version_ids, now, working, basis=False).items()}
 
 
 # ----------------------------------------------------------------- queries
@@ -592,7 +603,8 @@ def import_warnings(manifest: Mapping[str, Any]) -> list[dict[str, str]]:
         if len(kinds) > 1:
             out.append({"code": "conflicting-kinds", "message": (
                 f"Item {item['item_id']} was published as {' and '.join(sorted(kinds))}. Its declarations are "
-                "ignored: it reads as kind unknown and never governs.")})
+                "ignored: it reads as kind unknown and never governs. A rule that it had replaced may govern again; "
+                "check the records with workspace.context.")})
     return out
 
 

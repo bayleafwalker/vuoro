@@ -294,6 +294,81 @@ def test_a_revision_that_forgets_the_declaration_says_so(env) -> None:  # noqa: 
     assert look(env, rule["revision_id"])["declaration"] == "declared"
 
 
+@pytest.mark.parametrize("wrap", [lambda d: [[d]], lambda d: [[[d]]], lambda d: [{"note": [d]}]])
+def test_a_nested_declaration_is_ordinary_data_on_every_path(env, tmp_path, wrap) -> None:  # noqa: F811
+    e = env
+    nested = {"type": "vuoro-context/v1", **DECISION}
+    made = e.store.item_create(e.p["contrib"], e.ws, "Nested", "x", sources=wrap(nested))
+    approve(e, made)
+    record = look(e, made["item_id"])
+    assert (record["kind"], record["declaration"], record["use"]) == ("unknown", "missing", "informs")
+    assert affected(e, {"kind": "authority", "owner": WORK["owner"], "ref": WORK["ref"]})[1] == {}
+    # It is no published kind either: it neither blocks a declaration nor conflicts with one.
+    rule = publish(e, "Rule", DECISION)
+    typo = e.store.revision_draft(e.p["contrib"], e.ws, rule["item_id"], "Rule, typo", "x",
+                                  sources=wrap({"type": "vuoro-context/v1", **GUESS}))
+    approve(e, typo, rule["revision_id"])
+    assert look(e, rule["item_id"])["declaration"] == "dropped"
+    publish(e, "Rule, fixed", DECISION, item=rule["item_id"], base=typo["revision_id"])
+    assert look(e, rule["item_id"])["use"] == "governs"
+    # Nor does it lift another record, or count as a kind on import.
+    publish(e, "Lift", relations=[names(look(e, rule["item_id"])["version_id"], "supersedes")])
+    lift = e.store.item_create(e.p["contrib"], e.ws, "Nested lift", "x", sources=wrap(nested),
+                               relations=[names(look(e, rule["item_id"])["version_id"], "supersedes")])
+    approve(e, lift)
+    assert look(e, rule["item_id"])["use"] == "governs"
+    e.store.export(e.admin, e.ws, str(tmp_path / "b"))
+    assert e.store.import_bundle(e.admin, str(tmp_path / "b"))["warnings"] == []
+
+
+def test_served_nested_sources_are_stored_but_declare_nothing(served) -> None:  # noqa: F811
+    s = served
+    ws = {"workspace_id": s.ws}
+    sources = [[{"type": "vuoro-context/v1", **DECISION}], ["free", ["form"]]]
+    made = s.ok("t-contrib", "knowledge.item.create-v1", {**ws, "title": "Nested", "body_md": "x", "sources": sources})
+    _publish_revision(s, made["revision_id"], None)
+    read = s.ok("t-reader", "knowledge.item.read-v1", {**ws, "item_id": made["item_id"]})
+    assert read["sources"] == sources  # sources stay free-form, as before
+    assert (read["in_force"]["kind"], read["in_force"]["use"]) == ("unknown", "informs")
+
+
+def test_editing_the_replacement_does_not_undo_a_reinstatement(env) -> None:  # noqa: F811
+    old = publish(env, "Rule", DECISION)
+    relation = [names(old["revision_id"], "supersedes")]
+    new = publish(env, "Replacement", DECISION, relation)
+    assert look(env, old["item_id"])["use"] == "none"
+    env.clock.advance(minutes=1)
+    publish(env, "Rule, reinstated", DECISION, item=old["item_id"], base=old["revision_id"])
+    env.clock.advance(minutes=1)
+    publish(env, "Replacement", {**DECISION, "authority": {**WORK, "revision": "8"}}, relation,
+            item=new["item_id"], base=new["revision_id"])
+    record = look(env, old["item_id"])
+    assert record["use"] == "governs"
+    assert [c["id"] for c in record["claimed_superseded_by"]] == [new["item_id"]]
+
+
+def test_a_claim_that_did_not_count_does_not_set_the_time(env) -> None:  # noqa: F811
+    rule = publish(env, "Rule", DECISION)
+    relation = [names(rule["revision_id"], "supersedes")]
+    note = publish(env, "Note", None, relation)  # undeclared, so it replaces nothing
+    env.clock.advance(minutes=1)
+    publish(env, "Rule, edited", DECISION, item=rule["item_id"], base=rule["revision_id"])
+    env.clock.advance(minutes=1)
+    publish(env, "Decided", DECISION, relation, item=note["item_id"], base=note["revision_id"])
+    assert look(env, rule["item_id"])["state"] == "superseded"
+
+
+def test_reading_approved_text_does_not_follow_its_dependents(env, monkeypatch) -> None:  # noqa: F811
+    from vuoro_workspace import context
+
+    made = publish(env, "Hub", DECISION)
+    begun, _ = upload(env, "contrib")
+    monkeypatch.setattr(context, "_basis_changed", lambda *a: pytest.fail("followed the relations"))
+    env.store.read(env.p["reader"], env.ws, made["item_id"])
+    assert env.store.search(env.p["reader"], env.ws, "hub")["total"] == 1
+    env.store.download(env.p["contrib"], env.ws, begun["artifact_id"], begun["version_id"])
+
+
 def test_claims_are_deduplicated_and_capped(env) -> None:  # noqa: F811
     rule = publish(env, "Rule", DECISION)
     claim = [names(rule["revision_id"], "supersedes")] * 5
@@ -406,6 +481,7 @@ def test_a_kind_change_stored_by_an_older_release_does_not_govern(env, tmp_path)
     e.store.export(e.admin, e.ws, str(tmp_path / "b"))
     copy = e.store.import_bundle(e.admin, str(tmp_path / "b"))
     assert [w["code"] for w in copy["warnings"]] == ["conflicting-kinds"]
+    assert "may govern again" in copy["warnings"][0]["message"]
     ids = [copy["origin_map"]["item"][i["item_id"]] for i in (item, rule)]
     check(e.store.context(e.admin, copy["workspace_id"], ids=ids)["records"])
 

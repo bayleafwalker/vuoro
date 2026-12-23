@@ -141,7 +141,8 @@ idempotency key and change nothing.
 | `expires_at` | the expiry the authority set; `null` if it set none; omitted if not known |
 
 The declaration is stored as one `vuoro-context/v1` entry in the revision's
-`sources`. It is therefore immutable, is reviewed with the revision, needs no
+`sources`. Only a top-level entry counts; one nested in another source is
+ordinary data. The declaration is therefore immutable, is reviewed with the revision, needs no
 migration and is exported and imported unchanged. It is not inherited by the
 next revision. A record without a valid one has the kind `unknown`; the kind is
 never guessed from text. The workspace does not check the named authority. It
@@ -164,7 +165,7 @@ version created before that replacement was first approved stays superseded,
 in whatever order the approvals happen, and also after the replacement is
 edited or deleted. Only a revision created later and then approved brings the
 record back. An edit of the replacement that restates the relation to the same
-version does not undo that; to replace the record again, supersede its new
+version, with the same or a changed declaration, does not undo that; to replace the record again, supersede its new
 version. A declared record gives way only to its own kind, and a stated one
 never to an inference. Any other claim is listed once per claiming record in
 `claimed_superseded_by`, at most 10 with `claims_truncated` when cut, and the
@@ -202,7 +203,8 @@ An item keeps the kind it was published with, so an approved preference cannot
 become a decision by revision. Record the decision as a new item, with its own
 authority and review. An older release, or a bundle, can have stored such a
 change; it then reads as `conflicting`, neither kind counts, it lifts no other
-record, and import warns `conflicting-kinds`.
+record, and import warns `conflicting-kinds`: a rule that such a record had
+replaced may govern again.
 
 **Affected records.** `workspace.affected` takes an item, an artifact, a
 repository document (`repository`, `path`) or an external authority (`owner`,
