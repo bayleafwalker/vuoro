@@ -62,50 +62,6 @@ python /projects/dev/agentops/scripts/validate_verification_artifacts.py --root 
 Inspect `vuoro.dispatch.json` risk surfaces before changing compatibility,
 migration, identity, authority, invocation, or adapter-composition paths.
 
-## Hybrid dispatch
-
-This repository is hybrid-eligible: a frontier coordinator may freeze a mechanically specified
-`agentops-task/v1` packet and hand one disposable loop to a cheap OpenCode
-worker (`mechanical_bulk`, one attempt). Workers hold no Git,
-sprintctl, or deployment authority. Runbook:
-`/projects/dev/agentops/docs/runbooks/hybrid-dispatch.md`.
-
-The operator decides mode per item, before work starts:
-
-| Item looks like | Mode |
-|---|---|
-| Mechanical implementation whose externally defined oracle and falsifying gates are frozen | hybrid `mechanical_bulk` |
-| Tests, fixtures, parity proof, or parametrization as the primary deliverable | coordinator-only |
-| A refactor inside `packages/vuoro-service/src/` whose interface, oracle, and discriminating acceptance gates the coordinator already fixed | hybrid `mechanical_bulk` |
-| Docs restating an already-decided contract with a deterministic falsifying gate | hybrid `mechanical_bulk` |
-| Deciding or changing client authority, schema compatibility, public semantics, or the transport-only boundary | coordinator-only |
-| Client polling, long-poll, or reconnect mechanics against a frozen interface and external oracle | hybrid `mechanical_bulk` |
-| `deploy/`, packaging, or appservice-facing configuration | coordinator-only |
-| Compatibility gates, migration assets, runtime-vs-migration role separation | coordinator-only |
-| Catalog derivation, `pyproject.toml`, `uv.lock`, adapter composition | coordinator-only |
-| Deciding *what* the behavior should be, defining the test oracle, or proving cross-layer parity | coordinator-only |
-
-The coordinator owns decisions on every `risk_surface` marked
-`required_on_change` in `vuoro.dispatch.json`. Protected paths prevent a
-worker from changing contracts, composition, deployment, or repository
-policy. A frozen packet may name transport-only client implementation paths
-only when schemas, interfaces, fixtures, and acceptance are already fixed;
-the coordinator must review the boundary and compatibility evidence.
-
-Gate every packet with a registered command from `hybrid.commands`
-(`vuoro.client.tests`, `vuoro.service.tests`, `vuoro.boundaries`,
-`vuoro.suite`). Each relevant requirement must name the command and incorrect
-behaviour that makes it fail. If the worker must invent or modify that oracle,
-do not dispatch — review cost will exceed the saving.
-
-The current devbox hybrid dispatcher is one runner implementation, not the
-architecture. Portable execution contracts are owner-staged in Actionq and
-documented in `docs/architecture/portable-execution.md`. Vuoro may compose
-released execution capabilities, but it does not own Sprintctl plans, Actionq
-claims or leases, runner harness internals, candidate publication, or Auditctl
-findings. Frozen worker packets carry no claim tokens or provider credentials;
-candidate results become immutable Git artifacts before review or integration.
-
 <!-- agentops-project-pointer:start -->
 See `.agents/project.generated.md` for cross-repo project context (agentops-managed; do not hand-edit).
 <!-- agentops-project-pointer:end -->
