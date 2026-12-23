@@ -85,7 +85,7 @@ def check_continuation(previous: Any, following: Any, *, scope: Mapping[str, Any
     """
     check_attempt(previous, scope=scope)
     check_attempt(following, scope=scope)
-    if (following["work"] != previous["work"] or following["run"] == previous["run"]
-            or following["predecessor"] != previous["run"]):
+    # check_attempt refuses a run that names itself, so the run is a new one.
+    if following["work"] != previous["work"] or following["predecessor"] != previous["run"]:
         raise ContractError("continuation")
     return following
