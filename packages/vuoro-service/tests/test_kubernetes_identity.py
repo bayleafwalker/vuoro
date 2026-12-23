@@ -132,8 +132,9 @@ async def test_reference_read_preserves_owner_scope_and_opaque_credentials(revie
     assert received[0][1].workspace_id == WORKSPACE
     assert received[0][1].principal_id == "appservice-kubernetes:lanectl-reference-reader:1"
     assert received[0][1].expires_at > datetime.now(UTC)
-    assert (await invoke(token, OTHER_OPERATION)).status_code == 403
-    assert (await invoke(token, repo_id="other")).status_code == 403
+    for response in (await invoke(token, OTHER_OPERATION), await invoke(token, repo_id="other")):
+        assert response.status_code == 403
+        assert response.json()["error"]["code"] == "workload-operation-not-allowed"
     assert len(received) == 1
     assert len(reviews) == 3
     assert (await invoke("static.opaque.credential", OTHER_OPERATION)).status_code == 200
@@ -154,6 +155,7 @@ async def test_invalid_live_reviews_refuse_without_owner_calls(reviewer, invocat
     monkeypatch.setattr(resolver, "_review", lambda _: status(**changed))
     response = await invoke(assertion())
     assert response.status_code == 401
+    assert response.json()["error"]["code"] == "identity-required"
     assert not received
 
 
@@ -165,7 +167,9 @@ async def test_revocation_after_success_is_seen_on_next_request(reviewer, invoca
     monkeypatch.setattr(resolver, "_review", lambda _: next(reviews))
     token = assertion()
     assert (await invoke(token)).status_code == 200
-    assert (await invoke(token)).status_code == 401
+    revoked = await invoke(token)
+    assert revoked.status_code == 401
+    assert revoked.json()["error"]["code"] == "identity-required"
     assert len(received) == 1
 
 
@@ -183,7 +187,9 @@ async def test_invalid_assertion_claims_refuse_before_review(reviewer, invocatio
         pytest.fail("invalid assertion reached TokenReview")
 
     monkeypatch.setattr(resolver, "_review", unexpected_review)
-    assert (await invoke(assertion(**changed))).status_code == 401
+    response = await invoke(assertion(**changed))
+    assert response.status_code == 401
+    assert response.json()["error"]["code"] == "identity-required"
     assert not received
 
 

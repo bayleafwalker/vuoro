@@ -172,6 +172,24 @@ def test_the_reconciler_refuses_an_intent_its_proposer_accepted(
     assert provider.clones == [] and provider.pushed_branches == []
 
 
+def test_a_reissued_proposer_is_still_the_proposer(bare_remote: Path, reconciler_signing_key) -> None:
+    """Reissue changes only the epoch; it is not a second person."""
+
+    reissued = PROPOSER.rsplit(":", 1)[0] + ":1"
+    source = FakeIntentSource(proposed=[_intent(bare_remote)])
+    with pytest.raises(AcceptanceRefused, match="proposing principal"):
+        asyncio.run(OperatorAcceptance(source).accept_interactive(
+            "effect_acc0001", reissued, expected_revision=1,
+            expected_digest=asyncio.run(source.poll_proposed())[0].canonical_intent_digest))
+    assert source.states["effect_acc0001"] == "proposed"
+
+    source = FakeIntentSource(accepted=[_intent(bare_remote, acceptor=OperatorAcceptor(reissued))])
+    provider = FakeProviderClient(repositories={"repo-a": bare_remote})
+    outcomes = asyncio.run(_reconciler(source, provider, reconciler_signing_key).run_once())
+    assert outcomes[0].reason == "acceptor-is-proposer"
+    assert provider.clones == []
+
+
 def test_the_reconciler_refuses_an_accepted_intent_with_no_acceptor(
     bare_remote: Path, reconciler_signing_key
 ) -> None:
@@ -324,6 +342,34 @@ def test_a_malformed_auto_accept_config_fails_loudly(tmp_path: Path, raw: str) -
     path.write_text(raw)
     with pytest.raises(ValueError):
         AutoAcceptConfig(path)
+
+
+def test_a_policy_withdrawn_on_disk_stops_a_running_reconciler(
+    bare_remote: Path, reconciler_signing_key, tmp_path: Path
+) -> None:
+    """The process outlives its config: each cycle and each policy
+    acceptance is judged by the file as it is then."""
+
+    path = _write_config(tmp_path, [_docs_policy()])
+    config = AutoAcceptConfig(path)
+    acceptor = PolicyAcceptor("docs-only", config.version, config.policy("docs-only").scope(), config.digest)
+    source = FakeIntentSource(
+        proposed=[_intent(bare_remote)],
+        accepted=[_intent(bare_remote, intent_id="effect_acc0002", acceptor=acceptor)],
+    )
+    provider = FakeProviderClient(repositories={"repo-a": bare_remote})
+    reconciler = _reconciler(source, provider, reconciler_signing_key, auto_accept=config)
+
+    path.write_text("{ half-written")
+    outcomes = asyncio.run(reconciler.run_once())
+    assert [(o.state, o.reason) for o in outcomes] == [("deferred", "policy-config-unreadable")]
+    assert source.failed == [], "an unreadable config does not fail an accepted intent"
+
+    _write_config(tmp_path, [_docs_policy(enabled=False)])
+    outcomes = asyncio.run(reconciler.run_once())
+    assert [o.reason for o in outcomes] == ["policy-acceptor-stale: policy-disabled"]
+    assert source.states["effect_acc0001"] == "proposed"
+    assert provider.clones == [] and provider.pushed_branches == []
 
 
 # -- the reconciler's own diff policy ---------------------------------------------------

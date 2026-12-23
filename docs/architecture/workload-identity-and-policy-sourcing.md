@@ -39,9 +39,10 @@ a durable reissue record.
 | Reissue a static principal or reuse an actor label | Hosted principal epochs are issuer-bound; static registry reissue is an explicitly different path | Static identity remains weaker and must not be described as equivalent to hosted principal issuance. |
 | Broaden an authorized operation | Service catalog authorities, repository scope, owner checks and protected-side effect authorization | These are the current policy enforcement points. A policy engine would not replace owner validation, revocation or protected-side checks. |
 
-The proposed run-scoped delegation in
-[`run-scoped-delegation.md`](run-scoped-delegation.md) is design work, not a
-current mitigation for same-host token access.
+Run-scoped delegation ([`run-scoped-delegation.md`](run-scoped-delegation.md))
+limits what a copied run credential can do and for how long. It does not
+prevent same-host token access. The result of each case is listed in
+[`grant-and-identity-enforcement.md`](grant-and-identity-enforcement.md).
 
 This is an explicit residual risk, not a claim that the current path has
 workload identity. If the selected reference workflow requires proving *which

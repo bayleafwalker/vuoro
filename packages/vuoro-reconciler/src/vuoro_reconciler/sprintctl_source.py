@@ -5,7 +5,7 @@ and workspace. Credentials never cross to the public edge. Accepted discovery
 requires work.effect.list-accepted-v1 and its separate capability; an older
 owner must refuse rather than masquerade as an empty work list.
 """
-from .intents import EffectIntent, OperatorAcceptor, PolicyAcceptor, canonical_digest
+from .intents import EffectIntent, OperatorAcceptor, PolicyAcceptor, canonical_digest, same_principal
 from .verification import PreflightRefused, validate_verification
 
 
@@ -107,7 +107,7 @@ class SprintctlIntentSource:
                 or canonical_digest(intent) != intent.canonical_intent_digest
                 or intent.acceptor is not None or intent.acceptance is not None
                 or intent.release_digest is None
-                or intent.proposer_principal == self.principal_id):
+                or same_principal(intent.proposer_principal, self.principal_id)):
             raise PreflightRefused("invalid-proposed-intent")
         release = (await self.invoke("work.read.release", {"item_id": intent.item_id}))["release"]
         if type(release["acceptance_contract"].get("effect_verification_required", False)) is not bool:

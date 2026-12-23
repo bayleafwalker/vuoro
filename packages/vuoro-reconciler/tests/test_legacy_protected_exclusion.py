@@ -162,6 +162,7 @@ def test_auto_accept_registered_stripped_intent_never_evaluates_or_accepts():
     policy = SimpleNamespace(
         active=True, evaluate=lambda intent: evaluated.append(intent)
     )
+    policy.reload = lambda: policy
     assert (
         asyncio.run(
             runtime(src, provider, registered={"repo-a"}, policy=policy).run_once()

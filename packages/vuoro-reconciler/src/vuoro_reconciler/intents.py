@@ -19,6 +19,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 import hashlib
 import json
+import re
 from typing import Any, Literal, Protocol
 
 __all__ = [
@@ -27,7 +28,25 @@ __all__ = [
     "IntentSource",
     "OperatorAcceptor",
     "PolicyAcceptor",
+    "same_principal",
 ]
+
+_ISSUED_PRINCIPAL = re.compile(r"(.+:[^:\s]+):(?:0|[1-9][0-9]*)")
+
+
+def same_principal(left: str, right: str) -> bool:
+    """True if both name one principal, whatever its issuance epoch.
+
+    Identifiers are `<issuer>:<subject>:<epoch>`. A reissue changes only the
+    epoch, so comparing whole strings would let a proposer accept its own
+    intent after a reissue. If the subject was really reassigned, this
+    refuses a legitimate acceptor, and another operator has to accept."""
+
+    def subject(principal: str) -> str:
+        issued = _ISSUED_PRINCIPAL.fullmatch(principal)
+        return issued.group(1) if issued else principal
+
+    return subject(left) == subject(right)
 
 
 @dataclass(frozen=True)

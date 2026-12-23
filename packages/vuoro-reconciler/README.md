@@ -18,15 +18,19 @@ and never reachable through any edge/MCP tool:
   <subject> --intent-source module:factory` shows the intent and its diff,
   asks for confirmation, and records `{kind: "operator", subject}`.
   `vuoro-reconciler reject <intent_id> ... --reason <text>` records a
-  rejection. Accepting as the proposer is refused.
+  rejection. Accepting as the proposer is refused, also after the
+  proposer's principal was reissued under a new epoch.
 - **Auto-accept policy (opt-in, off by default).** `AutoAcceptConfig(path)`
   reads a trusted-side JSON file passed explicitly -- never the environment,
   never a cloud-callable tool:
   `{version, policies: [{id, enabled, workspace_id, repository?,
   effect_kinds: [...], path_globs?}]}`. A missing or empty file means off.
-  `Reconciler(auto_accept=...)` evaluates it asynchronously at the start of
-  each `run_once`, and records `{kind: "policy", policy_id, version, scope,
-  config_digest}` as the acceptor.
+  `Reconciler(auto_accept=...)` re-reads the file and evaluates it at the
+  start of each `run_once`, and re-reads it before acting on a policy
+  acceptance, so withdrawing a policy needs no restart. While the file is
+  unreadable nothing is auto-accepted and policy acceptances are `deferred`
+  (`policy-config-unreadable`). It records `{kind: "policy", policy_id,
+  version, scope, config_digest}` as the acceptor.
 
 ### Trust assumption
 

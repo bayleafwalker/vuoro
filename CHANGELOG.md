@@ -5,6 +5,12 @@ recorded here.
 
 ## Unreleased
 
+- vuoro-reconciler refuses an acceptance by the proposing principal also after
+  that principal was reissued under a new epoch, and re-reads the auto-accept
+  file each cycle, so a withdrawn policy takes effect without a restart. While
+  the file is unreadable, policy acceptances are deferred with
+  `policy-config-unreadable`.
+
 - vuoro-knowledge `get --revision` always returns the commit's bytes, also from
   a dirty checkout, names the resolved commit and blob, and adds a
   `source-changed` notice when the checkout differs.

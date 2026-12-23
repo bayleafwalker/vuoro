@@ -118,6 +118,15 @@ observed = "2026-10-17"
 subjects = ["product-direction", "estate-enablement"]
 
 [[documents]]
+path = "docs/architecture/grant-and-identity-enforcement.md"
+doc_id = "vuoro-grant-and-identity-enforcement"
+title = "Grant and identity enforcement"
+purpose = "observation"
+lifecycle = "proposed"
+observed = "2026-12-23"
+subjects = ["product-direction"]
+
+[[documents]]
 path = "docs/architecture/workload-identity-and-policy-sourcing.md"
 doc_id = "vuoro-workload-identity-policy-sourcing"
 title = "Workload identity and policy sourcing decision"
