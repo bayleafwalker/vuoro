@@ -13,6 +13,7 @@ from vuoro_service.catalog import CatalogRegistry, SCHEMA_DIALECT
 from vuoro_service.contracts import DomainCompatibility, OperationDefinition
 from vuoro_service.identity import Identity, StaticBearerIdentityResolver
 from vuoro_service.kubernetes_identity import KubernetesIdentityResolver, WORKLOAD_OPERATION
+from vuoro_service.repository_authority import RepositoryAuthorities
 
 
 CA_PATHS = (Path("/etc/ssl/certs/ca-certificates.crt"), Path("/etc/ssl/certs/ca-bundle.crt"))
@@ -272,3 +273,30 @@ def test_review_uses_explicit_tls_and_rereads_reviewer_token(reviewer, monkeypat
     key.write_text("reviewer.credential.two\n")
     assert resolver._review("subject.jwt.token") == status()
     assert calls == ["Bearer reviewer.credential.one", "Bearer reviewer.credential.two"]
+
+
+@pytest.mark.anyio
+async def test_authority_map_requires_an_issued_uuid_and_scopes_to_its_storage_key(
+    reviewer, tmp_path, monkeypatch,
+):
+    issued = "aaaaaaaa-1111-4111-8111-111111111111"
+    authorities = RepositoryAuthorities.from_dict({
+        "schema_version": "vuoro-repository-authorities/v1", "environment": "vuoro-dev",
+        "repositories": [{"authority_repo_uuid": issued, "owner_repo_id": "storage-key", "names": [REPO]}],
+    }, environment="vuoro-dev")
+    path = tmp_path / "binding.json"
+    binding = json.loads(path.read_text())
+
+    def resolver(repo_id):
+        path.write_text(json.dumps(binding | {"repo_id": repo_id}))
+        return KubernetesIdentityResolver(
+            StaticBearerIdentityResolver({}), config_path=path, environment="vuoro-dev",
+            repository_authorities=authorities)
+
+    for refused in (REPO, "storage-key", "*", "bbbbbbbb-1111-4111-8111-111111111111"):
+        with pytest.raises(ValueError):
+            resolver(refused)
+    resolve = resolver(issued)
+    monkeypatch.setattr(resolve, "_review", lambda _: status())
+    request = httpx.Request("GET", "http://test", headers={"Authorization": f"Bearer {assertion()}"})
+    assert (await resolve(request)).repo_ids == frozenset({"storage-key"})

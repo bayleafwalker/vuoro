@@ -44,6 +44,7 @@ from vuoro_service.identity import (
 )
 from vuoro_service.metrics import RequestMetrics
 from vuoro_service.rate_limit import RateLimitExceededError, RateLimiter, rate_limit_key
+from vuoro_service.repository_authority import RepositoryAuthorities
 
 
 LOGGER = logging.getLogger(__name__)
@@ -155,6 +156,7 @@ def create_app(
     readiness_check: ReadinessCheck | None = None,
     rate_limiter: RateLimiter | None = None,
     metrics: RequestMetrics | None = None,
+    repository_authorities: RepositoryAuthorities | None = None,
 ) -> FastAPI:
     settings = settings or ServiceSettings()
     registry = registry or CatalogRegistry()
@@ -399,6 +401,14 @@ def create_app(
                 error_message="identity is not bound to this deployment environment",
                 http_status=403,
             )
+        # A routing name or authority UUID becomes the owner's storage key before
+        # any repository check, so grants and rows always use the same key. An
+        # unissued repository and an ungranted one get the same refusal.
+        repo_supplied = bool(repo_id)
+        authority_binding = None
+        if repository_authorities is not None and repo_supplied:
+            authority_binding = repository_authorities.route(repo_id)
+            repo_id = authority_binding.owner_repo_id if authority_binding else None
         if isinstance(identity, DelegatedIdentity) and not identity.permits(operation_name, arguments):
             return _invocation_response(
                 request_id=request_id, operation=operation_name, revision=revision,
@@ -451,7 +461,7 @@ def create_app(
                 http_status=400,
             )
         if operation.definition.repo_scoped:
-            if not repo_id:
+            if not repo_supplied:
                 return _invocation_response(
                     request_id=request_id,
                     operation=operation_name,
@@ -461,7 +471,7 @@ def create_app(
                     error_message="work operations require repo_id",
                     http_status=400,
                 )
-            if not identity.authorizes_repo(repo_id):
+            if repo_id is None or not identity.authorizes_repo(repo_id):
                 return _invocation_response(
                     request_id=request_id,
                     operation=operation_name,
@@ -471,6 +481,11 @@ def create_app(
                     error_message="identity is not authorized for this repo_id",
                     http_status=403,
                 )
+        else:
+            # Nothing has checked an envelope repo_id on these operations, so it
+            # must not reach an owner looking like an authorized scope.
+            repo_id = None
+            authority_binding = None
         try:
             result = await registry.invoke(
                 operation,
@@ -483,6 +498,9 @@ def create_app(
                     idempotency_requirement=operation.definition.idempotency,
                     idempotency_key=idempotency_key,
                     repo_id=repo_id,
+                    authority_repo_uuid=(
+                        authority_binding.authority_repo_uuid if authority_binding else None
+                    ),
                 ),
             )
         except InvocationInputValidationError as error:
