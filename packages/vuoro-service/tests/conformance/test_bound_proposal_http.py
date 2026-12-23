@@ -23,7 +23,7 @@ def assert_installed_composition():
                 'vuoro-adapter-kit': ('vuoro_adapter_kit','0.2.2'),
                 'vuoro-schema-runtime': ('vuoro_schema_runtime','0.1.0'),
                 'auditctl': ('auditctl','0.1.9'),
-                'vuoro-workspace': ('vuoro_workspace','0.1.2')}
+                'vuoro-workspace': ('vuoro_workspace','0.1.3')}
     for distribution,(module,release) in expected.items():
         assert version(distribution) == release
         assert '/site-packages/' in importlib.import_module(module).__file__

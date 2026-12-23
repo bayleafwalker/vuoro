@@ -29,7 +29,7 @@ records how the domain is bound, configured, migrated and released.
   required domain beside `work` and `audit`. The runtime gate
   (`composition.py`) and the fetch and attest scripts all refuse any
   manifest that does not pin exactly these three. The checked-in manifest
-  pins the released `vuoro-workspace` 0.1.2 wheel (see "Release and pin").
+  pins the released `vuoro-workspace` 0.1.3 wheel (see "Release and pin").
 - **Operations.** Vuoro-service 0.1.96 served 18 operations, `knowledge.<noun>.<verb>-v1`, none
   of them repo-scoped:
 
@@ -45,7 +45,7 @@ records how the domain is bound, configured, migrated and released.
   This is the operation set of vuoro-service 0.1.96. Workspace 0.1.1 adds
   `workspace.identity`. Workspace 0.1.2 adds no operation. It returns
   `relations` from `artifact.download` and `target_changed` on every relation,
-  so the catalog revision changes. The next Workspace release adds
+  so the catalog revision changes. Workspace 0.1.3 adds
   `workspace.context` and `workspace.affected` (see "Kinds of context").
   The operation counts and the revision of
   the pinned three-domain catalog are the constants in
@@ -321,10 +321,10 @@ Schema coexistence does not import or migrate the legacy service's data.
   `.github/workflows/publish-python-packages.yaml`. That workflow also runs
   the workspace tests against a disposable PostgreSQL 16, then attests the
   wheel and publishes it as a GitHub release.
-- Pinned release: `vuoro-workspace-v0.1.2`, built from source revision
-  `c903b5ce291bd2ecfdd229ca6dc7c7804df77101`. The wheel is
-  `vuoro_workspace-0.1.2-py3-none-any.whl`, SHA-256
-  `d3292286fc52153c067f263aa004a161b662d476ffeff7fc8816d53b81dc1268`.
+- Pinned release: `vuoro-workspace-v0.1.3`, built from source revision
+  `b0a9fa5e5019cd75a92d6caf3ceef6980fbec079`. The wheel is
+  `vuoro_workspace-0.1.3-py3-none-any.whl`, SHA-256
+  `106f1a7423d8d8f7fa84fda1614082ca2909699e069dc80297da1263d2244787`.
 - The image installs that wheel `--no-deps` from the hash-verified lock,
   alongside the other owner wheels. The install attestation covers it. Every
   third-party runtime distribution comes from `deploy/image/requirements.txt`
