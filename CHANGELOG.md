@@ -5,6 +5,15 @@ recorded here.
 
 ## Unreleased
 
+- vuoro-service can bind repository grants to issued authority UUIDs. Set
+  `VUORO_REPOSITORY_AUTHORITIES_FILE` to a `vuoro-repository-authorities/v1`
+  map and grant `repository_authorities` instead of `repo_ids` in the identity
+  registry. With a map, a Kubernetes identity binding also names a UUID, audit
+  read authority needs a grant on every issued repository, and project bindings
+  and observer policy may name only issued storage keys. Without the variable
+  nothing changes. An envelope `repo_id` on an
+  operation that is not repository-scoped no longer reaches the owner.
+
 - vuoro-knowledge `get --revision` always returns the commit's bytes, also from
   a dirty checkout, names the resolved commit and blob, and adds a
   `source-changed` notice when the checkout differs.

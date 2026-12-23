@@ -170,6 +170,9 @@ class InvocationContext:
     # targets. The identity only authorizes it (Identity.authorizes_repo);
     # it does not dictate it. None for operations outside the work domain.
     repo_id: str | None = None
+    # The issued authority behind repo_id when the deployment mounts an authority
+    # map. Correlation only: authorization has already used it.
+    authority_repo_uuid: str | None = None
 
 
 IdentityResolver = Callable[[Request], Identity | Awaitable[Identity]]

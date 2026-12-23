@@ -588,6 +588,67 @@ def test_actual_old_closure_refusal_explicit35_cli_migration_and_runtime_ddl_den
                 'SELECT count(*) FROM session_note WHERE repo_id=%s AND run_id=%s',
                 ('agentops', parent),
             ).fetchone()[0] == 18
+    # The composed service applies a mounted authority map end to end: grants name
+    # UUIDs, callers use a current name, and rows keep the original storage key.
+    authority = {key: str(uuid.uuid4()) for key in ('agentops', 'other', 'vuoro', 'sprintctl', 'kctl', 'actionq')}
+    names = {key: [key] for key in authority} | {'agentops': ['renamed']}
+    authority_map = tmp_path / 'authorities.json'
+    authority_map.write_text(json.dumps({
+        'schema_version': 'vuoro-repository-authorities/v1', 'environment': 'schema28-fixture',
+        'repositories': [{'authority_repo_uuid': authority[key], 'owner_repo_id': key, 'names': names[key]}
+                         for key in authority]}))
+    mapped_identity = tmp_path / 'mapped-identities.json'
+    mapped_identity.write_text(json.dumps({'schema_version': 'vuoro-identities/v1', 'identities': {
+        'm' * 40: {'actor': 'fixture-mapped', 'principal_id': 'fixture:mapped:0',
+                   'environment': 'schema28-fixture', 'workspace_id': 'schema28-fixture',
+                   'authorities': ['work:read'], 'repository_authorities': [authority['agentops']]}}}))
+
+    def mapped_factory():
+        return create_composed_app(
+            manifest_path=Path(manifest), wheel_dir=Path(wheels), identity_path=mapped_identity,
+            project_bindings_path=bindings,
+            environ={**env, 'VUORO_REPOSITORY_AUTHORITIES_FILE': str(authority_map)})
+
+    with TestClient(mapped_factory()) as client:
+        for reference, expected in (('renamed', 200), (authority['agentops'], 200),
+                                    ('agentops', 403), (authority['other'], 403)):
+            response = client.post('/api/invoke/v1', headers={
+                'X-Vuoro-Client-Protocol': '1', 'Authorization': 'Bearer ' + 'm' * 40,
+            }, json={
+                'schema_version': 'invocation/v1', 'request_id': uuid.uuid4().hex,
+                'repo_id': reference, 'catalog_revision': CATALOG_REVISION,
+                'operation': 'work.read.sprints', 'arguments': {},
+            })
+            assert response.status_code == expected, (reference, response.json())
+            if expected == 200:
+                assert 'Preserved schema27' in response.text
+    # A Kubernetes binding is held to the same rule: an issued UUID, not a storage key.
+    import certifi
+    reviewer_token = tmp_path / 'reviewer-token'
+    reviewer_token.write_text('fixture.reviewer.token')
+    kubernetes_binding = tmp_path / 'kubernetes-identity.json'
+    env['VUORO_KUBERNETES_IDENTITY_FILE'] = str(kubernetes_binding)
+    for reference in (authority['agentops'], 'agentops'):
+        kubernetes_binding.write_text(json.dumps({
+            'schema_version': 'vuoro-kubernetes-identity/v1', 'api_server': 'https://127.0.0.1:6443',
+            'ca_file': certifi.where(), 'reviewer_token_file': str(reviewer_token),
+            'issuer': 'https://cluster.example.test', 'audience': 'https://work.example.test/kubernetes',
+            'service_account': 'system:serviceaccount:fixture:reader',
+            'service_account_uid': str(uuid.uuid4()), 'repo_id': reference,
+            'workspace_id': 'schema28-fixture', 'principal_id': 'fixture:kubernetes:0',
+            'environment': 'schema28-fixture'}))
+        if reference == 'agentops':
+            with pytest.raises(CompositionError, match='invalid Kubernetes identity configuration'):
+                mapped_factory()
+        else:
+            mapped_factory()
+    del env['VUORO_KUBERNETES_IDENTITY_FILE']
+
+    unissued = json.loads(authority_map.read_text())
+    unissued['repositories'] = [row for row in unissued['repositories'] if row['owner_repo_id'] != 'kctl']
+    authority_map.write_text(json.dumps(unissued))
+    with pytest.raises(CompositionError, match='project binding names a storage key'):
+        mapped_factory()
     after = legacy_rows()
     for table, rows in before.items():
         if table in ('work_idempotency_ledger', 'agent_instance', 'agent_declaration_revision',
