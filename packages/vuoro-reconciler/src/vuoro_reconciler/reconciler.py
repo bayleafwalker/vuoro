@@ -143,13 +143,18 @@ class Outcome:
     #: recorded, and that consumer (or, if it dies, the next run) finishes
     #: the intent. "deferred" means a forge lookup (`provider-lookup-failed`)
     #: or a read of the auto-accept config (`policy-config-unreadable`)
-    #: failed transiently; nothing was recorded, so the intent stays accepted
-    #: and the next poll retries it.
+    #: failed; nothing was recorded, so the intent stays accepted and the next
+    #: poll retries it. Only the lookup failure can end in `failed`, see
+    #: `max_lookup_deferral_seconds`; an unreadable config defers until the
+    #: file parses again.
     state: str
     commit_sha: str | None = None
     pr_url: str | None = None
     reason: str | None = None
     acceptor: Acceptor | None = None
+
+
+_POLICY_UNREADABLE = "policy-config-unreadable"
 
 
 class _Refused(Exception):
@@ -181,7 +186,7 @@ class Reconciler:
     _workdir_root: str | None = field(default=None, repr=False)
     #: Monotonic clock; injectable for tests.
     clock: Callable[[], float] = field(default=time.monotonic, repr=False, compare=False)
-    #: intent id -> time of its first consecutive deferral.
+    #: intent id -> time of its first consecutive lookup deferral.
     _deferrals: dict[str, float] = field(default_factory=dict, repr=False, compare=False)
     #: Repositories with at least one successful lookup in the current poll.
     _reachable: set[str] = field(default_factory=set, repr=False, compare=False)
@@ -251,11 +256,15 @@ class Reconciler:
             # Honour a policy acceptance only under the config as it is now.
             if self.auto_accept is None:
                 raise _Refused("policy-acceptor-stale: auto-accept-not-configured")
+            # Only a file that parses can say a policy is gone. Until one
+            # does, the intent is neither honoured nor failed.
             try:
-                stale = self.auto_accept.reload().stale_reason(acceptor)
+                current = self.auto_accept.reload()
             except (OSError, ValueError) as error:
-                # Neither honoured nor failed: a half-written file is transient.
-                raise _Unrecorded("deferred", "policy-config-unreadable", type(error).__name__) from None
+                raise _Unrecorded("deferred", _POLICY_UNREADABLE, type(error).__name__) from None
+            if not current.readable:
+                raise _Unrecorded("deferred", _POLICY_UNREADABLE, "missing-or-empty")
+            stale = current.stale_reason(acceptor)
             if stale is not None:
                 raise _Refused(f"policy-acceptor-stale: {stale}")
             if not scope_admits(acceptor.scope, intent, ()):
@@ -529,7 +538,12 @@ class Reconciler:
             raise _Refused(f"commit-failed: {error}") from None
 
     async def _unrecorded(self, intent: EffectIntent, unrecorded: _Unrecorded) -> Outcome:
-        if unrecorded.state == "deferred":
+        if unrecorded.reason == _POLICY_UNREADABLE:
+            # Not a lookup failure: it neither starts nor continues that bound.
+            self._deferrals.pop(intent.intent_id, None)
+            _log.warning("deferring intent %s (%s, %s) until the config parses",
+                         intent.intent_id, unrecorded.reason, unrecorded.cause)
+        elif unrecorded.state == "deferred":
             first = self._deferrals.setdefault(intent.intent_id, self.clock())
             _log.warning(
                 "deferring intent %s (%s, %s, deferred for %.0fs of %.0fs)",

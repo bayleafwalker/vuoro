@@ -8,8 +8,10 @@ recorded here.
 - vuoro-reconciler refuses an acceptance by the proposing principal also after
   that principal was reissued under a new epoch, and re-reads the auto-accept
   file each cycle, so a withdrawn policy takes effect without a restart. While
-  the file is unreadable, policy acceptances are deferred with
-  `policy-config-unreadable`.
+  the file is missing, empty or does not parse, policy acceptances are deferred
+  with `policy-config-unreadable`. That has no time limit and is never recorded
+  as `failed`. To withdraw a policy, disable or remove it in a valid file;
+  deleting the file only suspends its acceptances.
 
 - vuoro-service can bind repository grants to issued authority UUIDs. Set
   `VUORO_REPOSITORY_AUTHORITIES_FILE` to a `vuoro-repository-authorities/v1`

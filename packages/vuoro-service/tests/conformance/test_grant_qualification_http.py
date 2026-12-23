@@ -50,6 +50,24 @@ def refused(response, status, code):
     assert (response.status_code, error.get('code')) == (status, code), response.text
 
 
+def while_live(scenario):
+    """Run `scenario(seconds)`, which issues a grant of that lifetime and uses
+    it. A failure counts only if it came inside the lifetime; on a machine too
+    slow for that, try again with a longer one."""
+    for seconds in (3, 15, 75):
+        deadline = time.monotonic() + seconds
+        try:
+            return scenario(seconds)
+        except AssertionError:
+            if seconds == 75 or time.monotonic() < deadline:
+                raise
+
+
+def wait_past(expires_at):
+    expiry = datetime.fromisoformat(expires_at.replace('Z', '+00:00'))
+    time.sleep(max(0, (expiry - datetime.now(timezone.utc)).total_seconds()) + 0.1)
+
+
 @pytest.fixture
 def world(request):
     url = request.config.getoption('--lease-pg-url')
@@ -71,6 +89,8 @@ def world(request):
         # May mint, but lacks the work:read that a delegated context read needs.
         'writer': replace(proposer, authorities=frozenset({'work:evidence'})),
         'reissued': replace(proposer, principal_id='github:100:1'),
+        'reissued-approver': replace(proposer, principal_id='github:100:1',
+                                     authorities=frozenset({'work:read', 'work:approve'})),
         # One principal holding both capabilities: a registry mistake.
         'both': replace(proposer, authorities=PUBLIC | {'work.effect.accept', 'work:approve'}),
     }
@@ -252,22 +272,40 @@ def test_gap_attempt_authorization_has_no_expiry(effect):
 # -- approvals ---------------------------------------------------------------------------
 
 
+def approval(run, seconds):
+    return {'transition': 'publish', 'run_id': run, 'rationale': 'reviewed', 'idempotency_key': key(),
+            'expires_at': (datetime.now(timezone.utc) + timedelta(seconds=seconds)).isoformat()}
+
+
 def test_approval_is_never_self_issued_and_expires_into_retained_evidence(world):
     w = world
     run = w.run()
-    arguments = {'transition': 'publish', 'run_id': run, 'rationale': 'reviewed', 'idempotency_key': key(),
-                 'expires_at': (datetime.now(timezone.utc) + timedelta(seconds=3)).isoformat()}
     # Even with work:approve, a principal does not approve its own run.
-    refused(w.invoke('work.approval.record-v1', arguments, 'both'), 403, 'self-approval-refused')
-    recorded = ok(w.invoke('work.approval.record-v1', arguments, 'operator'))
-    read = {'approval_id': recorded['approval_id']}
-    assert ok(w.invoke('work.approval.get-v1', read))['expired'] is False
-    time.sleep(3.1)
+    refused(w.invoke('work.approval.record-v1', approval(run, 300), 'both'), 403, 'self-approval-refused')
+
+    def record_and_read(seconds):
+        arguments = approval(run, seconds)
+        recorded = ok(w.invoke('work.approval.record-v1', arguments, 'operator'))
+        read = {'approval_id': recorded['approval_id']}
+        assert ok(w.invoke('work.approval.get-v1', read))['expired'] is False
+        return arguments, read
+
+    arguments, read = while_live(record_and_read)
+    wait_past(arguments['expires_at'])
     late = ok(w.invoke('work.approval.get-v1', read))
     assert late['expired'] is True
     assert (late['approver']['principal_id'], late['run_id']) == ('github:200:0', run)
     refused(w.invoke('work.approval.record-v1', {**arguments, 'idempotency_key': key()}, 'operator'),
             422, 'invalid-expiry')
+
+
+@pytest.mark.conformance_gap(tracker='vuoro#2235')
+def test_gap_a_reissued_principal_approves_its_own_run(world):
+    """The owner compares whole principal ids, so a new epoch is another
+    approver. Nothing in Vuoro consumes an approval, so nothing here stops it."""
+    w = world
+    recorded = ok(w.invoke('work.approval.record-v1', approval(w.run(), 300), 'reissued-approver'))
+    assert recorded['approver']['principal_id'] == 'github:100:1'
 
 
 # -- run delegations -----------------------------------------------------------------------
@@ -304,7 +342,7 @@ def test_a_delegation_is_never_minted_wider_than_its_parent(delegated):
     refused(w.mint('both', [RESOLVE, 'work.effect.accept-v1']), 422, 'schema-validation-failed')
     refused(w.mint('writer', ['work.run.predecessor-context-v1']), 403, 'authority-required')
     w.identities['expiring'] = replace(w.identities['proposer'],
-                                       expires_at=datetime.now(timezone.utc) + timedelta(seconds=20))
+                                       expires_at=datetime.now(timezone.utc) + timedelta(seconds=120))
     w.identities['expired'] = replace(w.identities['proposer'],
                                       expires_at=datetime.now(timezone.utc) - timedelta(seconds=1))
     with w.client() as w.http:
@@ -347,13 +385,20 @@ def test_a_delegate_cannot_reach_beyond_its_run_and_operations(delegated):
 
 def test_an_expired_delegation_fails_and_stays_on_record(delegated):
     w = delegated
-    mint_key = key()
-    issued = ok(w.mint(ttl=3, idempotency_key=mint_key))
-    token, record = issued['token'], {'delegation_id': issued['delegation_id']}
-    ok(w.note(token))
-    cached = w.resolved(token)
-    assert ok(w.invoke('work.run.delegation-get-v1', record))['state'] == 'live'
-    time.sleep(3.1)
+
+    def mint_and_use(ttl):
+        w.run_id, mint = w.run(), {'ttl': ttl, 'idempotency_key': key()}
+        issued = ok(w.mint(**mint))
+        ok(w.note(issued['token']))
+        cached = w.resolved(issued['token'])
+        assert cached is not None
+        record = {'delegation_id': issued['delegation_id']}
+        assert ok(w.invoke('work.run.delegation-get-v1', record))['state'] == 'live'
+        return mint, issued, cached, record
+
+    mint, issued, cached, record = while_live(mint_and_use)
+    token = issued['token']
+    wait_past(issued['expires_at'])
     before = w.rows('session_note')
     refused(w.note(token), 401, 'credential-invalid')
     # The owner decides on its own clock, whatever expiry an edge cached.
@@ -362,7 +407,7 @@ def test_an_expired_delegation_fails_and_stays_on_record(delegated):
         refused(w.note(token, via=edge), 401, 'credential-invalid')
     assert w.rows('session_note') == before
 
-    assert ok(w.mint(ttl=3, idempotency_key=mint_key))['token'] is None
+    assert ok(w.mint(**mint))['token'] is None
     replacement = ok(w.mint())
     assert replacement['delegation_id'] != issued['delegation_id']
     kept = ok(w.invoke('work.run.delegation-get-v1', record))

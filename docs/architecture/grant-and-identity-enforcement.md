@@ -9,13 +9,26 @@ designs are in [effect attempts](effect-attempt-composition.md),
 [identity and policy sourcing](workload-identity-and-policy-sourcing.md).
 These are source and disposable-database results, not a deployment check.
 
+Two parts of the VU-K06 acceptance are only partly met, because the rest needs
+the owner to change ([Needed from Sprintctl](#needed-from-sprintctl)):
+
+- "Public proposal cannot authorize its own effect." Met by separate
+  capabilities, and by the reconciler before it publishes. Not met at the owner:
+  one principal holding both capabilities can accept its own proposal there, and
+  a reissued principal can approve its own run.
+- "A late/expired grant fails and is retained as evidence." Met for run
+  delegations. An attempt authorization has no expiry, so a late one fails only
+  if its basis changed. An expired approval is kept and reported as expired, but
+  nothing in Vuoro refuses an effect because of it.
+
 ## Who is responsible
 
 | Concern | Owner | Vuoro's part |
 | --- | --- | --- |
 | Proposal, acceptance, attempt and approval records | Sprintctl | Checks the operation's authority before calling the owner |
 | Protected acceptance | The private broker and its signed operator challenge | `vuoro-reconciler` checks the copy's internal bindings and current work; it does not re-verify the signature |
-| Publication | `vuoro-reconciler`, with the forge credential | Refuses a self-accepted, stale or out-of-scope intent before any forge write |
+| Publication, ordinary path | `vuoro-reconciler`, with the forge credential | Refuses a self-accepted, stale or out-of-scope intent before any forge write |
+| Publication, protected path | The protected executor in `vuoro-reconciler` | Refuses a changed basis before each mutation. It never compares the operator with the proposer; the copy carries the proposer only as a source assertion |
 | Run delegation records, clock and revocation | Sprintctl | Resolves the token on every request and limits operation and run |
 | External tokens, principal epochs, assertion signing | Vuoro Cloud gateway | Verifies each assertion and accepts it once |
 | ServiceAccount tokens | Kubernetes API server | Asks it on every request (`TokenReview`) |
@@ -29,7 +42,7 @@ These are source and disposable-database results, not a deployment check.
 | Attempt authorization | One provider operation, target, Release, and principal/workspace/client/grant | One redemption, sealing, or a changed basis. **No expiry** | No |
 | Approval | One run and transition, approver | `expires_at` on the owner's clock; no revocation | No |
 | Run delegation | One run, a closed operation list, the parent binding | TTL of at most 4 h, never past a known parent expiry; revocation; run settlement; creator retirement | No: a delegate cannot mint |
-| Auto-accept policy | Workspace, repository, effect kinds, paths, version, file digest | Editing the file | No |
+| Auto-accept policy | Workspace, repository, effect kinds, paths, version, file digest | Any edit that leaves a valid file; deleting the file only suspends it | No |
 
 Policy revision means three separate values: the check revisions frozen in a
 Release (`effect_check_revisions`), the broker's operator policy revision
@@ -59,9 +72,12 @@ effect only in a consumer that reads `expired`.
 | Work edited after acceptance | 409 `effect-release-mismatch` | owner | same |
 | Protected copy against a changed proposal or work | `REFUSED` / `effect-basis-changed` | reconciler | R `test_protected_currentness_pg` |
 | Late or repeated redemption | 409 `effect-release-mismatch`, `effect-attempt-already-consumed`; history unchanged | owner | E |
-| Approval of one's own run | 403 `self-approval-refused` | owner | G `approval_is_never` |
+| Approval of one's own run, same epoch | 403 `self-approval-refused` | owner | G `approval_is_never` |
+| Approval of one's own run after a principal reissue | **accepted by the owner** | nobody | G `test_gap_a_reissued_principal` |
 | Expired approval | still readable, `expired: true` | the consumer | same |
-| Auto-accept policy removed, disabled or changed | `policy-acceptor-stale: <reason>` | reconciler | R `stale_policy_acceptor`, `withdrawn_on_disk` |
+| Auto-accept policy removed, disabled or changed in a valid file | `failed`, `policy-acceptor-stale: <reason>` | reconciler | R `stale_policy_acceptor`, `withdrawn_on_disk` |
+| Auto-accept file missing, empty or not parsable | `deferred`, `policy-config-unreadable`, without a time limit | reconciler | R `unreadable_policy_file` |
+| Proposer starts protected verification of its own proposal | `invalid-proposed-intent` | reconciler | R `proposer_cannot_preflight` |
 | Delegating an operation the parent lacks | 403 `authority-required` | owner | G `minted_wider` |
 | Delegating an operation outside the list | 422 `schema-validation-failed` | shell | same |
 | Delegating from an expired parent | 403 `identity-expired` | owner | same |
@@ -96,6 +112,10 @@ removing one needs a restart.
 - A gateway assertion minted just before a principal is revoked is good for one
   use within its 30 s lifetime. The runtime cannot see the current epoch.
 - An unredeemed attempt authorization stays usable while its basis is current.
+- The protected path relies on the broker's operator challenge for separation. If
+  the operator is also the proposer, nothing in this repository notices.
+- A reissued principal with `work:approve` can approve its own earlier run. A
+  consumer of approvals has to compare issuer and subject itself.
 - An auto-accept policy withdrawn while an intent is being published does not
   stop that intent.
 
@@ -141,12 +161,16 @@ runtime acted, or when a copied run credential inside its TTL is unacceptable.
 
 ## Needed from Sprintctl
 
-Both are recorded as `conformance_gap` tests, which fail once the owner changes.
+All three are recorded as `conformance_gap` tests, which fail once the owner changes.
 
 1. `work.effect.accept-v1` refuses an acceptor whose `<issuer>:<subject>` equals
    the proposer's, whatever the epoch: 409 `effect-self-acceptance-refused`, no
-   state change. This matches the existing `self-approval-refused`.
+   state change. The existing `self-approval-refused` is not a model for this: it
+   compares the whole principal id, epoch included (item 3).
 2. `work.effect.attempt-open-v1` takes `expires_at` or a TTL within an owner
    maximum and includes it in the authorization digest. After it passes on the
    owner's clock, `attempt-redeem-v1` returns 409 `effect-attempt-expired`,
    records the refusal, and leaves the authorization readable and sealable.
+3. `work.approval.record-v1` compares `<issuer>:<subject>` instead of the whole
+   principal id: an approver that is the run's principal under another epoch gets
+   the existing 403 `self-approval-refused`, and no approval is stored.

@@ -53,3 +53,34 @@ def test_nonascii_digest_matches_owner_contract_golden_vector():
     intent = EffectIntent("intent_local", "run", "repo", "a" * 40, "Muutos 漢字", "",
                           "diff café\n", "w", "p", item_id=2147483647)
     assert canonical_digest(intent) == "bb41fc3fb92a7849ed058c46ca1420ba379c581f57795f18e0dc0e3447f1bc02"
+
+
+@pytest.mark.parametrize("principal", ["github:100:0", "github:100:1"], ids=["same", "reissued"])
+def test_the_proposer_cannot_preflight_its_own_proposal(principal):
+    """Protected verification starts here, so the proposer is refused before
+    any check runs, also under a new epoch. Another principal gets through."""
+    from dataclasses import asdict, replace
+    from vuoro_reconciler.intents import EffectIntent, canonical_digest
+    from vuoro_reconciler.verification import PreflightRefused
+    intent = EffectIntent("intent_x", "run", "repo", "a" * 40, "Title", "", "diff\n", "ws",
+                          "github:100:0", item_id=7, release_digest="sha256:" + "b" * 64)
+    intent = replace(intent, canonical_intent_digest=canonical_digest(intent))
+    calls = []
+
+    async def invoke(operation, arguments):
+        calls.append(operation)
+        return {
+            "work.effect.get-v1": {"intent": {**asdict(intent), "state": "proposed"}},
+            "work.read.release": {"release": {"acceptance_contract": {}, "release_digest": intent.release_digest,
+                                              "work_item_id": 7, "item_revision": "r1@revise:1"}},
+            "work.read.item": {"item": {"id": 7, "edit_revision": "r1"}},
+        }[operation]
+
+    def preflight(who):
+        asyncio.run(SprintctlIntentSource(invoke, workspace_id="ws", principal_id=who).preflight_proposed(intent))
+
+    preflight("github:200:0")
+    calls.clear()
+    with pytest.raises(PreflightRefused, match="invalid-proposed-intent"):
+        preflight(principal)
+    assert calls == ["work.effect.get-v1"]
