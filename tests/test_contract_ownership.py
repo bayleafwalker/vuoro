@@ -6,17 +6,20 @@ from __future__ import annotations
 
 import ast
 from graphlib import CycleError, TopologicalSorter
+from importlib.util import resolve_name
 import json
 from pathlib import Path
 import re
+import shutil
 import tomllib
 
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 
-# TypeSpec package -> packages it may import.
+# TypeSpec package -> packages it may import. "." is the package root.
 CONTRACTS = {
+    ".": {"primitives", "http"},
     "primitives": set(),
     "domain": set(),
     "http": {"primitives"},
@@ -45,6 +48,9 @@ UNITS = {
         "vuoro-client", "vuoro-service", "vuoro-service:composition", "sprintctl"}),
 }
 OWNERS = {"sprintctl": "work", "auditctl": "evidence", "actionq": "execution", "kctl": "knowledge"}
+# Files that import a module whose name is only known at run time. composition.py and
+# cli.py load what the operator configures; vuoro_workspace loads its own modules.
+DYNAMIC = {"vuoro_service/composition.py", "vuoro_reconciler/cli.py", "vuoro_workspace/__init__.py"}
 COMPOSITION = re.compile(r"vuoro_service/(?:composition|cli)\.py|vuoro_service/ops/")
 # Only these may bring domains together.
 INTEGRATORS = {"composition", "ui", "execution"}
@@ -56,6 +62,25 @@ def unit_of(relative: str) -> str:
     return "vuoro-service:composition" if COMPOSITION.match(relative) else package
 
 
+def called_imports(tree: ast.AST, package: str) -> tuple[list[str], bool]:
+    """Modules named in import_module() or __import__(), and whether any name is not a literal."""
+    names = {"__import__", "import_module"} | {
+        alias.asname for node in ast.walk(tree) if isinstance(node, ast.ImportFrom) and node.module == "importlib"
+        for alias in node.names if alias.name == "import_module" and alias.asname}
+
+    def loads(node: ast.AST) -> bool:
+        return getattr(node, "id", None) in names or getattr(node, "attr", None) in ("import_module", "__import__")
+
+    modules, literal = [], set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Call) and loads(node.func):
+            name = node.args[0] if node.args else next((k.value for k in node.keywords if k.arg == "name"), None)
+            if isinstance(name, ast.Constant) and isinstance(name.value, str):
+                modules.append(resolve_name(name.value, package))
+                literal.add(id(node.func))
+    return modules, any(loads(node) and id(node) not in literal for node in ast.walk(tree))
+
+
 def python_graph(packages: Path) -> dict[str, set[str]]:
     """Every import, including those inside functions."""
     graph: dict[str, set[str]] = {}
@@ -64,8 +89,13 @@ def python_graph(packages: Path) -> dict[str, set[str]]:
             relative = path.relative_to(source).as_posix()
             unit = unit_of(relative)
             edges = graph.setdefault(unit, set())
-            for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
-                if isinstance(node, ast.Import):
+            tree = ast.parse(path.read_text(encoding="utf-8"))
+            called, dynamic = called_imports(tree, ".".join(relative.split("/")[:-1]))
+            assert not dynamic or relative in DYNAMIC, f"{relative} imports a module by a computed name"
+            for node in [*ast.walk(tree), called]:
+                if isinstance(node, list):
+                    modules = node
+                elif isinstance(node, ast.Import):
                     modules = [alias.name for alias in node.names]
                 elif isinstance(node, ast.ImportFrom):
                     base = relative.removesuffix(".py").split("/")[:-node.level] if node.level else []
@@ -89,19 +119,26 @@ def python_graph(packages: Path) -> dict[str, set[str]]:
 
 
 def contract_graph(contracts: Path) -> dict[str, set[str]]:
-    graph = {}
-    for package in CONTRACTS:
+    """Every TypeSpec file under contracts/, whether or not it is exported."""
+    graph: dict[str, set[str]] = {}
+    for path in contracts.rglob("*.tsp"):
+        parts = path.relative_to(contracts).parts
+        assert len(parts) > 1 or parts == ("main.tsp",), f"{path.name} belongs to no package"
+        package = parts[0] if len(parts) > 1 else "."
         edges = graph.setdefault(package, set())
-        for path in (contracts / package).rglob("*.tsp"):
-            for target in re.findall(r'^\s*import\s+"([^"]+)"', path.read_text(encoding="utf-8"), re.M):
-                if target.startswith("."):
-                    name = (path.parent / target).resolve().relative_to(contracts.resolve()).parts[0]
-                elif target.startswith("@vuoro/contracts"):
-                    name = target.removeprefix("@vuoro/contracts").strip("/") or "."
-                else:
-                    continue
-                if name != package:
-                    edges.add(name)
+        # Strings first, so that a "//" inside one is not taken for a comment.
+        source = re.sub(r'("(?:[^"\\\\]|\\\\.)*")|//[^\n]*|/\*.*?\*/', lambda match: match[1] or " ",
+                        path.read_text(encoding="utf-8"), flags=re.S)
+        for target in re.findall(r'\bimport\s*"([^"]+)"', source):
+            if target.startswith("."):
+                inside = (path.parent / target).resolve().relative_to(contracts.resolve()).parts
+                name = inside[0] if len(inside) > 1 else "."
+            elif target.startswith("@vuoro/contracts"):
+                name = target.removeprefix("@vuoro/contracts").strip("/").split("/")[0] or "."
+            else:
+                continue
+            if name != package:
+                edges.add(name)
     return graph
 
 
@@ -114,7 +151,7 @@ def check(graph: dict[str, set[str]], allowed: dict[str, set[str]]) -> None:
 
 def test_contract_packages_are_declared_and_acyclic():
     exports = json.loads((ROOT / "contracts/package.json").read_text())["exports"]
-    assert {name.removeprefix("./") for name in exports if name != "."} == set(CONTRACTS)
+    assert {name.removeprefix("./") for name in exports} == set(CONTRACTS)
     check(contract_graph(ROOT / "contracts"), CONTRACTS)
 
 
@@ -149,6 +186,12 @@ def test_domains_meet_only_where_they_are_composed():
     ("vuoro_unknown", "x = 1", AssertionError),
     ("vuoro_service", "from vuoro_workspace import store", AssertionError),
     ("vuoro_service", "from .composition import compose", AssertionError),
+    ("vuoro_contracts", "from importlib import import_module\nimport_module('vuoro_service.catalog')", AssertionError),
+    ("vuoro_contracts", "import importlib\nimportlib.import_module(name='sprintctl.pg')", AssertionError),
+    ("vuoro_contracts", "from importlib import import_module as load\nload('vuoro_service')", AssertionError),
+    ("vuoro_contracts", "__import__('vuoro_service')", AssertionError),
+    ("vuoro_service", "from importlib import import_module\nimport_module('.composition', 'vuoro_service')", AssertionError),
+    ("vuoro_contracts", "from importlib import import_module\nimport_module(name)", AssertionError),
 ])
 def test_a_wrong_import_is_reported(tmp_path, package, line, error):
     for name in UNITS:
@@ -162,6 +205,34 @@ def test_a_wrong_import_is_reported(tmp_path, package, line, error):
     (target / "extra.py").write_text(line)
     with pytest.raises(error):
         check(python_graph(tmp_path), allowed)
+
+
+@pytest.mark.parametrize("file,text", [
+    ("domain/x.tsp", 'import "../http/main.tsp";'),
+    ("domain/x.tsp", 'import "@vuoro/contracts/http";'),
+    ("domain/x.tsp", 'import "./values.tsp"; import "../http/main.tsp";'),
+    ("domain/x.tsp", 'import\n  "../http/main.tsp";'),
+    ("domain/x.tsp", '/* a */ import "../http/main.tsp";'),
+    ("domain/x.tsp", 'import "@vuoro/contracts";'),
+    ("newpkg/main.tsp", 'import "../domain/main.tsp";'),
+    ("newpkg/deep/main.tsp", ""),
+    ("other.tsp", 'import "./domain/main.tsp";'),
+])
+def test_a_wrong_contract_import_or_package_is_reported(tmp_path, file, text):
+    contracts = tmp_path / "contracts"
+    shutil.copytree(ROOT / "contracts", contracts)
+    check(contract_graph(contracts), CONTRACTS)
+    (contracts / file).parent.mkdir(parents=True, exist_ok=True)
+    (contracts / file).write_text(text)
+    with pytest.raises(AssertionError):
+        check(contract_graph(contracts), CONTRACTS)
+
+
+def test_a_commented_import_is_not_an_import(tmp_path):
+    contracts = tmp_path / "contracts"
+    shutil.copytree(ROOT / "contracts", contracts)
+    (contracts / "domain/x.tsp").write_text('// import "../http/main.tsp";\n/* import "../http/main.tsp"; */')
+    check(contract_graph(contracts), CONTRACTS)
 
 
 def test_a_declared_cycle_is_reported():

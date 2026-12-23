@@ -45,7 +45,7 @@ export function classifyError(
 
   let effect: ErrorClassification["effect"];
   if (call.readOnly || call.sent === false || (code !== null && table.effect_none.includes(code))) effect = "none";
-  else if (code !== null && table.effect_unknown.includes(code)) effect = "unknown";
+  else if (status === 408 || (code !== null && table.effect_unknown.includes(code))) effect = "unknown";
   else if (code === null) effect = status !== null && [401, 403, 413, 426, 429].includes(status) ? "none" : "unknown";
   else effect = status !== null && status >= 400 && status < 500 ? "none" : "unknown";
 

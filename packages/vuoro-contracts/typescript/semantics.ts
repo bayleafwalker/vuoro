@@ -98,10 +98,13 @@ export interface SemanticBinding {
   original: string;
 }
 
+const MEMBERS = ["domain", "original", "original_sha256", "schema", "semantic_sha256"];
+
 /** Return the original bytes, or refuse. `domain` is the one the caller expects. */
 export async function verifyBinding(binding: SemanticBinding, domain: string): Promise<Uint8Array> {
   let original: Uint8Array;
   try {
+    if (Object.keys(binding).sort().join() !== MEMBERS.join()) throw new Error();
     const raw = atob(binding.original);
     if (btoa(raw) !== binding.original) throw new Error();
     original = Uint8Array.from(raw, (character) => character.charCodeAt(0));

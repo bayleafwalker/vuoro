@@ -9,12 +9,14 @@ subjects: [estate-enablement]
 # Contract ownership and import directions
 
 `tests/test_contract_ownership.py` holds the full map and fails on an undeclared
-package, an undeclared import (also inside a function) or a cycle.
+package, an undeclared import (also inside a function or through
+`import_module`) or a cycle. Three files may import a module by a computed name;
+the test lists them.
 
 | Responsibility | Owner | Shared contract |
 |---|---|---|
 | Work items, runs, operator requests | Sprintctl | `contracts/operator-requests`, work references in `contracts/domain` |
-| Evidence | Auditctl, `vuoro-evidence` | event and artifact references |
+| Evidence | Auditctl, `vuoro-evidence` | `auditctl-event` and artifact references |
 | Protected effects | `vuoro-reconciler`, target owners | none; no shared type grants authority |
 | Knowledge | `vuoro-workspace`, `vuoro-knowledge` | none yet |
 | Tool and UI surfaces | `vuoro-mcp-edge`, Vuoro Cloud | they read the contracts above |

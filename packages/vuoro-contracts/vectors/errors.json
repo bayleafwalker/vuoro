@@ -242,5 +242,126 @@
   "category": "unknown-effect",
   "effect": "unknown",
   "retry": "resend-same-key"
+ },
+ {
+  "name": "work-basis-stale",
+  "code": "work-basis-stale",
+  "http_status": 409,
+  "read_only": false,
+  "idempotency_key": true,
+  "sent": true,
+  "category": "stale-revision",
+  "effect": "none",
+  "retry": "refresh-first"
+ },
+ {
+  "name": "work-basis-unavailable",
+  "code": "work-basis-unavailable",
+  "http_status": 409,
+  "read_only": true,
+  "idempotency_key": false,
+  "sent": true,
+  "category": "conflict",
+  "effect": "none",
+  "retry": "do-not-retry"
+ },
+ {
+  "name": "owner-refusal-named-unavailable",
+  "code": "binding-unavailable",
+  "http_status": 409,
+  "read_only": true,
+  "idempotency_key": false,
+  "sent": true,
+  "category": "conflict",
+  "effect": "none",
+  "retry": "do-not-retry"
+ },
+ {
+  "name": "evidence-refusal-named-unavailable",
+  "code": "resolution-evidence-unavailable",
+  "http_status": 409,
+  "read_only": true,
+  "idempotency_key": false,
+  "sent": true,
+  "category": "conflict",
+  "effect": "none",
+  "retry": "do-not-retry"
+ },
+ {
+  "name": "delivery-refused",
+  "code": "delivery-refused",
+  "http_status": 409,
+  "read_only": false,
+  "idempotency_key": true,
+  "sent": true,
+  "category": "conflict",
+  "effect": "none",
+  "retry": "do-not-retry"
+ },
+ {
+  "name": "delivery-outcome-unknown",
+  "code": "delivery-outcome-unknown",
+  "http_status": 503,
+  "read_only": false,
+  "idempotency_key": true,
+  "sent": true,
+  "category": "unknown-effect",
+  "effect": "unknown",
+  "retry": "resend-same-key"
+ },
+ {
+  "name": "unlisted-code-408-on-write",
+  "code": "brand-new-code",
+  "http_status": 408,
+  "read_only": false,
+  "idempotency_key": false,
+  "sent": true,
+  "category": "unknown-effect",
+  "effect": "unknown",
+  "retry": "reconcile-first"
+ },
+ {
+  "name": "unlisted-code-408-on-keyed-write",
+  "code": "brand-new-code",
+  "http_status": 408,
+  "read_only": false,
+  "idempotency_key": true,
+  "sent": true,
+  "category": "unknown-effect",
+  "effect": "unknown",
+  "retry": "resend-same-key"
+ },
+ {
+  "name": "listed-code-408-on-write",
+  "code": "work-not-found",
+  "http_status": 408,
+  "read_only": false,
+  "idempotency_key": false,
+  "sent": true,
+  "category": "unknown-effect",
+  "effect": "unknown",
+  "retry": "reconcile-first"
+ },
+ {
+  "name": "unlisted-code-408-on-read",
+  "code": "brand-new-code",
+  "http_status": 408,
+  "read_only": true,
+  "idempotency_key": false,
+  "sent": true,
+  "category": "unavailable",
+  "effect": "none",
+  "retry": "retry-later"
+ },
+ {
+  "name": "audit-sequence-gap",
+  "code": "audit-origin-sequence-gap",
+  "http_status": 409,
+  "read_only": false,
+  "idempotency_key": true,
+  "sent": true,
+  "category": "conflict",
+  "effect": "none",
+  "retry": "do-not-retry"
  }
 ]

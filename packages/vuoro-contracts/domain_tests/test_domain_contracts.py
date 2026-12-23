@@ -8,7 +8,8 @@ from __future__ import annotations
 
 import ast
 import base64
-from collections import Counter
+from collections import Counter, defaultdict
+from hashlib import sha256
 import importlib.util
 import json
 import os
@@ -17,6 +18,7 @@ import re
 import shutil
 import subprocess
 import sys
+from uuid import uuid4
 import zipfile
 
 from jsonschema import Draft202012Validator
@@ -24,7 +26,7 @@ import pytest
 from referencing import Registry, Resource
 
 from vuoro_contracts import (
-    ContractError, bind_semantics, check_domain_value, error_code_table, semantic_sha256, validate_bundle,
+    ContractError, bind_semantics, check_domain_value, error_code_table, semantic_sha256, validate_bundle, verify_binding,
 )
 
 PACKAGE = Path(__file__).resolve().parents[1]
@@ -50,9 +52,9 @@ def validators(bundle):
 
 @pytest.fixture(scope="module")
 def owner(tmp_path_factory):
-    """The pinned Sprintctl release, importable, with its source directory."""
+    """The pinned Sprintctl and Auditctl releases, importable, with Sprintctl's source directory."""
     folder = tmp_path_factory.mktemp("owner")
-    for pattern in ("sprintctl-*.whl", "vuoro_adapter_kit-*.whl"):
+    for pattern in ("sprintctl-*.whl", "auditctl-*.whl", "vuoro_adapter_kit-*.whl"):
         wheel, = Path(os.environ["VUORO_ADAPTER_WHEELS"]).glob(pattern)
         zipfile.ZipFile(wheel).extractall(folder)
     sys.path.insert(0, str(folder))
@@ -72,6 +74,12 @@ BINDINGS = [
     {**BINDING, "original": base64.b64encode(b'{ "item": 8 }').decode()},
     {**BINDING, "semantic_sha256": "0" * 64},
     bind_semantics("example.item/v2", b'{ "item": 7 }'),
+    {**BINDING, "note": "x"},
+    {name: value for name, value in BINDING.items() if name != "schema"},
+    {**BINDING, "original": BINDING["original"].rstrip("=") if BINDING["original"].endswith("=")
+     else BINDING["original"] + "="},
+    {**bind_semantics("example.item/v1", b"7"), "original": "Nx=="},
+    None,
 ]
 
 
@@ -116,7 +124,14 @@ def test_typescript_agrees_on_semantics(typescript):
     assert typescript["digests"] == [vector["semantic_sha256"] for vector in semantics["valid"]]
     assert not any(typescript["invalid"]) and len(typescript["invalid"]) == len(semantics["invalid"])
     assert not any(typescript["invalidDomains"])
-    assert typescript["bindings"] == [True, False, False, False, False]
+    accepted = []
+    for binding in BINDINGS:
+        try:
+            verify_binding(binding, domain="example.item/v1")
+            accepted.append(True)
+        except ContractError:
+            accepted.append(False)
+    assert typescript["bindings"] == accepted == [True] + [False] * (len(BINDINGS) - 1)
 
 
 def test_both_languages_agree_on_the_typing_corpus(corpus, typescript):
@@ -145,30 +160,124 @@ def test_an_authored_default_is_refused_rather_than_filled_in(corpus, typescript
 
 # Owner conformance: formats, digests, codes and operations of the pinned release.
 
-def test_identifier_formats_are_the_ones_owners_accept(owner):
-    from sprintctl import operator_request, pg, run_invocation
-    from vuoro_service import gateway_identity
+def identifiers(owner, folder):
+    """Identifier type -> (ids made by its issuer, the check an owner applies)."""
+    from auditctl import ids, validation
+    from sprintctl import db, maintenance_capability, observations, operator_request, pg, run_invocation, vuoro_adapter
+    from vuoro_mcp_edge import record_tools
+    from vuoro_service import gateway_identity, repository_authority
+    from vuoro_workspace.ids import new_ulid
 
-    pairs = [
-        ("OperatorRequestId", operator_request.REQUEST_ID_RE, "req_" + ULID),
-        ("RunId", pg._RUN_ID_RE, "run_" + ULID),
-        ("InvocationId", run_invocation.INVOCATION_ID_RE, "inv_" + ULID),
-        ("InvocationAttemptId", run_invocation.ATTEMPT_ID_RE, "att_" + ULID),
-        ("InvocationId", gateway_identity._INVOCATION_ID, "inv_" + ULID),
-        ("InvocationAttemptId", gateway_identity._ATTEMPT_ID, "att_" + ULID),
-        ("WorkspaceId", gateway_identity._ULID, ULID),
-    ]
-    samples = [prefix + body for prefix in ("", "req_", "run_", "inv_", "att_", "RUN_")
-               for body in (ULID, ULID.lower(), ULID[:-1], ULID + "0", ULID[:-1] + "I", ULID[:-1] + "U")]
-    for name, pattern, issued in pairs:
-        assert issued in samples
+    def served(name):
+        """The positive integer schema of a served Sprintctl field."""
+        found = []
+
+        def walk(node):
+            if isinstance(node, dict):
+                found.extend(value for key, value in (node.get("properties") or {}).items()
+                             if key == name and isinstance(value, dict) and value.get("type") == "integer"
+                             and "minimum" in value)
+                for value in node.values():
+                    walk(value)
+            elif isinstance(node, (list, tuple)):
+                for value in node:
+                    walk(value)
+
+        walk(vuoro_adapter.catalog_operation_specs(resource_schema_available=True, remote_schema_version=999))
+        assert found
+        return lambda value: all(Draft202012Validator(schema).is_valid(value) for schema in found)
+
+    def pattern(*expressions):
+        return lambda value: isinstance(value, str) and all(item.fullmatch(value) for item in expressions)
+
+    def repository(value):
+        try:
+            return repository_authority._canonical_uuid(value, "id") == value
+        except repository_authority.RepositoryAuthorityError:
+            return False
+
+    def record(value):
+        try:
+            return isinstance(value, str) and observation(value) == value
+        except ValueError:
+            return False
+
+    def observation(event_id=None):
+        return observations.build_item_evidence_observation(
+            event_type="work.completed", actor="a", repo_id="example", sprint_id=1, work_item_id=1, summary="done",
+            evidence_refs=[{"kind": "git-commit", "source": "git", "revision": "a" * 40}],
+            authored_at="2026-12-23T10:00:00Z", event_id=event_id).event_id
+
+    connection = db.get_connection(folder / "sprint.db")
+    db.init_db(connection)
+    sprint = db.create_sprint(connection, "s", status="active")
+    track = db.get_or_create_track(connection, sprint, "t")
+    item = db.create_work_item(connection, sprint, track, "w")
+    event = db.create_event(connection, sprint, "a", "note", work_item_id=item, payload={"summary": "x"})
+    connection.close()
+    artifact = "artifact:sha256:" + sha256(b"x").hexdigest()
+    return {
+        "WorkspaceId": (new_ulid(), pattern(gateway_identity._ULID)),
+        "RepositoryAuthorityId": (str(uuid4()), repository),
+        "WorkItemId": (item, served("work_item_id")),
+        # Requesters choose the request id; Sprintctl accepts it. Its own minting has the same alphabet.
+        "OperatorRequestId": (pg._mint_prefixed_id("req_"), pattern(operator_request.REQUEST_ID_RE)),
+        "RunId": (pg._mint_run_id(), pattern(pg._RUN_ID_RE)),
+        # Minted by the gateway, which is not pinned here. Both checks that read it are.
+        "InvocationId": ("inv_" + new_ulid(), pattern(run_invocation.INVOCATION_ID_RE, gateway_identity._INVOCATION_ID,
+                                                      record_tools._INVOCATION_ID)),
+        "InvocationAttemptId": ("att_" + new_ulid(), pattern(run_invocation.ATTEMPT_ID_RE,
+                                                             gateway_identity._ATTEMPT_ID, record_tools._ATTEMPT_ID)),
+        "SprintctlEventId": (event, served("event_id")),
+        "SprintctlRecordId": (observation(), record),
+        "AuditctlEventId": (ids.new_event_id(), pattern(re.compile(validation.EVENT_ID_RE.pattern.rstrip("$")))),
+        "ArtifactId": (artifact, pattern(maintenance_capability.ARTIFACT_REF, validation.IMMUTABLE_RESULT_REF_RE)),
+    }
+
+
+def is_domain(name, value):
+    try:
+        check_domain_value(name, value)
+        return True
+    except ContractError:
+        return False
+
+
+def test_every_identifier_type_is_what_its_owner_issues(owner, tmp_path):
+    cases = identifiers(owner, tmp_path)
+    source = (ROOT / "contracts/domain/identity.tsp").read_text()
+    assert set(re.findall(r"^scalar (\w+)", source, re.M)) == set(cases), "add a case for the new identifier type"
+    issued = [value for value, _ in cases.values()]
+    samples = [*issued, 0, -1, True, 1.5, None, ""]
+    for value in issued:
+        if isinstance(value, str):
+            samples += [value.lower(), value.upper(), value[:-1], value + "0", value + "\n", " " + value,
+                        value[:-1] + "I", value.split("_")[-1].split(":")[-1]]
+    for name, (value, accepts) in cases.items():
+        assert is_domain(name, value), (name, value)
         for sample in samples:
-            try:
-                check_domain_value(name, sample)
-                accepted = True
-            except ContractError:
-                accepted = False
-            assert accepted == bool(pattern.fullmatch(sample)), (name, sample)
+            assert is_domain(name, sample) == bool(accepts(sample)), (name, sample)
+
+
+def test_event_forms_of_different_owners_never_mix(owner, tmp_path):
+    cases = identifiers(owner, tmp_path)
+    events = {"SprintctlEventRef": "SprintctlEventId", "SprintctlRecordRef": "SprintctlRecordId",
+              "AuditctlEventRef": "AuditctlEventId"}
+    kinds = {"SprintctlEventRef": "sprintctl-event", "SprintctlRecordRef": "sprintctl-record",
+             "AuditctlEventRef": "auditctl-event"}
+    scope = {"workspace_id": cases["WorkspaceId"][0], "authority_repo_uuid": cases["RepositoryAuthorityId"][0]}
+    for reference, kind in kinds.items():
+        for other, identifier in events.items():
+            value = {"kind": kind, "scope": scope, "event_id": cases[identifier][0]}
+            assert is_domain(reference, value) == is_domain("AnyRef", value) == (reference == other), (reference, other)
+
+
+def test_integer_ids_beyond_the_safe_range_are_refused_not_rounded(owner, tmp_path):
+    cases = identifiers(owner, tmp_path)
+    for name in ("WorkItemId", "SprintctlEventId"):
+        assert is_domain(name, 2**53 - 1) and not is_domain(name, 2**53) and not is_domain(name, str(2**53))
+    # Sprintctl's own schema would let such an event id through; it is a BIGINT.
+    assert cases["SprintctlEventId"][1](2**53)
 
 
 def test_run_owner_record_digest_is_unchanged(owner):
@@ -184,68 +293,132 @@ def test_run_owner_record_digest_is_unchanged(owner):
 
 CODE = re.compile(r"[a-z][a-z0-9]*(?:[-_][a-z0-9]+)+")
 RAISERS = re.compile(r"(?:Rejection|Rejected|RejectedCommand|RejectedError|Refused|Refusal|EvaluationError"
-                     r"|AssessmentError|WorkspaceError|^_refuse|^_reject)$")
-
-
+                     r"|AssessmentError|WorkspaceError|^_?refuse|^_?reject|^_error)$")
 # Codes that stay in a local journal, a stub or an experiment and are never served.
 LOCAL = re.compile(r"_intake\.py$|/ops/|_experiment\.py$|/lifecycle\.py$")
 
 
-def emitted_codes(source: Path) -> Counter:
-    """Every literal error code the source can put in a served rejection."""
-    found: Counter = Counter()
+def literal_codes(node) -> list[str]:
+    if isinstance(node, ast.IfExp):
+        return literal_codes(node.body) + literal_codes(node.orelse)
+    if isinstance(node, ast.Constant) and isinstance(node.value, str) and CODE.fullmatch(node.value):
+        return [node.value]
+    return []
 
-    def add(node):
-        if isinstance(node, ast.IfExp):
-            add(node.body)
-            add(node.orelse)
-        elif isinstance(node, ast.Constant) and isinstance(node.value, str) and CODE.fullmatch(node.value):
-            found[node.value] += 1
 
-    for path in [source] if source.is_file() else sorted(source.rglob("*.py")):
-        if LOCAL.search(path.as_posix()):
-            continue
-        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
-            if isinstance(node, ast.Call):
-                name = getattr(node.func, "attr", getattr(node.func, "id", ""))
-                if RAISERS.search(name) and node.args:
-                    add(node.args[0])
-                elif name == "_require" and len(node.args) == 2:
-                    add(node.args[1])
-                for keyword in node.keywords:
-                    if keyword.arg == "error_code" or (keyword.arg in ("code", "reason_code") and RAISERS.search(name)):
-                        add(keyword.value)
-            elif isinstance(node, (ast.Assign, ast.AnnAssign)) and node.value is not None:
-                targets = node.targets if isinstance(node, ast.Assign) else [node.target]
-                if any(getattr(target, "id", "") in ("code", "reason_code", "error_code") for target in targets):
-                    add(node.value)
-            elif isinstance(node, ast.Dict):
-                for key, value in zip(node.keys, node.values, strict=True):
-                    if isinstance(key, ast.Constant) and key.value == "code":
-                        add(value)
-                    if isinstance(value, ast.Constant) and type(value.value) is int and 400 <= value.value < 600:
-                        add(key)
+def is_sentence(node) -> bool:
+    return isinstance(node, ast.JoinedStr) or (
+        isinstance(node, ast.Constant) and isinstance(node.value, str) and " " in node.value)
+
+
+def emitted_codes(text: str) -> dict[str, set[int | None]]:
+    """Literal error codes the source can put in a served rejection, with their HTTP statuses.
+
+    None stands for a status the literal does not show.
+    """
+    found: dict[str, set[int | None]] = defaultdict(set)
+
+    def add(node, status=None):
+        for code in literal_codes(node):
+            found[code].add(status)
+
+    def status_of(call):
+        values = [*call.args, *(keyword.value for keyword in call.keywords)]
+        return next((value.value for value in values if isinstance(value, ast.Constant)
+                     and type(value.value) is int and 400 <= value.value < 600), None)
+
+    for node in ast.walk(ast.parse(text)):
+        if isinstance(node, ast.Call):
+            name = getattr(node.func, "attr", getattr(node.func, "id", ""))
+            status = status_of(node)
+            if RAISERS.search(name):
+                for argument in node.args[:2]:
+                    add(argument, status)
+            elif name == "_require" and len(node.args) == 2:
+                add(node.args[1])
+            for keyword in node.keywords:
+                if keyword.arg == "error_code" or (keyword.arg in ("code", "reason_code") and RAISERS.search(name)):
+                    add(keyword.value, status)
+                elif keyword.arg == "content" and isinstance(keyword.value, ast.Dict):
+                    for key, value in zip(keyword.value.keys, keyword.value.values, strict=True):
+                        if isinstance(key, ast.Constant) and key.value == "error":
+                            add(value, status)
+        elif isinstance(node, (ast.Assign, ast.AnnAssign)) and node.value is not None:
+            targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+            if any(getattr(target, "id", "") in ("code", "reason_code", "error_code") for target in targets):
+                add(node.value)
+        elif isinstance(node, ast.arguments):
+            for argument, default in zip((node.posonlyargs + node.args)[::-1], node.defaults[::-1], strict=False):
+                if argument.arg == "code":
+                    add(default)
+        elif isinstance(node, ast.Tuple) and len(node.elts) > 1 and is_sentence(node.elts[1]):
+            if not any("_" in code for code in literal_codes(node.elts[0])):  # a column name
+                add(node.elts[0])
+        elif isinstance(node, ast.Dict):
+            for key, value in zip(node.keys, node.values, strict=True):
+                if isinstance(key, ast.Constant) and key.value == "code":
+                    add(value)
+                if isinstance(value, ast.Constant) and type(value.value) is int and 400 <= value.value < 600:
+                    add(key, value.value)
     return found
 
 
-def test_every_emitted_error_code_is_classified_once(owner):
+@pytest.mark.parametrize("line", [
+    "refuse('some-code', 'text')", "raise Refused('some-code', 'text', 409)", "_error(409, 'some-code')",
+    "self._reject('some-code', str(e), 409)", "_require(ok, 'some-code')", "x = ('some-code', f'text {y}')",
+    "JSONResponse(status_code=503, content={'error': 'some-code'})", "HTTP = {'some-code': 409}",
+    "class E(Exception):\n    code = 'some-code'", "def _require(ok, code='some-code'): pass",
+    "respond(error_code='some-code')", "raise Refused('some-code' if x else 'other-code', 'text')",
+])
+def test_the_code_scan_sees_every_form_the_owners_use(line):
+    assert "some-code" in emitted_codes(line)
+
+
+@pytest.fixture(scope="module")
+def emitted(owner):
+    found = defaultdict(set)
+    for source in (owner, owner.parent / "auditctl/vuoro_adapter.py", ROOT / "packages/vuoro-service/src",
+                   ROOT / "packages/vuoro-client/src",
+                   ROOT / "packages/vuoro-workspace/src/vuoro_workspace/vuoro_adapter.py"):
+        for path in [source] if source.is_file() else sorted(source.rglob("*.py")):
+            if not LOCAL.search(path.as_posix()):
+                for code, statuses in emitted_codes(path.read_text(encoding="utf-8")).items():
+                    found[code] |= statuses
+    from vuoro_workspace import errors as workspace
+    # The adapter serves every store error under this prefix.
+    for name, value in vars(workspace).items():
+        if name.isupper() and isinstance(value, str):
+            found["knowledge-" + value].add(None)
+    return found
+
+
+def test_every_emitted_error_code_is_classified_once(emitted):
     table = error_code_table()
     check_domain_value("ErrorCodeTable", table)
     listed = Counter(code for codes in table["categories"].values() for code in codes)
     assert not [code for code, count in listed.items() if count > 1]
-    emitted = Counter()
-    for source in (owner, ROOT / "packages/vuoro-service/src", ROOT / "packages/vuoro-client/src",
-                   ROOT / "packages/vuoro-workspace/src/vuoro_workspace/vuoro_adapter.py"):
-        emitted += emitted_codes(source)
-    from vuoro_workspace import errors as workspace
-    # The adapter serves every store error under this prefix.
-    emitted += Counter("knowledge-" + value for name, value in vars(workspace).items()
-                       if name.isupper() and isinstance(value, str))
     known = set(listed) | set(table["no_owner_code"])
     assert len(emitted) > 150
     assert set(emitted) - known == set(), "classify these in formats/error-codes.json"
     assert known - set(emitted) == set(), "no longer emitted"
     assert {*table["effect_none"], *table["effect_unknown"], *table["retry_later"]} <= set(listed)
+
+
+def test_a_refusal_by_the_owner_is_never_an_outage(emitted):
+    """An owner that answers 4xx has decided. Only a 5xx code may be "unavailable"."""
+    refusals = []
+    for code in error_code_table()["categories"]["unavailable"]:
+        # A code without a visible status comes from an owner refusal type; those default to 409.
+        if any(status is None or status < 500 for status in emitted[code]) and code not in STATUS_5XX:
+            refusals.append(code)
+    assert refusals == []
+
+
+# The status sits beside the code, not in the same expression.
+STATUS_5XX = {
+    "identity-replay-capacity", "identity-review-unavailable", "knowledge-internal-error", "knowledge-unavailable",
+    "runtime-unavailable",
+}
 
 
 def test_no_served_operation_or_shared_model_is_a_generic_executor(owner):

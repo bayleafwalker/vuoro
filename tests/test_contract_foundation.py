@@ -96,6 +96,25 @@ def test_a_continuation_that_changes_identity_is_refused(following):
         check_continuation(attempt("A", "claude-code"), following, scope=SCOPE)
 
 
+def test_a_continuation_cannot_return_to_the_run_before():
+    second = attempt("B", "codex", run("A"))
+    assert check_continuation(second, attempt("C", "claude-code", run("B")), scope=SCOPE)
+    with pytest.raises(ContractError, match="continuation"):
+        check_continuation(second, attempt("A", "claude-code", run("B")), scope=SCOPE)
+
+
+@pytest.mark.parametrize("kind", ["sprintctl-event", "sprintctl-record", "auditctl-event"])
+def test_an_event_of_another_owner_is_refused(kind):
+    ids = {"sprintctl-event": 42, "sprintctl-record": SCOPE["authority_repo_uuid"], "auditctl-event": "ad:" + ULID}
+    for other, event_id in ids.items():
+        value = {"kind": other, "scope": SCOPE, "event_id": event_id}
+        if other == kind:
+            assert check_reference(value, kind=kind, scope=SCOPE) == value
+        else:
+            with pytest.raises(ContractError, match="reference_kind"):
+                check_reference(value, kind=kind, scope=SCOPE)
+
+
 def test_attempt_cannot_mix_scopes():
     with pytest.raises(ContractError):
         check_attempt(attempt("A", "codex", run=run("A", OTHER_REPOSITORY)), scope=SCOPE)

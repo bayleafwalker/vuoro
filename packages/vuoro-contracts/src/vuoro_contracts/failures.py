@@ -64,7 +64,7 @@ def classify_error(code: str | None, http_status: int | None, *, read_only: bool
 
     if read_only or not sent or code in table["effect_none"]:
         effect = "none"
-    elif code in table["effect_unknown"]:
+    elif code in table["effect_unknown"] or http_status == 408:
         effect = "unknown"
     elif code is None:
         # Without an owner envelope only an authentication or size refusal is

@@ -44,13 +44,29 @@ repository name is routing, not identity. An `ArtifactRef` is a content address;
 a workspace artifact, which can change, is a `ProviderRef`. The schema checks
 form only. The owner still decides whether the thing exists and may be used.
 
+An event reference names its owner in `kind`, because each owner issues another
+form of `event_id`:
+
+| Kind | `event_id` |
+|---|---|
+| `sprintctl-event` | integer row of the event log, at most 2^53 - 1 |
+| `sprintctl-record` | UUID of an observation or authority record |
+| `auditctl-event` | `ad:` and 26 characters |
+
+Auditctl stores no authority UUID. The scope of an `auditctl-event` says where it
+was cited; Auditctl cannot confirm it.
+
+`check_continuation` compares two attempts. It refuses a return to the run just
+before, but only the owner can see a run reused further back.
+
 **Errors.** `classify_error(code, http_status, read_only=..., idempotency_key=...)`
 takes the owner's code, or None when no envelope arrived. A write whose outcome
 is unknown is never "retry later": it is "resend the identical request with the
 same key" or, without a key, "read owner state first". A missing answer is
 `unavailable`, never `not-found`. `formats/error-codes.json` lists the codes that
-vuoro-service, vuoro-workspace and the pinned Sprintctl serve. Auditctl codes are
-not listed. An unlisted code is classified by HTTP status, conservatively.
+vuoro-service, vuoro-workspace, the pinned Sprintctl and the pinned Auditctl adapter
+serve. Codes of the command line tools are not listed. An unlisted code is
+classified by HTTP status, conservatively.
 
 **Digests.** `SHA-256(domain || 0x00 || RFC 8785 JSON)`, integers only. The domain
 ends in a version; change it when the schema changes. This is the form of
@@ -92,10 +108,29 @@ If you already declare a type with the same name, such as `WorkspaceId`, the
 compiler reports `duplicate-id`; use the shared one. Give each request and
 response body a model of your own; its fields may be shared types.
 
-To generate the full bundle and SDKs instead, put `main.tsp`, `contract.json` and
-`tspconfig.yaml` in one directory and run `scripts/contracts/generate.py` as
-described in [`tools/contracts/FORMAT.md`](../../tools/contracts/FORMAT.md).
 `--install-links` matters: a linked package cannot find the compiler.
+
+To generate the full bundle and SDKs instead, run the generator from a checkout of
+this repository. It accepts only the exact Node and Python builds that
+[`contracts-production-toolchain.yml`](../../.github/workflows/contracts-production-toolchain.yml)
+installs in its step "Restore locked contract toolchain and test environments";
+do that step first. Then put three files in one directory: `main.tsp`,
+`tspconfig.yaml` (a copy of `tools/contracts/tspconfig.template.yaml`) and
+`contract.json`, which gives each operation an exposure and byte limits:
+
+```json
+{"contractVersion": "1.0.0", "exposures": {"save": "internal"},
+ "byteBounds": {"save": {"requestMaxBytes": 4096, "responseMaxBytes": {"200": 4096, "409": 4096}}}}
+```
+
+```bash
+export VUORO_CONTRACT_NODE=<qualified node> VUORO_CONTRACT_PYTHON=$PWD/tools/contracts/.venv/bin/python
+export PYTHONPATH=$PWD/packages/vuoro-contracts/src
+.venv/bin/python scripts/contracts/generate.py --source <directory> --output <new directory> --contract-id another/v1 --write
+```
+
+`--check` instead of `--write` fails if the output is out of date.
+[`FORMAT.md`](../../tools/contracts/FORMAT.md) describes the output.
 
 TypeScript: copy `typescript/errors.ts` or `typescript/semantics.ts` and
 `vectors/` at the same commit, and run the vectors in your tests.
@@ -113,6 +148,6 @@ The generator pins the installed files. After a change under `contracts/`, also
 update their hashes in `tools/contracts/toolchain/tool-artifacts.json` and that
 file's hash in `scripts/contracts/generate.py`.
 
-A new Sprintctl pin that adds an error code fails these tests until the code is
+A new Sprintctl or Auditctl pin that adds an error code fails these tests until the code is
 in `error-codes.json`. Adding a type or a code is compatible. Changing the
 meaning of an existing type, code or digest domain needs a new name or version.

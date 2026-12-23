@@ -45,7 +45,8 @@ def check_domain_value(name: str, value: Any) -> Any:
 
 _KINDS = {
     "work-item": "WorkItemRef", "operator-request": "OperatorRequestRef", "run": "RunRef",
-    "event": "EventRef", "artifact": "ArtifactRef", "provider-reference": "ProviderRef",
+    "sprintctl-event": "SprintctlEventRef", "sprintctl-record": "SprintctlRecordRef",
+    "auditctl-event": "AuditctlEventRef", "artifact": "ArtifactRef", "provider-reference": "ProviderRef",
 }
 
 
@@ -81,11 +82,13 @@ def check_continuation(previous: Any, following: Any, *, scope: Mapping[str, Any
     """Accept ``following`` as a continuation: same work, new run, named predecessor.
 
     The harness may change. The work owner still decides whether the
-    predecessor is eligible.
+    predecessor is eligible, and only it can see a run reused further back
+    than ``previous``.
     """
     check_attempt(previous, scope=scope)
     check_attempt(following, scope=scope)
     # check_attempt refuses a run that names itself, so the run is a new one.
-    if following["work"] != previous["work"] or following["predecessor"] != previous["run"]:
+    if (following["work"] != previous["work"] or following["predecessor"] != previous["run"]
+            or following["run"] == previous["predecessor"]):
         raise ContractError("continuation")
     return following

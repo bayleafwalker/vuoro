@@ -15,6 +15,11 @@ scalar WorkspaceId extends string;
 @pattern("^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?![\\s\\S])")
 scalar RepositoryAuthorityId extends string;
 
+/** Sprintctl work item. */
+@minValue(1)
+@maxValue(9007199254740991)
+scalar WorkItemId extends safeint;
+
 /** Sprintctl operator request. */
 @pattern("^req_[0-9A-HJKMNP-TV-Z]{26}(?![\\s\\S])")
 scalar OperatorRequestId extends string;
@@ -31,9 +36,18 @@ scalar InvocationId extends string;
 @pattern("^att_[0-9A-HJKMNP-TV-Z]{26}(?![\\s\\S])")
 scalar InvocationAttemptId extends string;
 
-/** Sprintctl or audit event. */
+/** Row in Sprintctl's event log. A row beyond the safe range is refused, not rounded. */
+@minValue(1)
+@maxValue(9007199254740991)
+scalar SprintctlEventId extends safeint;
+
+/** Observation or authority record in Sprintctl's ledger. Not a row in its event log. */
 @pattern("^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?![\\s\\S])")
-scalar EventId extends string;
+scalar SprintctlRecordId extends string;
+
+/** Auditctl event. */
+@pattern("^ad:[0-9A-HJKMNP-TV-Z]{26}(?![\\s\\S])")
+scalar AuditctlEventId extends string;
 
 /** Content address of an immutable artifact. */
 @pattern("^artifact:sha256:[0-9a-f]{64}(?![\\s\\S])")
@@ -48,9 +62,7 @@ model Scope {
 model WorkItemRef {
   kind: "work-item";
   scope: Scope;
-  @minValue(1)
-  @maxValue(9007199254740991)
-  work_item_id: safeint;
+  work_item_id: WorkItemId;
 }
 
 model OperatorRequestRef {
@@ -65,10 +77,23 @@ model RunRef {
   run_id: RunId;
 }
 
-model EventRef {
-  kind: "event";
+model SprintctlEventRef {
+  kind: "sprintctl-event";
   scope: Scope;
-  event_id: EventId;
+  event_id: SprintctlEventId;
+}
+
+model SprintctlRecordRef {
+  kind: "sprintctl-record";
+  scope: Scope;
+  event_id: SprintctlRecordId;
+}
+
+/** Auditctl stores no authority UUID. The scope says where the event was cited. */
+model AuditctlEventRef {
+  kind: "auditctl-event";
+  scope: Scope;
+  event_id: AuditctlEventId;
 }
 
 model ArtifactRef {
@@ -95,7 +120,9 @@ union AnyRef {
   workItem: WorkItemRef,
   operatorRequest: OperatorRequestRef,
   run: RunRef,
-  event: EventRef,
+  sprintctlEvent: SprintctlEventRef,
+  sprintctlRecord: SprintctlRecordRef,
+  auditctlEvent: AuditctlEventRef,
   artifact: ArtifactRef,
   provider: ProviderRef,
 }

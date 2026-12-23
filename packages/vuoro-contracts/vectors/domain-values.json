@@ -237,32 +237,6 @@
  },
  {
   "type": "AnyRef",
-  "name": "event",
-  "valid": true,
-  "value": {
-   "kind": "event",
-   "scope": {
-    "workspace_id": "01ARZ3NDEKTSV4RRFFQ69G5FAV",
-    "authority_repo_uuid": "7155f083-7902-4522-88fa-ac0a3703ece3"
-   },
-   "event_id": "0b0e6f6e-1b1c-4a53-9d0c-6b7a3f1f2c11"
-  }
- },
- {
-  "type": "EventRef",
-  "name": "event-number",
-  "valid": false,
-  "value": {
-   "kind": "event",
-   "scope": {
-    "workspace_id": "01ARZ3NDEKTSV4RRFFQ69G5FAV",
-    "authority_repo_uuid": "7155f083-7902-4522-88fa-ac0a3703ece3"
-   },
-   "event_id": "41"
-  }
- },
- {
-  "type": "AnyRef",
   "name": "artifact",
   "valid": true,
   "value": {
@@ -526,5 +500,335 @@
   "name": "enum-null",
   "valid": false,
   "value": null
+ },
+ {
+  "type": "SprintctlEventRef",
+  "name": "SprintctlEventRef-with-sprintctl-event-id",
+  "valid": true,
+  "value": {
+   "kind": "sprintctl-event",
+   "scope": {
+    "workspace_id": "01ARZ3NDEKTSV4RRFFQ69G5FAV",
+    "authority_repo_uuid": "7155f083-7902-4522-88fa-ac0a3703ece3"
+   },
+   "event_id": 42
+  }
+ },
+ {
+  "type": "SprintctlEventRef",
+  "name": "SprintctlEventRef-with-sprintctl-record-id",
+  "valid": false,
+  "value": {
+   "kind": "sprintctl-event",
+   "scope": {
+    "workspace_id": "01ARZ3NDEKTSV4RRFFQ69G5FAV",
+    "authority_repo_uuid": "7155f083-7902-4522-88fa-ac0a3703ece3"
+   },
+   "event_id": "6f1c1a52-8d1b-4a0e-9a53-0f6a6a5b1c11"
+  }
+ },
+ {
+  "type": "SprintctlEventRef",
+  "name": "SprintctlEventRef-with-auditctl-event-id",
+  "valid": false,
+  "value": {
+   "kind": "sprintctl-event",
+   "scope": {
+    "workspace_id": "01ARZ3NDEKTSV4RRFFQ69G5FAV",
+    "authority_repo_uuid": "7155f083-7902-4522-88fa-ac0a3703ece3"
+   },
+   "event_id": "ad:01ARZ3NDEKTSV4RRFFQ69G5FAV"
+  }
+ },
+ {
+  "type": "AnyRef",
+  "name": "SprintctlEventRef-any",
+  "valid": true,
+  "value": {
+   "kind": "sprintctl-event",
+   "scope": {
+    "workspace_id": "01ARZ3NDEKTSV4RRFFQ69G5FAV",
+    "authority_repo_uuid": "7155f083-7902-4522-88fa-ac0a3703ece3"
+   },
+   "event_id": 42
+  }
+ },
+ {
+  "type": "SprintctlRecordRef",
+  "name": "SprintctlRecordRef-with-sprintctl-event-id",
+  "valid": false,
+  "value": {
+   "kind": "sprintctl-record",
+   "scope": {
+    "workspace_id": "01ARZ3NDEKTSV4RRFFQ69G5FAV",
+    "authority_repo_uuid": "7155f083-7902-4522-88fa-ac0a3703ece3"
+   },
+   "event_id": 42
+  }
+ },
+ {
+  "type": "SprintctlRecordRef",
+  "name": "SprintctlRecordRef-with-sprintctl-record-id",
+  "valid": true,
+  "value": {
+   "kind": "sprintctl-record",
+   "scope": {
+    "workspace_id": "01ARZ3NDEKTSV4RRFFQ69G5FAV",
+    "authority_repo_uuid": "7155f083-7902-4522-88fa-ac0a3703ece3"
+   },
+   "event_id": "6f1c1a52-8d1b-4a0e-9a53-0f6a6a5b1c11"
+  }
+ },
+ {
+  "type": "SprintctlRecordRef",
+  "name": "SprintctlRecordRef-with-auditctl-event-id",
+  "valid": false,
+  "value": {
+   "kind": "sprintctl-record",
+   "scope": {
+    "workspace_id": "01ARZ3NDEKTSV4RRFFQ69G5FAV",
+    "authority_repo_uuid": "7155f083-7902-4522-88fa-ac0a3703ece3"
+   },
+   "event_id": "ad:01ARZ3NDEKTSV4RRFFQ69G5FAV"
+  }
+ },
+ {
+  "type": "AnyRef",
+  "name": "SprintctlRecordRef-any",
+  "valid": true,
+  "value": {
+   "kind": "sprintctl-record",
+   "scope": {
+    "workspace_id": "01ARZ3NDEKTSV4RRFFQ69G5FAV",
+    "authority_repo_uuid": "7155f083-7902-4522-88fa-ac0a3703ece3"
+   },
+   "event_id": "6f1c1a52-8d1b-4a0e-9a53-0f6a6a5b1c11"
+  }
+ },
+ {
+  "type": "AuditctlEventRef",
+  "name": "AuditctlEventRef-with-sprintctl-event-id",
+  "valid": false,
+  "value": {
+   "kind": "auditctl-event",
+   "scope": {
+    "workspace_id": "01ARZ3NDEKTSV4RRFFQ69G5FAV",
+    "authority_repo_uuid": "7155f083-7902-4522-88fa-ac0a3703ece3"
+   },
+   "event_id": 42
+  }
+ },
+ {
+  "type": "AuditctlEventRef",
+  "name": "AuditctlEventRef-with-sprintctl-record-id",
+  "valid": false,
+  "value": {
+   "kind": "auditctl-event",
+   "scope": {
+    "workspace_id": "01ARZ3NDEKTSV4RRFFQ69G5FAV",
+    "authority_repo_uuid": "7155f083-7902-4522-88fa-ac0a3703ece3"
+   },
+   "event_id": "6f1c1a52-8d1b-4a0e-9a53-0f6a6a5b1c11"
+  }
+ },
+ {
+  "type": "AuditctlEventRef",
+  "name": "AuditctlEventRef-with-auditctl-event-id",
+  "valid": true,
+  "value": {
+   "kind": "auditctl-event",
+   "scope": {
+    "workspace_id": "01ARZ3NDEKTSV4RRFFQ69G5FAV",
+    "authority_repo_uuid": "7155f083-7902-4522-88fa-ac0a3703ece3"
+   },
+   "event_id": "ad:01ARZ3NDEKTSV4RRFFQ69G5FAV"
+  }
+ },
+ {
+  "type": "AnyRef",
+  "name": "AuditctlEventRef-any",
+  "valid": true,
+  "value": {
+   "kind": "auditctl-event",
+   "scope": {
+    "workspace_id": "01ARZ3NDEKTSV4RRFFQ69G5FAV",
+    "authority_repo_uuid": "7155f083-7902-4522-88fa-ac0a3703ece3"
+   },
+   "event_id": "ad:01ARZ3NDEKTSV4RRFFQ69G5FAV"
+  }
+ },
+ {
+  "type": "SprintctlEventId",
+  "name": "sprintctl-event-id-1",
+  "valid": true,
+  "value": 1
+ },
+ {
+  "type": "SprintctlEventId",
+  "name": "sprintctl-event-id-9007199254740991",
+  "valid": true,
+  "value": 9007199254740991
+ },
+ {
+  "type": "SprintctlEventId",
+  "name": "sprintctl-event-id-9007199254740992",
+  "valid": false,
+  "value": 9007199254740992
+ },
+ {
+  "type": "SprintctlEventId",
+  "name": "sprintctl-event-id-0",
+  "valid": false,
+  "value": 0
+ },
+ {
+  "type": "SprintctlEventId",
+  "name": "sprintctl-event-id--1",
+  "valid": false,
+  "value": -1
+ },
+ {
+  "type": "SprintctlEventId",
+  "name": "sprintctl-event-id-'42'",
+  "valid": false,
+  "value": "42"
+ },
+ {
+  "type": "SprintctlEventId",
+  "name": "sprintctl-event-id-True",
+  "valid": false,
+  "value": true
+ },
+ {
+  "type": "SprintctlEventId",
+  "name": "sprintctl-event-id-1.5",
+  "valid": false,
+  "value": 1.5
+ },
+ {
+  "type": "SprintctlRecordId",
+  "name": "sprintctl-record-id-6f1c1a52-8d1b-4a0e-9a53-0f6a6a5b1c11",
+  "valid": true,
+  "value": "6f1c1a52-8d1b-4a0e-9a53-0f6a6a5b1c11"
+ },
+ {
+  "type": "SprintctlRecordId",
+  "name": "sprintctl-record-id-6F1C1A52-8D1B-4A0E-9A53-0F6A6A5B1C11",
+  "valid": false,
+  "value": "6F1C1A52-8D1B-4A0E-9A53-0F6A6A5B1C11"
+ },
+ {
+  "type": "SprintctlRecordId",
+  "name": "sprintctl-record-id-6f1c1a528d1b4a0e9a530f6a6a5b1c11",
+  "valid": false,
+  "value": "6f1c1a528d1b4a0e9a530f6a6a5b1c11"
+ },
+ {
+  "type": "SprintctlRecordId",
+  "name": "sprintctl-record-id-ad:01ARZ3NDEKTSV4RRFFQ69G5FAV",
+  "valid": false,
+  "value": "ad:01ARZ3NDEKTSV4RRFFQ69G5FAV"
+ },
+ {
+  "type": "AuditctlEventId",
+  "name": "auditctl-event-id-'ad:01ARZ3NDEKTSV4RRFFQ69G5FAV'",
+  "valid": true,
+  "value": "ad:01ARZ3NDEKTSV4RRFFQ69G5FAV"
+ },
+ {
+  "type": "AuditctlEventId",
+  "name": "auditctl-event-id-'01ARZ3NDEKTSV4RRFFQ69G5FAV'",
+  "valid": false,
+  "value": "01ARZ3NDEKTSV4RRFFQ69G5FAV"
+ },
+ {
+  "type": "AuditctlEventId",
+  "name": "auditctl-event-id-'AD:01ARZ3NDEKTSV4RRFFQ69G5FAV'",
+  "valid": false,
+  "value": "AD:01ARZ3NDEKTSV4RRFFQ69G5FAV"
+ },
+ {
+  "type": "AuditctlEventId",
+  "name": "auditctl-event-id-'ad:01arz3ndektsv4rrffq69g5fav'",
+  "valid": false,
+  "value": "ad:01arz3ndektsv4rrffq69g5fav"
+ },
+ {
+  "type": "AuditctlEventId",
+  "name": "auditctl-event-id-'ad:01ARZ3NDEKTSV4RRFFQ69G5FAV0'",
+  "valid": false,
+  "value": "ad:01ARZ3NDEKTSV4RRFFQ69G5FAV0"
+ },
+ {
+  "type": "AuditctlEventId",
+  "name": "auditctl-event-id-'ad:01ARZ3NDEKTSV4RRFFQ69G5FAV\\n'",
+  "valid": false,
+  "value": "ad:01ARZ3NDEKTSV4RRFFQ69G5FAV\n"
+ },
+ {
+  "type": "Base64Bytes",
+  "name": "base64-canonical-QQ==",
+  "valid": true,
+  "value": "QQ=="
+ },
+ {
+  "type": "Base64Bytes",
+  "name": "base64-canonical-QR==",
+  "valid": false,
+  "value": "QR=="
+ },
+ {
+  "type": "Base64Bytes",
+  "name": "base64-canonical-Qf==",
+  "valid": false,
+  "value": "Qf=="
+ },
+ {
+  "type": "Base64Bytes",
+  "name": "base64-canonical-QUI=",
+  "valid": true,
+  "value": "QUI="
+ },
+ {
+  "type": "Base64Bytes",
+  "name": "base64-canonical-QUJ=",
+  "valid": false,
+  "value": "QUJ="
+ },
+ {
+  "type": "Base64Bytes",
+  "name": "base64-canonical-QUJD",
+  "valid": true,
+  "value": "QUJD"
+ },
+ {
+  "type": "Base64Bytes",
+  "name": "base64-canonical-QUJDQR==",
+  "valid": false,
+  "value": "QUJDQR=="
+ },
+ {
+  "type": "Base64Bytes",
+  "name": "base64-canonical-QUJDQUJ=",
+  "valid": false,
+  "value": "QUJDQUJ="
+ },
+ {
+  "type": "Base64Bytes",
+  "name": "base64-canonical-/w==",
+  "valid": true,
+  "value": "/w=="
+ },
+ {
+  "type": "Base64Bytes",
+  "name": "base64-canonical-//8=",
+  "valid": true,
+  "value": "//8="
+ },
+ {
+  "type": "Base64Bytes",
+  "name": "base64-canonical-//9=",
+  "valid": false,
+  "value": "//9="
  }
 ]
