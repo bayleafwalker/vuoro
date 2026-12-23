@@ -3,6 +3,13 @@
 Modular HTTP and process shell that composes immutable, released owner
 adapters. Domain state machines and migrations remain in their owner packages.
 
+Service 0.1.118 includes vuoro-workspace 0.1.3. Two new reads,
+`knowledge.workspace.context-v1` and `knowledge.workspace.affected-v1`, need
+`knowledge:read`. Drafts accept an optional `context`, and search hits, item
+reads and artifact downloads report `in_force`. Sprintctl 0.34.0, Work schemas
+32–35 and Workspace schema 1 are unchanged. Upgrading from 0.1.117 requires no
+migration. After rollback, declared context stays stored but is not checked.
+
 Service 0.1.117 includes Sprintctl 0.34.0 and vuoro-workspace 0.1.2. A
 dependency on a withdrawn or rejected item no longer counts as resolved, so
 open items that depend on one leave ready work and can no longer be claimed,

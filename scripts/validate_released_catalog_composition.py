@@ -15,9 +15,9 @@ from vuoro_workspace import FsObjectStore
 from vuoro_workspace.vuoro_adapter import KnowledgeApplication, register_knowledge_catalog
 
 
-EXPECTED_TOTAL = 162
-EXPECTED_REVISION = "9a7b1b74209a1df46c44fc5f13c453abc194f787aab4f637c684c4d6da8c862d"
-EXPECTED_DOMAIN_COUNTS = {"work": 138, "audit": 5, "knowledge": 19}
+EXPECTED_TOTAL = 164
+EXPECTED_REVISION = "2b500c7f081e580f91e1925fe4e813aa865ae5f3796f99467eb6ab70c84b3d42"
+EXPECTED_DOMAIN_COUNTS = {"work": 138, "audit": 5, "knowledge": 21}
 
 # Sprintctl 0.31.4 changed only the end anchor on these input properties.
 STRICT_IDEMPOTENCY_OPERATIONS = frozenset({
@@ -39,7 +39,14 @@ LEGACY_IDEMPOTENCY_PATTERN = r"^[A-Za-z0-9._:-]{8,128}$"
 # returns the version's relations from the artifact download.
 TARGET_CHANGED_SCHEMA = {"type": ["boolean", "null"]}
 
+# vuoro-workspace 0.1.3 returns in_force with every record it reads or finds,
+# and accepts an optional context declaration on both draft writes.
+IN_FORCE_SHA256 = "fd5a977a7ec2d83bc5de54c6c56edbc03d12827743fca23df1e5fcf2c3fe4771"
+CONTEXT_INPUT_SHA256 = "2db2254bbc89f46cb5493dfcf3fbf1a60213604073c6f200bf6da2a0d7d9c9d2"
+
 REVIEWED_ADDITIONS = {
+    "knowledge.workspace.affected-v1": "692dcc48ba4787476ee8bed2864a1ea1a8db9171600ef0e511ec7593ddfce6b7",
+    "knowledge.workspace.context-v1": "486fdb0ca7a13ecd9de213d7ba856a215ce7b30ae5b0d74d4a8890cdc87bf8f3",
     "work.request.attention-v1": "a603cef0c9f2d54f36d3a0be1265ca104ac4a072b6ffb2a343eef9fbd559f3a3",
     "work.request.defer-clear-v1": "83b4a44ed0d1ea19fb2742c317964ef6c1c93818b02adfd4bcd6812c190c7846",
     "work.request.defer-v1": "5589bd9bf67213e4f02aa53130ff4e818760d2a039074155d5ab008018d9e0a9",
@@ -112,6 +119,15 @@ def main() -> int:
                  if entry["owning_domain"] == "knowledge"}
     item = knowledge["knowledge.item.read-v1"]
     download = knowledge["knowledge.artifact.download-v1"]
+    hit = knowledge["knowledge.workspace.search-v1"]["properties"]["results"]["items"]
+    for result in (item, download, hit):
+        assert guard.digest(result["properties"].pop("in_force")) == IN_FORCE_SHA256
+        result["required"].remove("in_force")
+    for entry in legacy_catalog["operations"]:
+        if entry["name"] in ("knowledge.item.create-v1", "knowledge.revision.draft-v1"):
+            context = entry["input_schema"]["properties"].pop("context")
+            assert guard.digest(context) == CONTEXT_INPUT_SHA256, entry["name"]
+            assert "context" not in entry["input_schema"]["required"], entry["name"]
     assert download["properties"].pop("relations") == item["properties"]["relations"]
     download["required"].remove("relations")
     relation = item["properties"]["relations"]["items"]

@@ -38,8 +38,9 @@ pytestmark = pytest.mark.essential_safety
 # catalog gate has a separate revision.
 # Sprintctl 0.32.0 adds five operator-request operations.
 # vuoro-workspace 0.1.2 changes two knowledge result schemas and adds no operation.
-CATALOG_REVISION = 'a5da89d2f0adb6f55da8e7aaeb7d068188b5137c03c3d6ce6057e22fec85caa3'
-CATALOG_TOTAL = 162
+# vuoro-workspace 0.1.3 adds two knowledge reads and extends five knowledge descriptors.
+CATALOG_REVISION = '2059f7cbde940b6f344def2096dbe2cdcfc3676e455bbd440ef666269aa236ef'
+CATALOG_TOTAL = 164
 INBOX_OPERATIONS = ('work.agent.register-v1', 'work.agent.observe-v1', 'work.agent.retire-v1',
                     'work.agent.list-v1', 'work.agent.describe-v1', 'work.message.send-v1',
                     'work.message.read-v1', 'work.message.status-v1', 'work.message.receipt-v1',
@@ -390,7 +391,7 @@ def test_actual_old_closure_refusal_explicit35_cli_migration_and_runtime_ddl_den
         response = client.get('/api/meta/v1/handshake', headers={'X-Vuoro-Client-Protocol': '1'})
         assert response.status_code == 200, response.json()
         handshake = response.json()
-        assert handshake['service_version'] == '0.1.117' and handshake['compatibility']['state'] == 'compatible'
+        assert handshake['service_version'] == '0.1.118' and handshake['compatibility']['state'] == 'compatible'
         assert all(x['state'] == 'compatible' for x in handshake['compatibility']['domains'].values())
         catalog = client.get('/api/catalog/v1', headers={'X-Vuoro-Client-Protocol': '1'}).json()
         assert len(catalog['operations']) == CATALOG_TOTAL
