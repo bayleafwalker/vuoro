@@ -88,7 +88,8 @@ Changed sources, missing bytes and the index are explicit:
 Kinds of context: `item_create` and `revision_draft` take an optional `context`
 declaration. `context()` says which records govern, inform or no longer apply,
 and what a deletion leaves behind. `affected()` lists what rests on a corrected
-record. A kind never grants anything. The rules are in
+record. `search`, `read` and `download` carry the short form as `in_force`:
+approved text is not always in force. A kind never grants anything. The rules are in
 [`knowledge-workspace-composition.md`](../../docs/architecture/knowledge-workspace-composition.md#kinds-of-context-vuoro2674).
 
 ## Migrations

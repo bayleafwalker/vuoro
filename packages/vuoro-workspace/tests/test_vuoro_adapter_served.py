@@ -50,7 +50,7 @@ EVERY = ("knowledge:read", "knowledge:contribute", "knowledge:review", "knowledg
 
 #: Pinned so any change to a knowledge operation's served contract is a
 #: deliberate, reviewed catalog revision change.
-KNOWLEDGE_CATALOG_REVISION = "0caa439c10f823cd8aea0857739e4a65d2c25a122ef00e98e0b8de749f6ef588"
+KNOWLEDGE_CATALOG_REVISION = "67b5eda3fe61842c701b6ac24173b7718f00bc0bfb04fc6d13cb90b4d44d0a96"
 EXPECTED_OPERATIONS = {
     "knowledge.workspace.identity-v1": ("knowledge:read", "read", "not-allowed"),
     "knowledge.workspace.create-v1": ("knowledge:admin", "write", "required"),

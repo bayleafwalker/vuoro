@@ -204,6 +204,53 @@ _FINALIZE_RESULT = {
 }
 _FINALIZE_REQUIRED = ("artifact_id", "version_id", "processing_state", "review_state", "extraction_state",
                       "sha256", "size", "media_type", "reject_reasons")
+_NULLABLE_STRING = {"type": ["string", "null"]}
+_REPLACEMENT = {
+    "type": "object",
+    "properties": {"record": {"enum": ["item", "artifact"]}, "id": _ULID, "version_id": _ULID,
+                   "deleted": {"type": "boolean"}},
+    "required": ["record", "id", "version_id", "deleted"],
+    "additionalProperties": False,
+}
+_CONTEXT_FIELDS = {
+    "record": {"enum": ["item", "artifact", None]},
+    "id": _NULLABLE_ULID,
+    "version_id": _NULLABLE_ULID,
+    "title": _NULLABLE_STRING,
+    "content_sha256": _NULLABLE_STRING,
+    # Null where the record is deleted or not available: withheld, not unknown.
+    "kind": {"enum": [*C.KINDS, C.UNKNOWN, None]},
+    # dropped: an earlier published revision declared a kind and this one does not.
+    # conflicting: the item was published with two kinds, so neither counts.
+    "declaration": {"enum": [*C.DECLARATION_STATES, None]},
+    "dropped_kind": {"enum": [*C.KINDS, None]},
+    "basis": {"enum": [*C.BASES, None]},
+    "authority": {"type": ["object", "null"]},
+    "expires_at": _NULLABLE_STRING,
+    "expiry": {"enum": ["not-stated", "none", "active", "expired", None]},
+    "state": {"enum": list(C.STATES)},
+    "use": {"enum": ["governs", "informs", "none"]},
+    "superseded_by": {"oneOf": [_REPLACEMENT, {"type": "null"}]},
+    "claimed_superseded_by": {"type": "array", "items": _REPLACEMENT, "maxItems": C.MAX_CLAIMS},
+    "claims_truncated": {"type": "boolean"},
+    "basis_changed": {"type": ["boolean", "null"]},
+    "deleted_at": _NULLABLE_STRING,
+}
+
+
+def _nested(properties: Mapping[str, Any]) -> dict[str, Any]:
+    return {"type": "object", "properties": dict(properties), "required": list(properties),
+            "additionalProperties": False}
+
+
+def _context_record(**extra: Any) -> dict[str, Any]:
+    return _nested({**_CONTEXT_FIELDS, **extra})
+
+
+# Approved is not the same as in force: another record can have superseded it, or it can have expired.
+_IN_FORCE = _nested({k: _CONTEXT_FIELDS[k] for k in C.IN_FORCE})
+
+
 _READ_RESULT = {
     "workspace_id": _ULID,
     "item_id": _ULID,
@@ -222,6 +269,7 @@ _READ_RESULT = {
     "approved_revision_id": _NULLABLE_ULID,
     "sources_supplied": {"type": "boolean"},
     "relations": {"type": "array", "items": _STORED_RELATION},
+    "in_force": _IN_FORCE,
     "watermark": {"type": "integer", "minimum": 0},
 }
 _DOWNLOAD_RESULT = {
@@ -236,6 +284,7 @@ _DOWNLOAD_RESULT = {
     "processing_state": _PROCESSING,
     "extraction_state": _EXTRACTION,
     "relations": {"type": "array", "items": _STORED_RELATION},
+    "in_force": _IN_FORCE,
     "content_base64": {"type": "string", "contentEncoding": "base64"},
 }
 _SEARCH_HIT = {
@@ -249,49 +298,12 @@ _SEARCH_HIT = {
         "extraction_state": {"type": ["string", "null"]},
         "rank": {"type": "number"},
         "snippet": {"type": ["string", "null"]},
+        "in_force": _IN_FORCE,
     },
-    "required": ["kind", "id", "version_id", "title", "publication_state", "extraction_state", "rank", "snippet"],
+    "required": ["kind", "id", "version_id", "title", "publication_state", "extraction_state", "rank", "snippet",
+                 "in_force"],
     "additionalProperties": False,
 }
-_NULLABLE_STRING = {"type": ["string", "null"]}
-_REPLACEMENT = {
-    "type": "object",
-    "properties": {"record": {"enum": ["item", "artifact"]}, "id": _ULID, "version_id": _ULID,
-                   "deleted": {"type": "boolean"}},
-    "required": ["record", "id", "version_id", "deleted"],
-    "additionalProperties": False,
-}
-_CONTEXT_FIELDS = {
-    "record": {"enum": ["item", "artifact", None]},
-    "id": _NULLABLE_ULID,
-    "version_id": _NULLABLE_ULID,
-    "title": _NULLABLE_STRING,
-    "content_sha256": _NULLABLE_STRING,
-    # Null where the record is deleted or not available: withheld, not unknown.
-    "kind": {"enum": [*C.KINDS, C.UNKNOWN, None]},
-    "declaration": {"enum": ["declared", "missing", "invalid", None]},
-    "basis": {"enum": [*C.BASES, None]},
-    "authority": {"type": ["object", "null"]},
-    "expires_at": _NULLABLE_STRING,
-    "expiry": {"enum": ["not-stated", "none", "active", "expired", None]},
-    "state": {"enum": list(C.STATES)},
-    "use": {"enum": ["governs", "informs", "none"]},
-    "superseded_by": {"oneOf": [_REPLACEMENT, {"type": "null"}]},
-    "claimed_superseded_by": {"type": "array", "items": _REPLACEMENT},
-    "basis_changed": {"type": ["boolean", "null"]},
-    "deleted_at": _NULLABLE_STRING,
-}
-
-
-def _nested(properties: Mapping[str, Any]) -> dict[str, Any]:
-    return {"type": "object", "properties": dict(properties), "required": list(properties),
-            "additionalProperties": False}
-
-
-def _context_record(**extra: Any) -> dict[str, Any]:
-    return _nested({**_CONTEXT_FIELDS, **extra})
-
-
 _CHANGE = {
     "type": "object",
     "properties": {
@@ -510,6 +522,8 @@ _OPERATIONS: tuple[dict[str, Any], ...] = (
                                "subject": {"oneOf": [_context_record(), {"type": "null"}]},
                                "affected": {"type": "array", "items": _context_record(
                                    depth={"type": "integer", "minimum": 1},
+                                   item_current={"oneOf": [_nested({k: _CONTEXT_FIELDS[k] for k in C.ITEM_CURRENT}),
+                                                           {"type": "null"}]},
                                    via=_nested({"relation": {"enum": [*C.DEPENDENCE_KINDS, "authority"]},
                                                 "direction": {"enum": ["names", "named-by"]},
                                                 "version_id": _NULLABLE_ULID}))},

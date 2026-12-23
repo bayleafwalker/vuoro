@@ -159,31 +159,61 @@ Every id asked for gets an entry:
 | `not-available`: absent, or not visible to this caller | `none` |
 
 A record is superseded by a newer approved revision of its item, or by a
-published record that declares `supersedes` on it. The second case holds even
-after the superseding record is edited or deleted; only a new approved revision
-brings the old record back. A declared record gives way only to its own kind,
-and a stated one never to an inference. Any other claim is listed in
-`claimed_superseded_by`, and the record stays in force. `basis_changed` is true
-when a version the record names is superseded, expired or deleted. It does not
-suspend the record: that is a reviewer's decision. It is null when only Git can
-answer.
+published record that declares `supersedes` on it. In the second case every
+version created before that replacement was first approved stays superseded,
+in whatever order the approvals happen, and also after the replacement is
+edited or deleted. Only a revision created later and then approved brings the
+record back. An edit of the replacement that restates the relation to the same
+version does not undo that; to replace the record again, supersede its new
+version. A declared record gives way only to its own kind, and a stated one
+never to an inference. Any other claim is listed once per claiming record in
+`claimed_superseded_by`, at most 10 with `claims_truncated` when cut, and the
+record stays in force. `superseded_by` can be null on a superseded record in an
+imported workspace, when the replacement was deleted at the source.
 
-`workspace.search` and `item.read` keep their meaning. They return approved
-text and do not say whether another item superseded it, or whether it expired.
-Pass the ids they return to `workspace.context` before acting on them.
+`basis_changed` is true when a published version the record rests on is
+superseded, expired or deleted. It does not suspend the record: that is a
+reviewer's decision. It is null when only Git can answer.
+
+**On approved text.** Every `workspace.search` hit, `item.read` and
+`artifact.download` result carries `in_force`: `kind`, `declaration`,
+`dropped_kind`, `state`, `use` and `superseded_by`, with the meaning above.
+Their other fields are unchanged, so `publication_state: approved` still means
+reviewed, not in force. Check `in_force.use`.
+
+**Declaration.** `declaration` says how the kind was found:
+
+| Value | Meaning |
+| --- | --- |
+| `declared` | one valid declaration |
+| `missing` | none, and none earlier on this item |
+| `dropped` | none, but an earlier published revision had one; `dropped_kind` names it |
+| `conflicting` | the item was published with another kind, so this declaration does not count |
+| `invalid` | present but not valid |
+
+Everything but `declared` reads as kind `unknown` and never governs. A revision
+without `context` is accepted on a declared item, because a client that does
+not know the field could otherwise no longer edit it. The reviewer sees
+`dropped` when reading the proposed revision, before approving it.
 
 **A kind is not a permission.** Authorization reads the credential and the
 membership row, never a record. Both answers carry `confers_authority: false`.
 An item keeps the kind it was published with, so an approved preference cannot
 become a decision by revision. Record the decision as a new item, with its own
-authority and review.
+authority and review. An older release, or a bundle, can have stored such a
+change; it then reads as `conflicting`, neither kind counts, it lifts no other
+record, and import warns `conflicting-kinds`.
 
 **Affected records.** `workspace.affected` takes an item, an artifact, a
 repository document (`repository`, `path`) or an external authority (`owner`,
 `ref`). It follows `derived_from`, `cites` and `supports` for up to 5 levels
 (default 3) and 200 records (default 50). It follows `supports` in both
 directions, because the contract never fixed which end rests on the other;
-`via.direction` says which it was. Decisions in force come first at each level.
+`via.direction` says which it was. A dependent is the exact version that names
+the source. Relations are not inherited by the next revision, so
+`item_current` adds the state of the item's current version, which can govern
+without naming the source. Items whose current version is a decision come first
+at each level.
 `truncated_by` is `limit` or `depth` when there is more. Records the caller may
 not see are neither shown nor followed.
 
@@ -191,7 +221,9 @@ not see are neither shown nor followed.
 is answered with its identifiers and deletion time only, and the answer's
 `retention` list says what remains, who can see it and why. In short: nothing is
 purged and no age limit is enforced. The content stays in the database and
-object store, out of reach of every operation. The feed keeps identifiers. The
+object store, out of reach of every operation. Only the bytes of rejected or
+expired artifact versions can go, through reconcile with `delete_orphans`. The
+feed keeps identifiers, including those in the payload of proposal events. The
 audit rows stay, with their original detail, for accountability and because
 deletion recovery compares them. The 30-day purge and the one-year audit period
 in the Phase 0 plan are proposals, not behaviour.
@@ -203,8 +235,9 @@ workspace's `origin`, so a copy does not put a superseded rule back in force. A
 release before this one ignores both keys, but it also has no operation that
 says a record governs.
 A bundle exported by an older release has no `context`. Importing one puts a
-rule back in force if the record that superseded it had been deleted, so export
-again with this release first.
+rule back in force if the record that superseded it had been deleted. If such a
+bundle lists tombstones, the import result's `warnings` says
+`supersession-not-recorded`; export again with this release.
 
 **Support and rollback.** The schema stays at version 1. An older service reads
 and exports declared records normally and shows the declaration as an ordinary

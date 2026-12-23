@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING, Any
 from psycopg.types.json import Jsonb
 
 from . import errors as E
-from .context import RETENTION, export_context
+from .context import RETENTION, export_context, import_warnings
 from .errors import WorkspaceError
 from .extraction import extract
 from .ids import is_ulid, new_ulid, normalize, request_digest
@@ -469,7 +469,7 @@ def import_workspace(store: "WorkspaceStore", p: "Principal", src: str, *, name:
         store._emit(cur, ws, p.principal_id, "workspace.imported", "workspace", ws, visibility="published",
                     payload={"source_workspace_id": origin["source_workspace_id"],
                              "snapshot_seq": origin["snapshot_seq"]})
-        return {"workspace_id": ws, "origin": origin, "origin_map": mapping,
+        return {"workspace_id": ws, "origin": origin, "origin_map": mapping, "warnings": import_warnings(manifest),
                 "counts": {k: len(v) for k, v in mapping.items()}}
 
     pending: list[tuple[str, bytes]] = []

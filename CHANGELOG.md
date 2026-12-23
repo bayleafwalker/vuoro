@@ -13,7 +13,11 @@ recorded here.
   `knowledge.workspace.context-v1` says which records are in force and why the
   others are not, and explains what a deletion leaves behind;
   `knowledge.workspace.affected-v1` lists what rests on a corrected record,
-  within stated bounds. Existing records read as kind `unknown`. Export and
+  within stated bounds. Every `knowledge.workspace.search-v1` hit,
+  `knowledge.item.read-v1` and `knowledge.artifact.download-v1` result gains
+  `in_force`, because approved text can be superseded by another record or
+  expired. Existing records read as kind `unknown`. Import results gain
+  `warnings`. Export and
   import keep a rule superseded when the record that superseded it was deleted.
   There is no schema migration. The catalog revision changes when a service
   release pins this Workspace.

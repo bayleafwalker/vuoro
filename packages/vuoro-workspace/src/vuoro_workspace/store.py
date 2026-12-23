@@ -461,7 +461,7 @@ class WorkspaceStore:
 
         def run(cur: Any, _: Access | None) -> dict[str, Any]:
             item = self._item_for_update(cur, ws, item_id)
-            C.refuse_kind_change(cur, item_id, sources)
+            C.refuse_kind_change(cur, ws, item_id, sources)
             parent = parent_revision_id or item["approved_revision_id"]
             if parent_revision_id is not None:
                 cur.execute("SELECT 1 FROM knowledge_revision WHERE revision_id = %s AND item_id = %s AND workspace_id = %s",
@@ -552,7 +552,7 @@ class WorkspaceStore:
                     expected_base_revision_id=prop["expected_base_revision_id"], current_revision_id=current,
                     current_revision=normalize(self._revision_row(cur, current)) if current else None,
                 )
-            C.refuse_kind_change(cur, prop["item_id"], prop["revision_sources"])
+            C.refuse_kind_change(cur, ws, prop["item_id"], prop["revision_sources"])
             if current:
                 cur.execute("UPDATE knowledge_revision SET state = 'superseded' WHERE revision_id = %s", (current,))
             cur.execute("UPDATE knowledge_revision SET state = 'approved', reviewed_by = %s, reviewed_at = %s "
@@ -864,6 +864,7 @@ class WorkspaceStore:
     def read(self, p: Principal, ws: str, item_id: str, version: str = "latest-approved") -> dict[str, Any]:
         """Read an exact revision or ``latest-approved``; unavailable is always ``not-found``."""
         with self.conn.transaction(), self.conn.cursor() as cur:
+            cur.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
             access = self._authorize(cur, p, ws, READ)
             cur.execute("SELECT * FROM knowledge_item WHERE item_id = %s AND workspace_id = %s AND deleted_at IS NULL",
                         (item_id, ws))
@@ -879,11 +880,12 @@ class WorkspaceStore:
             if rev["state"] not in ("approved", "superseded") and not access.can(CONTRIBUTE):
                 raise WorkspaceError(E.NOT_FOUND, "revision not available")
             relations = self._visible_relations(cur, ws, access, "revision", revision_id)
+            in_force = C.in_force(cur, ws, [revision_id], self.now(), access.can(CONTRIBUTE))[revision_id]
             watermark = self._visible_watermark(cur, ws, access)
         return normalize({
             **rev, "workspace_id": ws, "publication_state": rev["state"],
             "approved_revision_id": item["approved_revision_id"], "sources_supplied": True,
-            "relations": relations, "watermark": watermark,
+            "relations": relations, "in_force": in_force, "watermark": watermark,
         })
 
     def _visible_relations(self, cur: Any, ws: str, access: Access, source_kind: str, source_id: str) -> list[dict[str, Any]]:
@@ -928,6 +930,7 @@ class WorkspaceStore:
         rendered inline.
         """
         with self.conn.transaction(), self.conn.cursor() as cur:
+            cur.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
             access = self._authorize(cur, p, ws, READ)
             cur.execute("SELECT * FROM artifact WHERE artifact_id = %s AND workspace_id = %s AND deleted_at IS NULL",
                         (artifact_id, ws))
@@ -939,6 +942,7 @@ class WorkspaceStore:
                         (version_id, artifact_id, ws))
             row = cur.fetchone()
             relations = self._visible_relations(cur, ws, access, "artifact_version", version_id) if row else []
+            in_force = C.in_force(cur, ws, [version_id], self.now(), access.can(CONTRIBUTE)) if row else {}
         if row is None or row["processing_state"] != "ready":
             raise WorkspaceError(E.NOT_FOUND, "version not available")
         if row["review_state"] != "approved" and not access.can(CONTRIBUTE):
@@ -956,7 +960,7 @@ class WorkspaceStore:
             "content_disposition": "attachment",
             "size": row["size_bytes"], "sha256": row["sha256"], "review_state": row["review_state"],
             "processing_state": row["processing_state"], "extraction_state": row["extraction_state"],
-            "relations": relations, "data": data,
+            "relations": relations, "in_force": in_force[version_id], "data": data,
         }
 
     def search(self, p: Principal, ws: str, query: str, *, scope: str = "approved", limit: int = 20,
@@ -973,6 +977,7 @@ class WorkspaceStore:
             raise WorkspaceError(E.INVALID, "query must be non-empty")
         limit = max(1, min(int(limit), 100))
         with self.conn.transaction(), self.conn.cursor() as cur:
+            cur.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
             access = self._authorize(cur, p, ws, READ)
             working = access.can(CONTRIBUTE)
             # Contract §3.2: working and history scopes require contributor or higher.
@@ -1046,11 +1051,13 @@ class WorkspaceStore:
                 f"AND NOT EXISTS (SELECT 1 FROM extraction x WHERE x.version_id = v.version_id)) AS complete",
                 (ws, sorted(EXTRACTABLE_TYPES)))
             index_complete = cur.fetchone()["complete"]
+            in_force = C.in_force(cur, ws, [r["version_id"] for r in rows], self.now(), working)
             watermark = self._visible_watermark(cur, ws, access)
         results = [
             {"kind": r["kind"], "id": r["entity_id"], "version_id": r["version_id"], "title": r["title"],
              "publication_state": r["publication_state"], "extraction_state": r["extraction_state"],
-             "rank": float(r["rank"]), "snippet": r["snippet"]}
+             "rank": float(r["rank"]), "snippet": r["snippet"],
+             "in_force": in_force[r["version_id"]]}
             for r in rows
         ]
         return {"workspace_id": ws, "scope": scope, "results": results, "total": total,
