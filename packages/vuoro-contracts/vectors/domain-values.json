@@ -830,5 +830,29 @@
   "name": "base64-canonical-//9=",
   "valid": false,
   "value": "//9="
+ },
+ {
+  "type": "SafeInteger",
+  "name": "safe-integer-9007199254740991",
+  "valid": true,
+  "value": 9007199254740991
+ },
+ {
+  "type": "SafeInteger",
+  "name": "safe-integer-9007199254740992",
+  "valid": false,
+  "value": 9007199254740992
+ },
+ {
+  "type": "SafeInteger",
+  "name": "safe-integer--9007199254740991",
+  "valid": true,
+  "value": -9007199254740991
+ },
+ {
+  "type": "SafeInteger",
+  "name": "safe-integer--9007199254740992",
+  "valid": false,
+  "value": -9007199254740992
  }
 ]
