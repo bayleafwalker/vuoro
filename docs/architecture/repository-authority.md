@@ -64,10 +64,17 @@ The same rule covers the other mounted files:
 
 To rename a repository, change `names`. To retire one, empty its `names` and remove
 its grants, but keep the row: the row is what stops its UUID and its stored work from
-being issued to another repository. To give an old name to a new repository, add a row
-with a new UUID and a new `owner_repo_id`. Changes take effect at the next service
-start. Results still show the storage key as `repo_id`, which differs from the current
-name after a rename.
+being issued to another repository. Changes take effect at the next service start.
+
+Results show the storage key as `repo_id`, which differs from the current name after a
+rename. Callers keep sending the name or UUID; the old key is refused. Startup refuses a
+name that is another row's `owner_repo_id`, because a caller that sent such a result's
+`repo_id` back would write to the wrong repository. So a new repository can take an old
+name only if no row uses it as its storage key. Otherwise serve it under another name or
+by UUID.
+
+Removing a grant does not revoke run tokens already issued under it. They work until they
+expire, or until the run delegation is revoked.
 
 ## Adopting the UUIDs repositories already assert
 
@@ -82,6 +89,8 @@ uv run python scripts/adopt_repository_authorities.py \
 Two worktrees of one repository assert the same pair and become one row. One name
 with two UUIDs, or one UUID on two repositories, is refused. A manifest without a UUID
 is reported on stderr and left out; the issuer mints one if the repository is served.
+The proposal uses the current name as `owner_repo_id`. For a repository renamed before
+adoption that is wrong: compare the keys with the stored rows before mounting.
 With `--issued
 authorities.json` the same command reports manifests that disagree with the map and
 exits with status 2. It repairs neither side.
@@ -96,7 +105,10 @@ Stored work is not touched in either direction.
   workspace, the mounted project binding and a database per tenant. Issuing UUIDs
   there needs the Cloud control plane to sign them.
 - **Audit operations** are deployment-wide. Without a map, anyone with audit read
-  authority sees receipts for every repository in that ledger.
+  authority sees receipts for every repository in that ledger. With or without one, the
+  ledger does not tie an `origin_stream_id` to a repository or a principal: anyone with
+  submit authority who knows a stream's identifier can append to it, which makes the real
+  producer's next sequence conflict. Give submit authority only to trusted producers.
 - **Knowledge workspace operations** are authorized by collection membership, not by
   repository.
 - The service passes no envelope `repo_id` to an owner on these operations, because

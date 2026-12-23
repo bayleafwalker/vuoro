@@ -722,7 +722,8 @@ def load_identities(
             except RepositoryAuthorityError as error:
                 raise CompositionError(f"identity registry: {error}") from error
             # Audit reads have no repository filter, so they show every issued
-            # repository's receipts. Submitting one reads nothing back but itself.
+            # repository's receipts. Submitting needs no such grant, although the
+            # ledger does not tie a stream to a repository either; see the doc.
             if (
                 any(a.startswith("audit") and a != "audit.observation.submit" for a in authorities)
                 and repo_ids != repository_authorities.all_owner_repo_ids

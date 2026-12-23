@@ -66,9 +66,10 @@ def main(argv: list[str] | None = None) -> int:
                 for name, uuid in asserted
             ],
         }
-        # One name with two UUIDs, or one UUID on two repositories, is refused here.
-        RepositoryAuthorities.from_dict(proposal, environment=options.environment)
         if options.issued is None:
+            # One name with two UUIDs, or one UUID on two repositories, is refused
+            # here. Against an issued map the same disagreement is drift to report.
+            RepositoryAuthorities.from_dict(proposal, environment=options.environment)
             json.dump(proposal, sys.stdout, indent=2)
             print()
             return 0
@@ -83,7 +84,7 @@ def main(argv: list[str] | None = None) -> int:
     for name, uuid in asserted:
         authority = issued.route(name)
         if authority is None:
-            print(f"{name}: not issued (manifest asserts {uuid})")
+            print(f"{name}: not an issued name (manifest asserts {uuid})")
         elif authority.authority_repo_uuid != uuid:
             print(f"{name}: issued {authority.authority_repo_uuid}, manifest asserts {uuid}")
         else:

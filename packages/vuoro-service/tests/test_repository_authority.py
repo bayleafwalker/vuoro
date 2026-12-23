@@ -15,6 +15,7 @@ from vuoro_service.composition import (
     CompositionError,
     _load_work_resource_observation_authorizer,
     _repository_authorities_for_composition,
+    create_composed_app,
     load_identities,
     load_repository_authorities,
 )
@@ -115,17 +116,25 @@ def test_each_principal_reaches_only_its_issued_repository(tmp_path) -> None:
     assert len(invoke.calls) == before
 
 
-def test_rename_keeps_grant_and_rows_and_reused_name_inherits_neither(tmp_path) -> None:
-    renamed = _map((A, "repo-a", ["new-name"]), (B, "repo-a-2", ["repo-a"]))
+def test_rename_keeps_grant_and_rows_and_the_storage_key_routes_nowhere(tmp_path) -> None:
+    renamed = _map((A, "repo-a", ["new-name"]), (B, "key-b", ["repo-b"]))
     invoke = _client(tmp_path, renamed)
 
     assert invoke(TOKEN_A, "new-name").json()["result"] == {"repo_id": "repo-a", "authority": A}
-    # The old name now belongs to another repository: its principal gets its own
-    # rows, and the original principal gets a refusal instead of the wrong ones.
-    assert invoke(TOKEN_B, "repo-a").json()["result"] == {"repo_id": "repo-a-2", "authority": B}
-    assert invoke(TOKEN_A, "repo-a").status_code == 403
-    # A storage key is not a route once it stops being a name.
-    assert invoke(TOKEN_B, "repo-a-2").status_code == 403
+    # The result's repo_id is the storage key. Sent back, it is refused; it never
+    # reaches another repository, because no map can give it to one as a name.
+    for token, key in ((TOKEN_A, "repo-a"), (TOKEN_B, "repo-a"), (TOKEN_B, "key-b")):
+        assert invoke(token, key).status_code == 403
+    for names in (["new-name"], []):
+        with pytest.raises(RepositoryAuthorityError, match="another authority's owner_repo_id"):
+            RepositoryAuthorities.from_dict(
+                _map((A, "repo-a", names), (B, "key-b", ["repo-a"])), environment="test")
+
+
+def test_a_freed_name_that_is_no_storage_key_can_move_and_carries_no_grant(tmp_path) -> None:
+    invoke = _client(tmp_path, _map((A, "key-a", ["new-name"]), (B, "key-b", ["old-name"])))
+    assert invoke(TOKEN_B, "old-name").json()["result"] == {"repo_id": "key-b", "authority": B}
+    assert invoke(TOKEN_A, "old-name").status_code == 403
 
 
 def test_unscoped_operation_never_receives_an_unchecked_repository(tmp_path) -> None:
@@ -226,8 +235,8 @@ def test_composition_loads_the_map_only_for_operator_issued_identities(tmp_path)
 def test_retired_row_routes_no_name_and_still_reserves_its_uuid_and_rows() -> None:
     retired = (A, "repo-a", [])
     authorities = RepositoryAuthorities.from_dict(
-        _map(retired, (B, "repo-b", ["repo-a"])), environment="test")
-    assert authorities.route("repo-a").owner_repo_id == "repo-b"
+        _map(retired, (B, "repo-b", ["repo-b"])), environment="test")
+    assert authorities.route("repo-a") is None
     for reuse in ((A, "other", ["x"]), (B, "repo-a", ["x"])):
         with pytest.raises(RepositoryAuthorityError, match="unique"):
             RepositoryAuthorities.from_dict(_map(retired, reuse), environment="test")
@@ -265,3 +274,26 @@ def test_observer_policy_must_name_issued_storage_keys(tmp_path) -> None:
         else:
             with pytest.raises(CompositionError, match="not issued"):
                 _load_work_resource_observation_authorizer(path, repository_authorities=authorities)
+
+
+def test_composition_wires_the_map_into_the_gateway_and_observer_checks(tmp_path, monkeypatch) -> None:
+    from vuoro_service import composition
+
+    monkeypatch.setattr(composition.CompositionManifest, "load", lambda _path: object())
+    monkeypatch.setattr(composition, "verify_adapter_artifacts", lambda *_: None)
+    monkeypatch.setattr(composition, "verify_installed_composition", lambda *_: None)
+    authorities, observers = tmp_path / "map.json", tmp_path / "observers.json"
+    authorities.write_text(json.dumps(TWO))
+    observers.write_text(json.dumps({"schema_version": "vuoro-work-resource-observers/v1",
+                                     "grants": [{"actor": "a", "repo_ids": ["unissued"]}]}))
+    environ = {
+        "VUORO_ENVIRONMENT_NAME": "test", "VUORO_ENVIRONMENT_CLASS": "development",
+        "VUORO_COMPOSITION_MANIFEST": "unused", "VUORO_ADAPTER_WHEEL_DIR": "unused",
+        "VUORO_INSTALLED_COMPOSITION_PATH": "unused",
+        "VUORO_WORK_RESOURCE_OBSERVERS_FILE": str(observers),
+        "VUORO_REPOSITORY_AUTHORITIES_FILE": str(authorities),
+    }
+    with pytest.raises(CompositionError, match="observation policy names a storage key"):
+        create_composed_app(environ=environ)
+    with pytest.raises(CompositionError, match="gateway assertion identity mode"):
+        create_composed_app(environ={**environ, "VUORO_GATEWAY_PUBLIC_KEY_FILE": "/unused"})

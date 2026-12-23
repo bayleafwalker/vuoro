@@ -591,7 +591,7 @@ def test_actual_old_closure_refusal_explicit35_cli_migration_and_runtime_ddl_den
     # The composed service applies a mounted authority map end to end: grants name
     # UUIDs, callers use a current name, and rows keep the original storage key.
     authority = {key: str(uuid.uuid4()) for key in ('agentops', 'other', 'vuoro', 'sprintctl', 'kctl', 'actionq')}
-    names = {key: [key] for key in authority} | {'agentops': ['renamed'], 'other': ['agentops']}
+    names = {key: [key] for key in authority} | {'agentops': ['renamed']}
     authority_map = tmp_path / 'authorities.json'
     authority_map.write_text(json.dumps({
         'schema_version': 'vuoro-repository-authorities/v1', 'environment': 'schema28-fixture',

@@ -65,5 +65,9 @@ def test_reports_drift_from_the_issued_map_without_changing_it(tmp_path, capsys)
     assert main([*command, moved]) == 2
     assert f"issued {A}, manifest asserts {B}" in capsys.readouterr().out
     assert main([*command, unknown]) == 2
-    assert "not issued" in capsys.readouterr().out
+    assert "not an issued name" in capsys.readouterr().out
+    # A worktree that predates a rename disagrees with the current one.
+    both = [_manifest(tmp_path / "three", "alpha", B), _manifest(tmp_path / "three", "beta", B)]
+    assert main([*command, alpha, *both]) == 2
+    assert len(capsys.readouterr().out.splitlines()) == 2
     assert issued.read_bytes() == before

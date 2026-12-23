@@ -77,6 +77,10 @@ class RepositoryAuthorities:
             self._by_uuid[authority.authority_repo_uuid] = authority
             self._by_name.update(dict.fromkeys(authority.names, authority))
             owners.add(authority.owner_repo_id)
+        # Results carry the storage key as repo_id. If that key were another
+        # repository's name, a caller sending it back would reach the wrong one.
+        if any(row.owner_repo_id != name and name in owners for name, row in self._by_name.items()):
+            raise RepositoryAuthorityError("a repository name may not be another authority's owner_repo_id")
         if not self._by_uuid:
             raise RepositoryAuthorityError("at least one repository authority is required")
 
@@ -122,8 +126,8 @@ class RepositoryAuthorities:
     def route(self, reference: str) -> RepositoryAuthority | None:
         """Find the authority a caller names by UUID or current name.
 
-        Routing is not authorization. The storage key is deliberately not
-        accepted: after a rename it may be another repository's name.
+        Routing is not authorization. A storage key that is no longer a name
+        is not accepted.
         """
 
         return self._by_uuid.get(reference) or self._by_name.get(reference)
