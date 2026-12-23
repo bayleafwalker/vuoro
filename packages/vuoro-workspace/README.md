@@ -19,7 +19,7 @@ and versioned artifacts, with publication state, held in the PostgreSQL
   resolved by `vuoro-knowledge`. A workspace item may *cite* a repository
   document (`repository_document` relation with repository, commit and path);
   it never writes or mirrors one.
-- **Vuoro adapter (P1b):** `vuoro_workspace.vuoro_adapter` registers 18
+- **Vuoro adapter (P1b):** `vuoro_workspace.vuoro_adapter` registers 21
   `knowledge.*-v1` operations; composition, configuration and the release/pin
   follow-up are in
   [`docs/architecture/knowledge-workspace-composition.md`](../../docs/architecture/knowledge-workspace-composition.md).
@@ -47,7 +47,7 @@ Operations (`WorkspaceStore` methods): `workspace_create`, `member_set`,
 `item_create`, `revision_draft`, `proposal_submit`, `proposal_review`,
 `proposal_withdraw`, `artifact_begin`, `artifact_upload` (Phase 1 transfer
 step through the store API), `artifact_finalize`, `artifact_review`, `read`,
-`download`, `search` (`approved`; `working` | `history` need contributor+), `changes_since`,
+`download`, `context`, `affected`, `search` (`approved`; `working` | `history` need contributor+), `changes_since`,
 `delete`, `export`, `import_bundle`, `reconcile`, `rebuild_index`. Mutations accept an
 `idempotency_key` (`^[A-Za-z0-9._:-]{8,128}$`).
 
@@ -84,6 +84,13 @@ Changed sources, missing bytes and the index are explicit:
 - After a delete, `changes_since` keeps the identifiers of earlier events and
   returns their payload as `{}`. The stored event, outbox and audit rows are
   unchanged, because deletion recovery compares them.
+
+Kinds of context: `item_create` and `revision_draft` take an optional `context`
+declaration. `context()` says which records govern, inform or no longer apply,
+and what a deletion leaves behind. `affected()` lists what rests on a corrected
+record. `search`, `read` and `download` carry the short form as `in_force`:
+approved text is not always in force. A kind never grants anything. The rules are in
+[`knowledge-workspace-composition.md`](../../docs/architecture/knowledge-workspace-composition.md#kinds-of-context-vuoro2674).
 
 ## Migrations
 

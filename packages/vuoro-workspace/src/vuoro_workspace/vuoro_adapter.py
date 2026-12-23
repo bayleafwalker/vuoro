@@ -54,6 +54,7 @@ from typing import Any, NoReturn
 from vuoro_adapter_kit import SCHEMA_FEATURES as _ADAPTER_SCHEMA_FEATURES
 from vuoro_adapter_kit import object_schema
 
+from . import context as C
 from . import errors as E
 from .errors import WorkspaceError
 from .ids import normalize
@@ -134,6 +135,31 @@ _RELATION = {
 }
 _RELATIONS = {"type": "array", "items": _RELATION, "maxItems": 100}
 _WS = {"workspace_id": _ULID}
+_CONTEXT = {
+    "type": "object",
+    "description": "What kind of statement this revision is. Omit it if that is not known. It grants nothing.",
+    "properties": {
+        "kind": {"enum": list(C.KINDS)},
+        "basis": {"enum": list(C.BASES),
+                  "description": "stated by the named authority, or inferred. A standing_decision and a "
+                                 "creative_canon must be stated."},
+        "authority": {
+            "type": "object",
+            "description": "Where the original lives. Required when basis is stated.",
+            "properties": {
+                "owner": {"type": "string", "minLength": 1, "maxLength": 200},
+                "ref": {"type": "string", "minLength": 1, "maxLength": 1000},
+                "revision": {"type": "string", "minLength": 1, "maxLength": 200},
+            },
+            "required": ["owner", "ref"],
+            "additionalProperties": False,
+        },
+        "expires_at": {"type": ["string", "null"], "maxLength": 64,
+                       "description": "The expiry the authority set; null if it set none. Omit it if not known."},
+    },
+    "required": ["kind", "basis"],
+    "additionalProperties": False,
+}
 _PROCESSING = {"enum": ["reserved", "verifying", "ready", "rejected", "expired"]}
 _REVIEW = {"enum": ["unreviewed", "approved", "rejected"]}
 _EXTRACTION = {"enum": ["pending", "ready", "unsupported", "failed"]}
@@ -178,6 +204,53 @@ _FINALIZE_RESULT = {
 }
 _FINALIZE_REQUIRED = ("artifact_id", "version_id", "processing_state", "review_state", "extraction_state",
                       "sha256", "size", "media_type", "reject_reasons")
+_NULLABLE_STRING = {"type": ["string", "null"]}
+_REPLACEMENT = {
+    "type": "object",
+    "properties": {"record": {"enum": ["item", "artifact"]}, "id": _ULID, "version_id": _ULID,
+                   "deleted": {"type": "boolean"}},
+    "required": ["record", "id", "version_id", "deleted"],
+    "additionalProperties": False,
+}
+_CONTEXT_FIELDS = {
+    "record": {"enum": ["item", "artifact", None]},
+    "id": _NULLABLE_ULID,
+    "version_id": _NULLABLE_ULID,
+    "title": _NULLABLE_STRING,
+    "content_sha256": _NULLABLE_STRING,
+    # Null where the record is deleted or not available: withheld, not unknown.
+    "kind": {"enum": [*C.KINDS, C.UNKNOWN, None]},
+    # dropped: an earlier published revision declared a kind and this one does not.
+    # conflicting: the item was published with two kinds, so neither counts.
+    "declaration": {"enum": [*C.DECLARATION_STATES, None]},
+    "dropped_kind": {"enum": [*C.KINDS, None]},
+    "basis": {"enum": [*C.BASES, None]},
+    "authority": {"type": ["object", "null"]},
+    "expires_at": _NULLABLE_STRING,
+    "expiry": {"enum": ["not-stated", "none", "active", "expired", None]},
+    "state": {"enum": list(C.STATES)},
+    "use": {"enum": ["governs", "informs", "none"]},
+    "superseded_by": {"oneOf": [_REPLACEMENT, {"type": "null"}]},
+    "claimed_superseded_by": {"type": "array", "items": _REPLACEMENT, "maxItems": C.MAX_CLAIMS},
+    "claims_truncated": {"type": "boolean"},
+    "basis_changed": {"type": ["boolean", "null"]},
+    "deleted_at": _NULLABLE_STRING,
+}
+
+
+def _nested(properties: Mapping[str, Any]) -> dict[str, Any]:
+    return {"type": "object", "properties": dict(properties), "required": list(properties),
+            "additionalProperties": False}
+
+
+def _context_record(**extra: Any) -> dict[str, Any]:
+    return _nested({**_CONTEXT_FIELDS, **extra})
+
+
+# Approved is not the same as in force: another record can have superseded it, or it can have expired.
+_IN_FORCE = _nested({k: _CONTEXT_FIELDS[k] for k in C.IN_FORCE})
+
+
 _READ_RESULT = {
     "workspace_id": _ULID,
     "item_id": _ULID,
@@ -196,6 +269,7 @@ _READ_RESULT = {
     "approved_revision_id": _NULLABLE_ULID,
     "sources_supplied": {"type": "boolean"},
     "relations": {"type": "array", "items": _STORED_RELATION},
+    "in_force": _IN_FORCE,
     "watermark": {"type": "integer", "minimum": 0},
 }
 _DOWNLOAD_RESULT = {
@@ -210,6 +284,7 @@ _DOWNLOAD_RESULT = {
     "processing_state": _PROCESSING,
     "extraction_state": _EXTRACTION,
     "relations": {"type": "array", "items": _STORED_RELATION},
+    "in_force": _IN_FORCE,
     "content_base64": {"type": "string", "contentEncoding": "base64"},
 }
 _SEARCH_HIT = {
@@ -223,8 +298,10 @@ _SEARCH_HIT = {
         "extraction_state": {"type": ["string", "null"]},
         "rank": {"type": "number"},
         "snippet": {"type": ["string", "null"]},
+        "in_force": _IN_FORCE,
     },
-    "required": ["kind", "id", "version_id", "title", "publication_state", "extraction_state", "rank", "snippet"],
+    "required": ["kind", "id", "version_id", "title", "publication_state", "extraction_state", "rank", "snippet",
+                 "in_force"],
     "additionalProperties": False,
 }
 _CHANGE = {
@@ -300,14 +377,15 @@ _OPERATIONS: tuple[dict[str, Any], ...] = (
     _spec(
         "knowledge.item.create-v1", authority=CONTRIBUTE, semantics=_W, idempotency="required",
         input_schema=_obj({**_WS, "title": _TEXT, "body_md": _BODY, "sources": _SOURCES,
-                           "relations": _RELATIONS}, ("workspace_id", "title", "body_md")),
+                           "relations": _RELATIONS, "context": _CONTEXT}, ("workspace_id", "title", "body_md")),
         result_schema=_result({"item_id": _ULID, "revision_id": _ULID, "state": {"const": "draft"}}),
         handler="item_create",
     ),
     _spec(
         "knowledge.revision.draft-v1", authority=CONTRIBUTE, semantics=_W, idempotency="required",
         input_schema=_obj({**_WS, "item_id": _ULID, "title": _TEXT, "body_md": _BODY,
-                           "parent_revision_id": _NULLABLE_ULID, "sources": _SOURCES, "relations": _RELATIONS},
+                           "parent_revision_id": _NULLABLE_ULID, "sources": _SOURCES, "relations": _RELATIONS,
+                           "context": _CONTEXT},
                           ("workspace_id", "item_id", "title", "body_md")),
         result_schema=_result({"item_id": _ULID, "revision_id": _ULID, "parent_revision_id": _NULLABLE_ULID,
                                "state": {"const": "draft"}}),
@@ -416,6 +494,42 @@ _OPERATIONS: tuple[dict[str, Any], ...] = (
                                "cursor": {"type": "string"}, "has_more": {"type": "boolean"},
                                "watermark": {"type": "integer", "minimum": 0}}),
         handler="workspace_changes",
+    ),
+    _spec(
+        "knowledge.workspace.context-v1", authority=READ, semantics=_R, idempotency="not-allowed",
+        input_schema=_obj({**_WS, "ids": {"type": "array", "items": _ULID, "minItems": 1, "maxItems": C.MAX_IDS},
+                           "kinds": {"type": "array", "items": {"enum": [*C.KINDS, C.UNKNOWN]}, "minItems": 1},
+                           "limit": {"type": "integer", "minimum": 1, "maximum": C.MAX_IDS}, "after": _ULID},
+                          ("workspace_id",)),
+        result_schema=_result({**_WS, "as_of": _TIMESTAMP, "watermark": {"type": "integer", "minimum": 0},
+                               "records": {"type": "array", "items": _context_record(requested_id=_ULID)},
+                               "filtered": {"type": "integer", "minimum": 0}, "truncated": {"type": "boolean"},
+                               "next_after": _NULLABLE_ULID, "confers_authority": {"const": False},
+                               "retention": {"type": "array", "items": {"type": "object"}}}),
+        handler="workspace_context",
+    ),
+    _spec(
+        "knowledge.workspace.affected-v1", authority=READ, semantics=_R, idempotency="not-allowed",
+        input_schema=_obj({**_WS, "target": {"oneOf": [
+            _nested({"kind": {"enum": ["item", "artifact"]}, "id": _ULID}),
+            _nested({"kind": {"const": "repository_document"}, "repository": _TEXT, "path": _TEXT}),
+            _nested({"kind": {"const": "authority"}, "owner": _TEXT, "ref": _TEXT})]},
+                           "depth": {"type": "integer", "minimum": 1, "maximum": C.MAX_DEPTH},
+                           "limit": {"type": "integer", "minimum": 1, "maximum": C.MAX_AFFECTED}},
+                          ("workspace_id", "target")),
+        result_schema=_result({**_WS, "as_of": _TIMESTAMP, "watermark": {"type": "integer", "minimum": 0},
+                               "target": {"type": "object"},
+                               "subject": {"oneOf": [_context_record(), {"type": "null"}]},
+                               "affected": {"type": "array", "items": _context_record(
+                                   depth={"type": "integer", "minimum": 1},
+                                   item_current={"oneOf": [_nested({k: _CONTEXT_FIELDS[k] for k in C.ITEM_CURRENT}),
+                                                           {"type": "null"}]},
+                                   via=_nested({"relation": {"enum": [*C.DEPENDENCE_KINDS, "authority"]},
+                                                "direction": {"enum": ["names", "named-by"]},
+                                                "version_id": _NULLABLE_ULID}))},
+                               "truncated": {"type": "boolean"}, "truncated_by": {"enum": ["limit", "depth", None]},
+                               "confers_authority": {"const": False}}),
+        handler="workspace_affected",
     ),
     _spec(
         "knowledge.item.delete-v1", authority=ADMIN, semantics=_W, idempotency="required",
@@ -796,13 +910,13 @@ class KnowledgeApplication:
     def item_create(self, a: dict[str, Any], ctx: Any) -> dict[str, Any]:
         return self._call(ctx, lambda s, p: s.item_create(
             p, a["workspace_id"], a["title"], a["body_md"], sources=a.get("sources", []),
-            relations=a.get("relations", []), idempotency_key=store_idempotency_key(ctx)))
+            relations=a.get("relations", []), context=a.get("context"), idempotency_key=store_idempotency_key(ctx)))
 
     def revision_draft(self, a: dict[str, Any], ctx: Any) -> dict[str, Any]:
         return self._call(ctx, lambda s, p: s.revision_draft(
             p, a["workspace_id"], a["item_id"], a["title"], a["body_md"],
             parent_revision_id=a.get("parent_revision_id"), sources=a.get("sources", []),
-            relations=a.get("relations", []), idempotency_key=store_idempotency_key(ctx)))
+            relations=a.get("relations", []), context=a.get("context"), idempotency_key=store_idempotency_key(ctx)))
 
     def proposal_submit(self, a: dict[str, Any], ctx: Any) -> dict[str, Any]:
         return self._call(ctx, lambda s, p: s.proposal_submit(
@@ -885,6 +999,15 @@ class KnowledgeApplication:
     def workspace_changes(self, a: dict[str, Any], ctx: Any) -> dict[str, Any]:
         return self._call(ctx, lambda s, p: s.changes_since(
             p, a["workspace_id"], a.get("cursor"), limit=a.get("limit", 100)))
+
+    def workspace_context(self, a: dict[str, Any], ctx: Any) -> dict[str, Any]:
+        return self._call(ctx, lambda s, p: s.context(
+            p, a["workspace_id"], ids=a.get("ids"), kinds=a.get("kinds"), limit=a.get("limit", 50),
+            after=a.get("after")))
+
+    def workspace_affected(self, a: dict[str, Any], ctx: Any) -> dict[str, Any]:
+        return self._call(ctx, lambda s, p: s.affected(
+            p, a["workspace_id"], a["target"], depth=a.get("depth", 3), limit=a.get("limit", 50)))
 
     def item_delete(self, a: dict[str, Any], ctx: Any) -> dict[str, Any]:
         return self._call(ctx, lambda s, p: s.delete(p, a["workspace_id"], "item", a["item_id"],

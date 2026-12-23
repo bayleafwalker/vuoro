@@ -5,6 +5,23 @@ recorded here.
 
 ## Unreleased
 
+- vuoro-workspace records can declare a kind of context: `preference`,
+  `standing_decision`, `observation`, `hypothesis`, `lesson` or
+  `creative_canon`, with its basis, original authority and expiry.
+  `knowledge.item.create-v1` and `knowledge.revision.draft-v1` accept an
+  optional `context`. Two new read operations need `knowledge:read`:
+  `knowledge.workspace.context-v1` says which records are in force and why the
+  others are not, and explains what a deletion leaves behind;
+  `knowledge.workspace.affected-v1` lists what rests on a corrected record,
+  within stated bounds. Every `knowledge.workspace.search-v1` hit,
+  `knowledge.item.read-v1` and `knowledge.artifact.download-v1` result gains
+  `in_force`, because approved text can be superseded by another record or
+  expired. Existing records read as kind `unknown`. Import results gain
+  `warnings`. Export and
+  import keep a rule superseded when the record that superseded it was deleted.
+  There is no schema migration. The catalog revision changes when a service
+  release pins this Workspace.
+
 - vuoro-knowledge `get --revision` always returns the commit's bytes, also from
   a dirty checkout, names the resolved commit and blob, and adds a
   `source-changed` notice when the checkout differs.

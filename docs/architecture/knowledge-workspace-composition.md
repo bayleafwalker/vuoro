@@ -30,7 +30,7 @@ records how the domain is bound, configured, migrated and released.
   (`composition.py`) and the fetch and attest scripts all refuse any
   manifest that does not pin exactly these three. The checked-in manifest
   pins the released `vuoro-workspace` 0.1.2 wheel (see "Release and pin").
-- **Operations.** There are 18 operations, `knowledge.<noun>.<verb>-v1`, none
+- **Operations.** Vuoro-service 0.1.96 served 18 operations, `knowledge.<noun>.<verb>-v1`, none
   of them repo-scoped:
 
   | Operation | Authority | Semantics | Idempotency |
@@ -45,7 +45,9 @@ records how the domain is bound, configured, migrated and released.
   This is the operation set of vuoro-service 0.1.96. Workspace 0.1.1 adds
   `workspace.identity`. Workspace 0.1.2 adds no operation. It returns
   `relations` from `artifact.download` and `target_changed` on every relation,
-  so the catalog revision changes. The operation counts and the revision of
+  so the catalog revision changes. The next Workspace release adds
+  `workspace.context` and `workspace.affected` (see "Kinds of context").
+  The operation counts and the revision of
   the pinned three-domain catalog are the constants in
   `scripts/validate_released_catalog_composition.py`, checked against the
   released wheels.
@@ -120,6 +122,132 @@ records how the domain is bound, configured, migrated and released.
   if it is dead. The pool also discards a connection after any non-domain
   failure. The store's schema check runs once, when a pooled connection is
   opened, not on every call.
+
+### Kinds of context (vuoro#2674)
+
+A revision can declare what kind of statement it is. New work asks
+`workspace.context` which records are in force, and `workspace.affected` what
+rests on a record that was corrected. Both are `knowledge:read`, take no
+idempotency key and change nothing.
+
+**Declaration.** `item.create` and `revision.draft` accept an optional
+`context`:
+
+| Field | Meaning |
+| --- | --- |
+| `kind` | `preference`, `standing_decision`, `observation`, `hypothesis`, `lesson` or `creative_canon` |
+| `basis` | `stated` by an authority, or `inferred`. A `standing_decision` and a `creative_canon` must be `stated` |
+| `authority` | `{owner, ref, revision?}`: where the original lives, for example `{sprintctl, vuoro#2674}`. Required when `stated` |
+| `expires_at` | the expiry the authority set; `null` if it set none; omitted if not known |
+
+The declaration is stored as one `vuoro-context/v1` entry in the revision's
+`sources`. Only a top-level entry counts; one nested in another source is
+ordinary data. The declaration is therefore immutable, is reviewed with the revision, needs no
+migration and is exported and imported unchanged. It is not inherited by the
+next revision. A record without a valid one has the kind `unknown`; the kind is
+never guessed from text. The workspace does not check the named authority. It
+copies no work item, decision or household record, and the owner's answer wins.
+
+**In force.** `workspace.context` takes `ids` (items, artifacts or exact
+versions, at most 100) or lists the published items, optionally by `kinds`.
+Every id asked for gets an entry:
+
+| `state` | `use` |
+| --- | --- |
+| `current`, kind `standing_decision` | `governs` |
+| `current`, any other kind or `unknown` | `informs` |
+| `superseded`, `expired`, `deleted`, `draft`, `proposed`, `unreviewed`, `rejected`, `withdrawn` | `none` |
+| `not-available`: absent, or not visible to this caller | `none` |
+
+A record is superseded by a newer approved revision of its item, or by a
+published record that declares `supersedes` on it. In the second case every
+version created before that replacement was first approved stays superseded,
+in whatever order the approvals happen, and also after the replacement is
+edited or deleted. Only a revision created later and then approved brings the
+record back. An edit of the replacement that restates the relation to the same
+version, with the same or a changed declaration, does not undo that; to replace the record again, supersede its new
+version. A declared record gives way only to its own kind, and a stated one
+never to an inference. Any other claim is listed once per claiming record in
+`claimed_superseded_by`, at most 10 with `claims_truncated` when cut, and the
+record stays in force. `superseded_by` can be null on a superseded record in an
+imported workspace, when the replacement was deleted at the source.
+
+`basis_changed` is true when a published version the record rests on is
+superseded, expired or deleted. It does not suspend the record: that is a
+reviewer's decision. It is null when only Git can answer.
+
+**On approved text.** Every `workspace.search` hit, `item.read` and
+`artifact.download` result carries `in_force`: `kind`, `declaration`,
+`dropped_kind`, `state`, `use` and `superseded_by`, with the meaning above.
+Their other fields are unchanged, so `publication_state: approved` still means
+reviewed, not in force. Check `in_force.use`.
+
+**Declaration.** `declaration` says how the kind was found:
+
+| Value | Meaning |
+| --- | --- |
+| `declared` | one valid declaration |
+| `missing` | none, and none earlier on this item |
+| `dropped` | none, but an earlier published revision had one; `dropped_kind` names it |
+| `conflicting` | the item was published with another kind, so this declaration does not count |
+| `invalid` | present but not valid |
+
+Everything but `declared` reads as kind `unknown` and never governs. A revision
+without `context` is accepted on a declared item, because a client that does
+not know the field could otherwise no longer edit it. The reviewer sees
+`dropped` when reading the proposed revision, before approving it.
+
+**A kind is not a permission.** Authorization reads the credential and the
+membership row, never a record. Both answers carry `confers_authority: false`.
+An item keeps the kind it was published with, so an approved preference cannot
+become a decision by revision. Record the decision as a new item, with its own
+authority and review. An older release, or a bundle, can have stored such a
+change; it then reads as `conflicting`, neither kind counts, it lifts no other
+record, and import warns `conflicting-kinds`: a rule that such a record had
+replaced may govern again.
+
+**Affected records.** `workspace.affected` takes an item, an artifact, a
+repository document (`repository`, `path`) or an external authority (`owner`,
+`ref`). It follows `derived_from`, `cites` and `supports` for up to 5 levels
+(default 3) and 200 records (default 50). It follows `supports` in both
+directions, because the contract never fixed which end rests on the other;
+`via.direction` says which it was. A dependent is the exact version that names
+the source. Relations are not inherited by the next revision, so
+`item_current` adds the state of the item's current version, which can govern
+without naming the source. Items whose current version is a decision come first
+at each level.
+`truncated_by` is `limit` or `depth` when there is more. Records the caller may
+not see are neither shown nor followed.
+
+**Deletion and retention.** A deletion hides a record at once. A deleted record
+is answered with its identifiers and deletion time only, and the answer's
+`retention` list says what remains, who can see it and why. In short: nothing is
+purged and no age limit is enforced. The content stays in the database and
+object store, out of reach of every operation. Only the bytes of rejected or
+expired artifact versions can go, through reconcile with `delete_orphans`. The
+feed keeps identifiers, including those in the payload of proposal events. The
+audit rows stay, with their original detail, for accountability and because
+deletion recovery compares them. The 30-day purge and the one-year audit period
+in the Phase 0 plan are proposals, not behaviour.
+
+**Export.** The bundle keeps its format. It gains `retention` when it lists
+tombstones, and `context`: the versions whose superseding or underlying record
+was deleted and so is not in the bundle. Import keeps that in the new
+workspace's `origin`, so a copy does not put a superseded rule back in force. A
+release before this one ignores both keys, but it also has no operation that
+says a record governs.
+A bundle exported by an older release has no `context`. Importing one puts a
+rule back in force if the record that superseded it had been deleted. If such a
+bundle lists tombstones, the import result's `warnings` says
+`supersession-not-recorded`; export again with this release.
+
+**Support and rollback.** The schema stays at version 1. An older service reads
+and exports declared records normally and shows the declaration as an ordinary
+source. It accepts writes that this release would refuse; those read as
+`declaration: invalid`, kind `unknown`. After a rollback the two operations and
+the `context` argument are gone from the catalog, and nothing needs undoing.
+Kinds apply to workspace items. Artifacts always have the kind `unknown`, and
+Git documents keep their own `purpose` and `lifecycle` in `vuoro-knowledge`.
 
 ### Contract deviation: export and import are not served
 
