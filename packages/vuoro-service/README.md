@@ -3,6 +3,15 @@
 Modular HTTP and process shell that composes immutable, released owner
 adapters. Domain state machines and migrations remain in their owner packages.
 
+Service 0.1.117 includes Sprintctl 0.34.0 and vuoro-workspace 0.1.2. A
+dependency on a withdrawn or rejected item no longer counts as resolved, so
+open items that depend on one leave ready work and can no longer be claimed,
+started or settled by an outcome report. This applies to existing data when the
+new image starts. Artifact downloads return the version's relations, and each
+relation reports `target_changed`. The catalog revision changes; the operation
+set does not. Work schemas 32–35 and Workspace schema 1 remain compatible.
+Upgrading from 0.1.110 or later requires no migration.
+
 Service 0.1.116 includes Sprintctl 0.32.0 with operator attention, deferral,
 caller-relative procedure progress and exclusive step starts. New clients
 must discover the steps read and use progress-v2 for writes. After rollback,

@@ -35,6 +35,22 @@ recorded here.
   envelope and `X-Request-ID`, fixing gateway identity correlation for
   generated and caller-supplied IDs.
 
+## vuoro-service 0.1.117
+
+- **Upgrade effect:** pins the published, attested Sprintctl 0.34.0 wheel in
+  both image profiles. A dependency on a withdrawn or rejected item no longer
+  counts as resolved. Open items that depend on one leave ready work, and can
+  no longer be claimed, started or settled by an outcome report. This applies
+  to existing data as soon as the new image serves. To continue such an item,
+  remove the dependency with the command the refusal prints.
+- Pins the published, attested vuoro-workspace 0.1.2 wheel in both image
+  profiles. The artifact download result gains `relations`, and every relation
+  gains `target_changed`.
+- The catalog revision changes and the operation set does not. A client that
+  holds the previous catalog gets `stale-catalog` once and must rediscover.
+- No migration is needed. Work schema 35 and Workspace schema 1 remain current,
+  and Work schemas 32–35 remain compatible.
+
 ## vuoro-workspace 0.1.2
 
 - The artifact download result gains `relations`, the version's relations, and
