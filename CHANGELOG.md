@@ -35,6 +35,19 @@ recorded here.
   envelope and `X-Request-ID`, fixing gateway identity correlation for
   generated and caller-supplied IDs.
 
+## vuoro-service 0.1.118
+
+- Pins the published, attested vuoro-workspace 0.1.3 wheel in both image
+  profiles. Sprintctl stays on 0.34.0.
+- Serves `knowledge.workspace.context-v1` and
+  `knowledge.workspace.affected-v1`, which need `knowledge:read`. Item creation
+  and revision drafts accept an optional `context`. Search hits, item reads and
+  artifact downloads gain `in_force`.
+- The catalog revision changes and the catalog has 164 operations. A client
+  that holds the previous catalog gets `stale-catalog` once and must rediscover.
+- No migration is needed. Work schema 35 and Workspace schema 1 remain current,
+  and Work schemas 32–35 remain compatible.
+
 ## vuoro-service 0.1.117
 
 - **Upgrade effect:** pins the published, attested Sprintctl 0.34.0 wheel in
