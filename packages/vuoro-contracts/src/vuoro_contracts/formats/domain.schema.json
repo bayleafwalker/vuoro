@@ -1,0 +1,620 @@
+{
+ "$defs": {
+  "AnyRef": {
+   "$id": "AnyRef.json",
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "anyOf": [
+    {
+     "$ref": "WorkItemRef.json"
+    },
+    {
+     "$ref": "OperatorRequestRef.json"
+    },
+    {
+     "$ref": "RunRef.json"
+    },
+    {
+     "$ref": "EventRef.json"
+    },
+    {
+     "$ref": "ArtifactRef.json"
+    },
+    {
+     "$ref": "ProviderRef.json"
+    }
+   ]
+  },
+  "ArtifactId": {
+   "$id": "ArtifactId.json",
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "description": "Content address of an immutable artifact.",
+   "pattern": "^artifact:sha256:[0-9a-f]{64}(?![\\s\\S])",
+   "type": "string"
+  },
+  "ArtifactRef": {
+   "$id": "ArtifactRef.json",
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "properties": {
+    "artifact_id": {
+     "$ref": "ArtifactId.json"
+    },
+    "kind": {
+     "const": "artifact",
+     "type": "string"
+    },
+    "scope": {
+     "$ref": "Scope.json"
+    }
+   },
+   "required": [
+    "kind",
+    "scope",
+    "artifact_id"
+   ],
+   "type": "object",
+   "unevaluatedProperties": {
+    "not": {}
+   }
+  },
+  "Base64Bytes": {
+   "$id": "Base64Bytes.json",
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "description": "Padded standard-alphabet base64 (RFC 4648 section 4).",
+   "pattern": "^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?(?![\\s\\S])",
+   "type": "string"
+  },
+  "Decimal": {
+   "$id": "Decimal.json",
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "description": "Exact decimal: no exponent, no leading zeros, no negative zero. Scale is significant.",
+   "maxLength": 64,
+   "pattern": "^(?!-0(?:[.]0+)?$)-?(?:0|[1-9][0-9]*)(?:[.][0-9]+)?(?![\\s\\S])",
+   "type": "string"
+  },
+  "EffectCertainty": {
+   "$id": "EffectCertainty.json",
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "enum": [
+    "none",
+    "unknown"
+   ],
+   "type": "string"
+  },
+  "ErrorCategory": {
+   "$id": "ErrorCategory.json",
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "enum": [
+    "validation",
+    "stale-revision",
+    "denied",
+    "not-found",
+    "conflict",
+    "unsupported",
+    "limit",
+    "unavailable",
+    "unknown-effect"
+   ],
+   "type": "string"
+  },
+  "ErrorClassification": {
+   "$id": "ErrorClassification.json",
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "properties": {
+    "category": {
+     "$ref": "ErrorCategory.json"
+    },
+    "code": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "effect": {
+     "$ref": "EffectCertainty.json"
+    },
+    "http_status": {
+     "anyOf": [
+      {
+       "maximum": 2147483647,
+       "minimum": -2147483648,
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "retry": {
+     "$ref": "RetryGuidance.json"
+    }
+   },
+   "required": [
+    "code",
+    "http_status",
+    "category",
+    "effect",
+    "retry"
+   ],
+   "type": "object",
+   "unevaluatedProperties": {
+    "not": {}
+   }
+  },
+  "ErrorCodeTable": {
+   "$id": "ErrorCodeTable.json",
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "description": "Codes by category, plus the exceptions the HTTP status does not reveal.",
+   "properties": {
+    "categories": {
+     "properties": {
+      "conflict": {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      "denied": {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      "limit": {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      "not-found": {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      "stale-revision": {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      "unavailable": {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      "unsupported": {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      "validation": {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      }
+     },
+     "required": [
+      "validation",
+      "stale-revision",
+      "denied",
+      "not-found",
+      "conflict",
+      "unsupported",
+      "limit",
+      "unavailable"
+     ],
+     "type": "object",
+     "unevaluatedProperties": {
+      "not": {}
+     }
+    },
+    "effect_none": {
+     "description": "Sent before any write, although the status is 5xx.",
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "effect_unknown": {
+     "description": "The write may have been committed, although the status is 4xx.",
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "no_owner_code": {
+     "description": "Codes a client makes up when no owner envelope arrived.",
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "retry_later": {
+     "description": "Limits that clear with time. Other limits need a smaller request.",
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "schema": {
+     "const": "vuoro-error-codes/v1",
+     "type": "string"
+    },
+    "sources": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    }
+   },
+   "required": [
+    "schema",
+    "sources",
+    "categories",
+    "effect_none",
+    "effect_unknown",
+    "retry_later",
+    "no_owner_code"
+   ],
+   "type": "object",
+   "unevaluatedProperties": {
+    "not": {}
+   }
+  },
+  "EventId": {
+   "$id": "EventId.json",
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "description": "Sprintctl or audit event.",
+   "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?![\\s\\S])",
+   "type": "string"
+  },
+  "EventRef": {
+   "$id": "EventRef.json",
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "properties": {
+    "event_id": {
+     "$ref": "EventId.json"
+    },
+    "kind": {
+     "const": "event",
+     "type": "string"
+    },
+    "scope": {
+     "$ref": "Scope.json"
+    }
+   },
+   "required": [
+    "kind",
+    "scope",
+    "event_id"
+   ],
+   "type": "object",
+   "unevaluatedProperties": {
+    "not": {}
+   }
+  },
+  "InvocationAttemptId": {
+   "$id": "InvocationAttemptId.json",
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "description": "One delivery attempt of an invocation.",
+   "pattern": "^att_[0-9A-HJKMNP-TV-Z]{26}(?![\\s\\S])",
+   "type": "string"
+  },
+  "InvocationId": {
+   "$id": "InvocationId.json",
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "description": "Service invocation, as signed by the gateway.",
+   "pattern": "^inv_[0-9A-HJKMNP-TV-Z]{26}(?![\\s\\S])",
+   "type": "string"
+  },
+  "NonnegativeInt64Decimal": {
+   "$id": "NonnegativeInt64Decimal.json",
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "pattern": "^(0|[1-9][0-9]{0,17}|[1-8][0-9]{18}|9[0-1][0-9]{17}|92[0-1][0-9]{16}|922[0-2][0-9]{15}|9223[0-2][0-9]{14}|92233[0-6][0-9]{13}|922337[0-1][0-9]{12}|92233720[0-2][0-9]{10}|922337203[0-5][0-9]{9}|9223372036[0-7][0-9]{8}|92233720368[0-4][0-9]{7}|922337203685[0-3][0-9]{6}|9223372036854[0-6][0-9]{5}|92233720368547[0-6][0-9]{4}|922337203685477[0-4][0-9]{3}|9223372036854775[0-7][0-9]{2}|922337203685477580[0-6]|9223372036854775807)$(?![\\s\\S])",
+   "type": "string"
+  },
+  "OperatorRequestId": {
+   "$id": "OperatorRequestId.json",
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "description": "Sprintctl operator request.",
+   "pattern": "^req_[0-9A-HJKMNP-TV-Z]{26}(?![\\s\\S])",
+   "type": "string"
+  },
+  "OperatorRequestRef": {
+   "$id": "OperatorRequestRef.json",
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "properties": {
+    "kind": {
+     "const": "operator-request",
+     "type": "string"
+    },
+    "request_id": {
+     "$ref": "OperatorRequestId.json"
+    },
+    "scope": {
+     "$ref": "Scope.json"
+    }
+   },
+   "required": [
+    "kind",
+    "scope",
+    "request_id"
+   ],
+   "type": "object",
+   "unevaluatedProperties": {
+    "not": {}
+   }
+  },
+  "ProviderRef": {
+   "$id": "ProviderRef.json",
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "description": "The stable part of resource-reference/v1. The provider defines the reference text.",
+   "properties": {
+    "kind": {
+     "const": "provider-reference",
+     "type": "string"
+    },
+    "owner": {
+     "maxLength": 128,
+     "minLength": 1,
+     "type": "string"
+    },
+    "reference": {
+     "maxLength": 512,
+     "minLength": 1,
+     "type": "string"
+    },
+    "resource_kind": {
+     "pattern": "^[a-z][a-z0-9-]*[.][a-z][a-z0-9-]*(?:[.][a-z][a-z0-9-]*)*(?![\\s\\S])",
+     "type": "string"
+    },
+    "scope": {
+     "$ref": "Scope.json"
+    }
+   },
+   "required": [
+    "kind",
+    "scope",
+    "owner",
+    "resource_kind",
+    "reference"
+   ],
+   "type": "object",
+   "unevaluatedProperties": {
+    "not": {}
+   }
+  },
+  "RepositoryAuthorityId": {
+   "$id": "RepositoryAuthorityId.json",
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "description": "Permanent repository identity issued by the deployment operator.",
+   "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?![\\s\\S])",
+   "type": "string"
+  },
+  "RetryGuidance": {
+   "$id": "RetryGuidance.json",
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "enum": [
+    "do-not-retry",
+    "refresh-first",
+    "retry-later",
+    "resend-same-key",
+    "reconcile-first"
+   ],
+   "type": "string"
+  },
+  "RunId": {
+   "$id": "RunId.json",
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "description": "Sprintctl run: one attempt at a work item by one agent session.",
+   "pattern": "^run_[0-9A-HJKMNP-TV-Z]{26}(?![\\s\\S])",
+   "type": "string"
+  },
+  "RunRef": {
+   "$id": "RunRef.json",
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "properties": {
+    "kind": {
+     "const": "run",
+     "type": "string"
+    },
+    "run_id": {
+     "$ref": "RunId.json"
+    },
+    "scope": {
+     "$ref": "Scope.json"
+    }
+   },
+   "required": [
+    "kind",
+    "scope",
+    "run_id"
+   ],
+   "type": "object",
+   "unevaluatedProperties": {
+    "not": {}
+   }
+  },
+  "SafeInteger": {
+   "$id": "SafeInteger.json",
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "description": "JSON integer every client can hold. TypeSpec's safeint alone emits no bounds.",
+   "maximum": 9007199254740991,
+   "minimum": -9007199254740991,
+   "type": "integer"
+  },
+  "Scope": {
+   "$id": "Scope.json",
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "description": "workspace_id is null only where the deployment has no workspaces. Names route; they are not identity.",
+   "properties": {
+    "authority_repo_uuid": {
+     "$ref": "RepositoryAuthorityId.json"
+    },
+    "workspace_id": {
+     "anyOf": [
+      {
+       "$ref": "WorkspaceId.json"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "workspace_id",
+    "authority_repo_uuid"
+   ],
+   "type": "object",
+   "unevaluatedProperties": {
+    "not": {}
+   }
+  },
+  "SemanticBinding": {
+   "$id": "SemanticBinding.json",
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "description": "A digest of the meaning, kept with the exact bytes that were signed or received.",
+   "properties": {
+    "domain": {
+     "$ref": "SemanticDomain.json"
+    },
+    "original": {
+     "$ref": "Base64Bytes.json"
+    },
+    "original_sha256": {
+     "$ref": "Sha256Hex.json"
+    },
+    "schema": {
+     "const": "vuoro-semantic-binding/v1",
+     "type": "string"
+    },
+    "semantic_sha256": {
+     "$ref": "Sha256Hex.json"
+    }
+   },
+   "required": [
+    "schema",
+    "domain",
+    "semantic_sha256",
+    "original_sha256",
+    "original"
+   ],
+   "type": "object",
+   "unevaluatedProperties": {
+    "not": {}
+   }
+  },
+  "SemanticDomain": {
+   "$id": "SemanticDomain.json",
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "description": "Names the meaning and its version. A changed schema needs a new version.",
+   "maxLength": 128,
+   "pattern": "^[a-z][a-z0-9.-]*(?:/[a-z0-9.-]+)*/v[1-9][0-9]*(?![\\s\\S])",
+   "type": "string"
+  },
+  "Sha256Hex": {
+   "$id": "Sha256Hex.json",
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "description": "Lowercase hexadecimal SHA-256 without a prefix.",
+   "pattern": "^[0-9a-f]{64}(?![\\s\\S])",
+   "type": "string"
+  },
+  "SignedInt64Decimal": {
+   "$id": "SignedInt64Decimal.json",
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "pattern": "^(?:0|(?:[1-9][0-9]{0,17}|[1-8][0-9]{18}|9[0-1][0-9]{17}|92[0-1][0-9]{16}|922[0-2][0-9]{15}|9223[0-2][0-9]{14}|92233[0-6][0-9]{13}|922337[0-1][0-9]{12}|92233720[0-2][0-9]{10}|922337203[0-5][0-9]{9}|9223372036[0-7][0-9]{8}|92233720368[0-4][0-9]{7}|922337203685[0-3][0-9]{6}|9223372036854[0-6][0-9]{5}|92233720368547[0-6][0-9]{4}|922337203685477[0-4][0-9]{3}|9223372036854775[0-7][0-9]{2}|922337203685477580[0-7])|-(?:[1-9][0-9]{0,17}|[1-8][0-9]{18}|9[0-1][0-9]{17}|92[0-1][0-9]{16}|922[0-2][0-9]{15}|9223[0-2][0-9]{14}|92233[0-6][0-9]{13}|922337[0-1][0-9]{12}|92233720[0-2][0-9]{10}|922337203[0-5][0-9]{9}|9223372036[0-7][0-9]{8}|92233720368[0-4][0-9]{7}|922337203685[0-3][0-9]{6}|9223372036854[0-6][0-9]{5}|92233720368547[0-6][0-9]{4}|922337203685477[0-4][0-9]{3}|9223372036854775[0-7][0-9]{2}|922337203685477580[0-7]|9223372036854775808))$(?![\\s\\S])",
+   "type": "string"
+  },
+  "UtcTimestamp": {
+   "$id": "UtcTimestamp.json",
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "description": "RFC 3339 instant in UTC. An offset other than Z is refused, not converted.",
+   "maxLength": 40,
+   "pattern": "^[0-9]{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12][0-9]|3[01])T(?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](?:[.][0-9]{1,9})?Z(?![\\s\\S])",
+   "type": "string"
+  },
+  "WorkAttempt": {
+   "$id": "WorkAttempt.json",
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "description": "One attempt at one work item. A continuation keeps work and names the run it continues.",
+   "properties": {
+    "harness_id": {
+     "description": "The harness that ran it, as registered with the run.",
+     "maxLength": 256,
+     "minLength": 1,
+     "type": "string"
+    },
+    "predecessor": {
+     "anyOf": [
+      {
+       "$ref": "RunRef.json"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "run": {
+     "$ref": "RunRef.json"
+    },
+    "work": {
+     "$ref": "WorkItemRef.json"
+    }
+   },
+   "required": [
+    "work",
+    "run",
+    "harness_id",
+    "predecessor"
+   ],
+   "type": "object",
+   "unevaluatedProperties": {
+    "not": {}
+   }
+  },
+  "WorkItemRef": {
+   "$id": "WorkItemRef.json",
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "properties": {
+    "kind": {
+     "const": "work-item",
+     "type": "string"
+    },
+    "scope": {
+     "$ref": "Scope.json"
+    },
+    "work_item_id": {
+     "maximum": 9007199254740991,
+     "minimum": 1,
+     "type": "integer"
+    }
+   },
+   "required": [
+    "kind",
+    "scope",
+    "work_item_id"
+   ],
+   "type": "object",
+   "unevaluatedProperties": {
+    "not": {}
+   }
+  },
+  "WorkspaceId": {
+   "$id": "WorkspaceId.json",
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "description": "Issued by Vuoro Cloud; checked by the service's gateway identity.",
+   "pattern": "^[0-9A-HJKMNP-TV-Z]{26}(?![\\s\\S])",
+   "type": "string"
+  }
+ },
+ "$id": "domain.schema.json",
+ "$schema": "https://json-schema.org/draft/2020-12/schema"
+}

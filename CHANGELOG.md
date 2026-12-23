@@ -5,6 +5,11 @@ recorded here.
 
 ## Unreleased
 
+- vuoro-contracts adds shared scoped references, error classification with
+  effect certainty and retry guidance, and versioned digests of JSON meaning,
+  each with Python and TypeScript vectors. Existing types and digests are
+  unchanged. See `packages/vuoro-contracts/README.md`.
+
 - vuoro-knowledge `get --revision` always returns the commit's bytes, also from
   a dirty checkout, names the resolved commit and blob, and adds a
   `source-changed` notice when the checkout differs.
