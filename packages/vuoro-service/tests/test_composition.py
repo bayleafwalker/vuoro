@@ -618,7 +618,7 @@ def test_checked_in_work_pin_is_the_schema35_release(manifest_name: str) -> None
     )
 
 
-def test_checked_in_knowledge_pin_is_vuoro_workspace_011_release() -> None:
+def test_checked_in_knowledge_pin_is_vuoro_workspace_012_release() -> None:
     manifest = CompositionManifest.load(ROOT / "composition" / "adapter-pins.json")
     pin = manifest.pin("knowledge")
     assert (
@@ -630,11 +630,11 @@ def test_checked_in_knowledge_pin_is_vuoro_workspace_011_release() -> None:
         pin.artifact_sha256,
     ) == (
         "https://github.com/bayleafwalker/vuoro",
-        "9f0e9b4ad650a896d52645878036f3c8a7fdbc05",
+        "c903b5ce291bd2ecfdd229ca6dc7c7804df77101",
         "vuoro-workspace",
-        "0.1.1",
-        "https://github.com/bayleafwalker/vuoro/releases/download/vuoro-workspace-v0.1.1/vuoro_workspace-0.1.1-py3-none-any.whl",
-        "f9c67ec2a731c64bef03821d3e656699f7a6530080b70a1273bd59c688d135f9",
+        "0.1.2",
+        "https://github.com/bayleafwalker/vuoro/releases/download/vuoro-workspace-v0.1.2/vuoro_workspace-0.1.2-py3-none-any.whl",
+        "d3292286fc52153c067f263aa004a161b662d476ffeff7fc8816d53b81dc1268",
     )
     assert (pin.adapter_module, pin.register, pin.api_version, pin.schema_version) == (
         "vuoro_workspace.vuoro_adapter",

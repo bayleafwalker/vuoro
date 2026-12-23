@@ -45,11 +45,11 @@
       "lock_id": "knowledge-adapter",
       "lock_kind": "adapter",
       "source_repository": "https://github.com/bayleafwalker/vuoro",
-      "source_revision": "9f0e9b4ad650a896d52645878036f3c8a7fdbc05",
-      "artifact_url": "https://github.com/bayleafwalker/vuoro/releases/download/vuoro-workspace-v0.1.1/vuoro_workspace-0.1.1-py3-none-any.whl",
-      "artifact_sha256": "f9c67ec2a731c64bef03821d3e656699f7a6530080b70a1273bd59c688d135f9",
+      "source_revision": "c903b5ce291bd2ecfdd229ca6dc7c7804df77101",
+      "artifact_url": "https://github.com/bayleafwalker/vuoro/releases/download/vuoro-workspace-v0.1.2/vuoro_workspace-0.1.2-py3-none-any.whl",
+      "artifact_sha256": "d3292286fc52153c067f263aa004a161b662d476ffeff7fc8816d53b81dc1268",
       "distribution": "vuoro-workspace",
-      "distribution_version": "0.1.1"
+      "distribution_version": "0.1.2"
     }
   ],
   "runtime_descriptors": [

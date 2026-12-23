@@ -37,7 +37,8 @@ pytestmark = pytest.mark.essential_safety
 # Runtime catalog includes compatibility-derived owner features; the registration-only
 # catalog gate has a separate revision.
 # Sprintctl 0.32.0 adds five operator-request operations.
-CATALOG_REVISION = 'fe2b714257e3c23191f1d1b6268e0eff99bf0fc3e99351cdacf62c5a5c1eda87'
+# vuoro-workspace 0.1.2 changes two knowledge result schemas and adds no operation.
+CATALOG_REVISION = 'a5da89d2f0adb6f55da8e7aaeb7d068188b5137c03c3d6ce6057e22fec85caa3'
 CATALOG_TOTAL = 162
 INBOX_OPERATIONS = ('work.agent.register-v1', 'work.agent.observe-v1', 'work.agent.retire-v1',
                     'work.agent.list-v1', 'work.agent.describe-v1', 'work.message.send-v1',
