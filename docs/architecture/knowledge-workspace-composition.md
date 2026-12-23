@@ -165,8 +165,10 @@ version created before that replacement was first approved stays superseded,
 in whatever order the approvals happen, and also after the replacement is
 edited or deleted. Only a revision created later and then approved brings the
 record back. An edit of the replacement that restates the relation to the same
-version, with the same or a changed declaration, does not undo that; to replace the record again, supersede its new
-version. A declared record gives way only to its own kind, and a stated one
+version, with the same or a changed declaration, does not undo that; to replace
+the record again, supersede its new version. An edit that adds any other version
+of the record, even an older one, or a new record that supersedes it, also
+replaces it again. A declared record gives way only to its own kind, and a stated one
 never to an inference. Any other claim is listed once per claiming record in
 `claimed_superseded_by`, at most 10 with `claims_truncated` when cut, and the
 record stays in force. `superseded_by` can be null on a superseded record in an
