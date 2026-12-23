@@ -25,8 +25,9 @@ A version whose bytes were missing at export is imported as the ready version it
 was, with its checksum, review and approved pointer, and no stored object.
 Download answers `object-missing`, reconcile lists it, and the next export
 repeats the `missing` entry. Restoring bytes that match the checksum makes it
-downloadable again. Its media type is unverified, so types outside the
-allow-list are stored as `application/octet-stream`.
+downloadable again. Its media type is normalized, and types outside the
+allow-list are stored as `application/octet-stream`. Restored bytes that
+contradict the recorded type are served as `application/octet-stream`.
 
 The PostgreSQL regressions are in
 `packages/vuoro-workspace/tests/test_workspace_hardening.py`; the test context is

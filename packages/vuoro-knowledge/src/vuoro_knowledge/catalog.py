@@ -207,7 +207,9 @@ def git_revision(root: Path) -> str | None:
 
 def git_commit(root: Path, revision: str) -> str | None:
     """The full commit id a revision names, or None when Git cannot resolve it."""
-    return _git(root, "rev-parse", "--verify", "--quiet", "--end-of-options", f"{revision}^{{commit}}")
+    commit = _git(root, "rev-parse", "--verify", "--quiet", "--end-of-options", f"{revision}^{{commit}}")
+    # rev-parse also accepts an exclusion (``^HEAD``) and echoes it as ``^<id>``.
+    return commit if commit and re.fullmatch(r"[0-9a-f]{40,64}", commit) else None
 
 
 def git_blob(root: Path, revision: str | None, path: str) -> str | None:

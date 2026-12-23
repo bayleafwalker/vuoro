@@ -178,7 +178,7 @@ def test_versioned_context_from_retrieval_to_rebuild(served, pg_dsn, pg_conn, sc
     bundle, before = export("before")
     assert [(m["version_id"], m["reason"]) for m in before["missing"]] == [(lost["version_id"], "object-missing")]
     rebuilt = store.rebuild_index(ADMIN, s.ws)
-    assert rebuilt["rebuilt"] == {report["version_id"]: "ready"}
+    assert rebuilt["rebuilt"] == [report["version_id"]]
     assert [m["version_id"] for m in rebuilt["missing_objects"]] == [lost["version_id"]]
     again = fresh.ok("t-contrib", "knowledge.workspace.search-v1", {"workspace_id": s.ws, "query": "quagga improved"})
     assert [(h["version_id"], h["snippet"]) for h in again["results"]] == [
@@ -282,7 +282,7 @@ def test_index_reports_and_repairs_missing_text(env, monkeypatch):
     before = e.store.search(e.p["contrib"], e.ws, "churn", scope="working")
     assert (before["total"], before["index_complete"]) == (0, False)
     assert codes(lambda: e.store.rebuild_index(e.p["reviewer"], e.ws)) == "forbidden"
-    assert e.store.rebuild_index(e.admin, e.ws)["rebuilt"] == {art["version_id"]: "ready"}
+    assert e.store.rebuild_index(e.admin, e.ws)["rebuilt"] == [art["version_id"]]
     after = e.store.search(e.p["contrib"], e.ws, "churn", scope="working")
     assert (after["total"], after["index_complete"]) == (1, True)
     # Lost bytes are reported, and the text already extracted stays searchable.
@@ -329,3 +329,141 @@ def test_import_of_missing_bytes_needs_a_checksum_and_never_trusts_an_active_typ
     with pytest.raises(WorkspaceError) as info:
         e.store.import_bundle(e.admin, str(out))
     assert info.value.code == "import-invalid"
+
+
+@pytest.mark.parametrize("fate", ["draft", "proposed", "rejected", "withdrawn"])
+def test_a_never_approved_target_is_changed_once_a_newer_revision_is_approved(env, fate):
+    e, c = env, env.p["contrib"]
+    item = publish_item(e)
+    base = item["revision_id"]
+    e.clock.advance(minutes=1)
+    pinned = e.store.revision_draft(c, e.ws, item["item_id"], "t", "D1")["revision_id"]
+    if fate != "draft":
+        prop = e.store.proposal_submit(c, e.ws, pinned, base)["proposal_id"]
+        if fate == "rejected":
+            e.store.proposal_review(e.p["reviewer"], e.ws, prop, "reject")
+        elif fate == "withdrawn":
+            e.store.proposal_withdraw(c, e.ws, prop)
+    data = b"derived\n"
+    art = e.store.artifact_begin(c, e.ws, expected_sha256=sha(data), expected_size=len(data), media_type="text/plain",
+                                 name="d.txt", relations=[
+                                     {"kind": "derived_from", "target_kind": "revision", "target_id": pinned}])
+    e.store.artifact_upload(c, e.ws, art["version_id"], data)
+    e.store.artifact_finalize(c, e.ws, art["version_id"])
+    e.store.artifact_review(e.p["reviewer"], e.ws, art["version_id"], "approve")
+
+    def changed(who="contrib"):
+        return [r["target_changed"] for r in e.store.download(e.p[who], e.ws, art["artifact_id"])["relations"]]
+
+    assert changed() == [False]  # the approved revision is older than the pinned one
+    e.clock.advance(minutes=1)
+    newer = e.store.revision_draft(c, e.ws, item["item_id"], "t", "D2")["revision_id"]
+    assert changed() == [False]  # not published yet
+    prop = e.store.proposal_submit(c, e.ws, newer, base)["proposal_id"]
+    e.store.proposal_review(e.p["reviewer"], e.ws, prop, "approve")
+    assert changed() == [True]
+    assert changed("reader") == []  # a reader still never learns of the unpublished target
+
+
+def test_rebuild_keeps_working_text_when_the_extractor_is_unavailable(env, monkeypatch):
+    import sys
+
+    import vuoro_workspace.store as store_module
+    from vuoro_workspace.extraction import Extraction
+
+    e = env
+    pdf = b"%PDF-1.4\nnot really a pdf\n"
+    with monkeypatch.context() as patch:
+        patch.setattr(store_module, "extract", lambda *_: Extraction("ready", "quagga census"))
+        art, _ = upload(e, "contrib", data=pdf, media="application/pdf", name="a.pdf")
+
+    def search():
+        found = e.store.search(e.p["contrib"], e.ws, "quagga", scope="working")
+        return found["total"], found["index_complete"]
+
+    assert search() == (1, True)
+    monkeypatch.setitem(sys.modules, "pypdf", None)  # import pypdf now raises ImportError
+    report = e.store.rebuild_index(e.admin, e.ws)
+    assert search() == (1, True)
+    assert e.store.download(e.p["contrib"], e.ws, art["artifact_id"], art["version_id"])["extraction_state"] == "ready"
+    assert (report["rebuilt"], report["not_rebuilt"]) == ([], [
+        {"version_id": art["version_id"], "reason": "unsupported"}])
+    # An insert that fails keeps the old text as well.
+    with monkeypatch.context() as patch:
+        patch.setattr(store_module, "extract", lambda *_: Extraction("ready", "nul \x00 is refused"))
+        assert e.store.rebuild_index(e.admin, e.ws)["not_rebuilt"][0]["reason"] == "failed"
+    assert search() == (1, True)
+
+
+def test_index_is_incomplete_for_a_pdf_without_an_extractor_but_not_for_an_image(env, monkeypatch):
+    import sys
+
+    e = env
+    monkeypatch.setitem(sys.modules, "pypdf", None)
+    upload(e, "contrib", data=b"\x89PNG\r\n\x1a\n rest", media="image/png", name="a.png")
+    assert e.store.search(e.p["contrib"], e.ws, "quagga", scope="working")["index_complete"] is True
+    _, final = upload(e, "contrib", data=b"%PDF-1.4\nx\n", media="application/pdf", name="a.pdf")
+    assert final["extraction_state"] == "unsupported"
+    assert e.store.search(e.p["contrib"], e.ws, "quagga", scope="working")["index_complete"] is False
+
+
+def test_rebuild_skips_an_artifact_deleted_meanwhile(env, monkeypatch):
+    e = env
+    art, _ = upload(e, "contrib")
+    other = e.new_store()
+    read = e.objects.get
+
+    def delete_then_read(key):
+        data = read(key)
+        other.delete(e.admin, e.ws, "artifact", art["artifact_id"])
+        other.conn.execute("DELETE FROM extraction WHERE version_id = %s", (art["version_id"],))  # a later purge
+        return data
+
+    monkeypatch.setattr(e.objects, "get", delete_then_read)
+    report = e.store.rebuild_index(e.admin, e.ws)
+    assert (report["rebuilt"], report["not_rebuilt"]) == ([], [])
+    left = e.store.conn.execute("SELECT count(*) AS n FROM extraction WHERE version_id = %s", (art["version_id"],))
+    assert left.fetchone()["n"] == 0
+
+
+def _bundle_with_missing_bytes(e: Any, data: bytes = MD, media: str = "text/markdown", **changes: Any):
+    art, _ = upload(e, "contrib", data=data, media=media)
+    (e.objects.root / art["object_key"]).unlink()
+    out = e.tmp / "bundle"
+    e.store.export(e.admin, e.ws, str(out))
+    manifest = json.loads((out / "manifest.json").read_text())
+    manifest["artifacts"][0]["versions"][0].update(changes)
+    (out / "manifest.json").write_text(json.dumps(manifest))
+    return art, out
+
+
+@pytest.mark.parametrize("changes", [
+    {"reject_reason": 7}, {"reject_reason": ["checksum-mismatch"]}, {"reject_reason": "nul\x00"},
+    {"size": -1}, {"size": True}, {"size": 2**63}, {"size": None}, {"media_type": None}])
+def test_import_refuses_malformed_version_metadata(env, changes):
+    _, out = _bundle_with_missing_bytes(env, **changes)
+    with pytest.raises(WorkspaceError) as info:
+        env.store.import_bundle(env.admin, str(out))
+    assert info.value.code == "import-invalid"
+
+
+@pytest.mark.parametrize(("claimed", "stored"), [
+    ("application/pdf; x=<script>", "application/pdf"), ("image/png;\r\nX-Evil: 1", "image/png"),
+    ("IMAGE/PNG", "image/png"), ("image/png\r\nX-Evil: 1", "application/octet-stream")])
+def test_import_normalizes_the_type_of_missing_bytes_and_checks_it_when_restored(env, claimed, stored):
+    e = env
+    art, out = _bundle_with_missing_bytes(e, media_type=claimed)
+    copy = e.store.import_bundle(e.admin, str(out))
+    ws, ids = copy["workspace_id"], copy["origin_map"]
+    aid, vid = ids["artifact"][art["artifact_id"]], ids["artifact_version"][art["version_id"]]
+
+    def exported(name):
+        e.store.export(e.admin, ws, str(e.tmp / name))
+        return json.loads((e.tmp / name / "manifest.json").read_text())["artifacts"][0]["versions"][0]["media_type"]
+
+    assert exported("still-missing") == stored
+    # The restored bytes match the checksum but are Markdown, not the claimed binary type.
+    e.objects.put(f"ws/{ws}/art/{aid}/{vid}", MD)
+    assert e.store.download(e.admin, ws, aid, vid)["media_type"] == "application/octet-stream"
+    assert exported("restored") == "application/octet-stream"
+    e.store.import_bundle(e.admin, str(e.tmp / "restored"))

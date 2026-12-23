@@ -148,6 +148,35 @@ def test_exact_revision_comes_from_git_and_discloses_a_changed_source(tmp_path, 
         get(build_catalog([root]), "rb-doc", revision="0" * 40)
 
 
+def test_exact_revision_ignores_checkout_conversion(tmp_path, write):
+    root = tmp_path / "r"
+    write("r/rb.md", RUNBOOK)
+    git(root, "init", "-q")
+    git(root, "add", ".")
+    git(root, "commit", "-qm", "one")
+    git(root, "config", "core.autocrlf", "true")
+    (root / "rb.md").unlink()
+    git(root, "checkout", "--", "rb.md")
+    assert b"\r\n" in (root / "rb.md").read_bytes()
+    catalog = build_catalog([root])
+    assert catalog.documents["rb-doc"].dirty is False
+    result = get(catalog, "rb-doc", revision="HEAD")
+    assert result["source"]["sha256"] == hashlib.sha256(RUNBOOK.encode()).hexdigest()
+    # Git calls this checkout clean, so the source has not changed.
+    assert "source-changed" not in {n["code"] for n in result["notices"]}
+
+
+@pytest.mark.parametrize("revision", ["^HEAD", "HEAD..HEAD", "", "HEAD:rb.md"])
+def test_a_revision_that_is_not_one_commit_is_an_explicit_error(tmp_path, write, capsys, revision):
+    root = tmp_path / "r"
+    write("r/rb.md", RUNBOOK)
+    git(root, "init", "-q")
+    git(root, "add", ".")
+    git(root, "commit", "-qm", "one")
+    assert main(["get", "rb-doc", "--root", str(root), "--revision", revision]) == 2
+    assert "not retrievable" in capsys.readouterr().err
+
+
 def test_dirty_source_is_disclosed(tmp_path, write):
     root = tmp_path / "r"
     write("r/rb.md", RUNBOOK)

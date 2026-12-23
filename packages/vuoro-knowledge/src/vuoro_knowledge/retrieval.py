@@ -169,10 +169,10 @@ def get(
     source = doc.source_ref()
     sections = doc.sections
     out_notices = notices(catalog, doc)
-    # An explicit revision is always answered from Git: the checkout may be
-    # dirty even when it is at that commit.
-    commit = git_commit(Path(doc.root), revision) if revision is not None else None
-    if revision is not None and (commit is None or commit != doc.revision or doc.dirty):
+    if revision is not None:
+        # Always answered from Git. Even a clean checkout at that commit can
+        # hold other bytes, because of line-ending conversion or filters.
+        commit = git_commit(Path(doc.root), revision)
         retrieved = git_show(Path(doc.root), commit, doc.path) if commit else None
         if retrieved is None:
             raise KeyError(f"{doc.repo}:{doc.path} is not retrievable at revision {revision!r}")
@@ -185,7 +185,7 @@ def get(
             "sha256": sha256_hex(retrieved),
             "dirty": False,
         }
-        if source["sha256"] != doc.sha256:
+        if source["sha256"] != doc.sha256 and (doc.dirty or source["blob"] != doc.blob):
             out_notices.append({
                 "code": "source-changed",
                 "message": f"the checkout holds different content (revision {doc.revision}, sha256 {doc.sha256}"

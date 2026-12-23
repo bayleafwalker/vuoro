@@ -22,10 +22,10 @@ from psycopg.types.json import Jsonb
 
 from . import errors as E
 from .errors import WorkspaceError
-from .extraction import EXTRACTOR, EXTRACTOR_VERSION, Extraction, extract
+from .extraction import EXTRACTABLE_TYPES, EXTRACTOR, EXTRACTOR_VERSION, Extraction, extract
 from .ids import canonical_json, new_ulid, normalize, request_digest
 from .migrations import DEFAULT_SCHEMA, require_compatible_schema
-from .objectstore import ObjectStore, artifact_key, resolve_media_type, workspace_prefix
+from .objectstore import ObjectStore, artifact_key, resolve_media_type, verified_media_type, workspace_prefix
 
 ROLES = ("reader", "contributor", "reviewer", "administrator")
 ROLE_RANK = {role: rank for rank, role in enumerate(ROLES, start=1)}
@@ -882,12 +882,15 @@ class WorkspaceStore:
 
         A reader never learns the ids of drafts, unreviewed versions or
         deleted targets. ``target_changed`` says whether a newer approved
-        version of the pinned target exists. It is null for a repository
+        version of the pinned target exists, whatever the state of the pinned
+        one. Unpublished newer versions never count. It is null for a repository
         document: Git owns that answer (``vuoro-knowledge get``).
         """
         cur.execute(
             "SELECT rel.relation_id, rel.kind, rel.target_kind, rel.target_id, rel.target_ref, "
-            "CASE rel.target_kind WHEN 'revision' THEN tr.state = 'superseded' "
+            "CASE rel.target_kind WHEN 'revision' THEN tr.state = 'superseded' OR EXISTS ("
+            "  SELECT 1 FROM knowledge_revision c WHERE c.revision_id = ti.approved_revision_id "
+            "  AND (c.created_at, c.revision_id) > (tr.created_at, tr.revision_id)) "
             " WHEN 'artifact_version' THEN EXISTS (SELECT 1 FROM artifact_version c "
             "  WHERE c.version_id = ta.approved_version_id "
             "  AND (c.created_at, c.version_id) > (tv.created_at, tv.version_id)) END AS target_changed "
@@ -939,7 +942,8 @@ class WorkspaceStore:
         if data is None or _sha256(data) != row["sha256"]:
             raise WorkspaceError(E.OBJECT_MISSING, "stored object is missing or corrupt", version_id=version_id)
         return {
-            "artifact_id": artifact_id, "version_id": version_id, "name": art["name"], "media_type": row["media_type"],
+            "artifact_id": artifact_id, "version_id": version_id, "name": art["name"],
+            "media_type": verified_media_type(row["media_type"], data),
             "content_disposition": "attachment",
             "size": row["size_bytes"], "sha256": row["sha256"], "review_state": row["review_state"],
             "processing_state": row["processing_state"], "extraction_state": row["extraction_state"],
@@ -1029,8 +1033,9 @@ class WorkspaceStore:
             cur.execute(
                 f"SELECT NOT EXISTS (SELECT 1 FROM artifact_version v JOIN artifact a ON a.artifact_id = v.artifact_id "
                 f"WHERE v.workspace_id = %s AND a.deleted_at IS NULL AND v.processing_state = 'ready' AND {art_filter} "
-                f"AND v.extraction_state <> 'unsupported' "
-                f"AND NOT EXISTS (SELECT 1 FROM extraction x WHERE x.version_id = v.version_id)) AS complete", (ws,))
+                f"AND v.media_type = ANY(%s) "
+                f"AND NOT EXISTS (SELECT 1 FROM extraction x WHERE x.version_id = v.version_id)) AS complete",
+                (ws, sorted(EXTRACTABLE_TYPES)))
             index_complete = cur.fetchone()["complete"]
             watermark = self._visible_watermark(cur, ws, access)
         results = [
@@ -1188,8 +1193,10 @@ class WorkspaceStore:
 
         Extracted text is a projection: revisions, versions, reviews and
         relations are never touched (revision text is indexed by a generated
-        column). A version whose bytes are missing or corrupt is reported and
-        keeps the text it already has.
+        column). A version keeps the text and extraction state it has unless
+        new text was extracted: missing or corrupt bytes are reported under
+        ``missing_objects``, a failed or unavailable extractor under
+        ``not_rebuilt``. A version deleted meanwhile is skipped.
         """
         with self.conn.transaction(), self.conn.cursor() as cur:
             self._authorize(cur, p, ws, ADMIN)
@@ -1197,8 +1204,9 @@ class WorkspaceStore:
                         "JOIN artifact a ON a.artifact_id = v.artifact_id WHERE v.workspace_id = %s "
                         "AND a.deleted_at IS NULL AND v.processing_state = 'ready' ORDER BY v.version_id", (ws,))
             versions = cur.fetchall()
-        rebuilt: dict[str, str] = {}
-        missing = []
+        rebuilt: list[str] = []
+        not_rebuilt: list[dict[str, str]] = []
+        missing: list[dict[str, str]] = []
         for row in versions:
             version_id = row["version_id"]
             data = self.objects.get(row["object_key"])
@@ -1206,26 +1214,39 @@ class WorkspaceStore:
                 missing.append({"version_id": version_id,
                                 "reason": "object-missing" if data is None else "object-corrupt"})
                 continue
-            extraction = extract(row["media_type"], data)
+            media_type = verified_media_type(row["media_type"], data)
+            extraction = extract(media_type, data)
             state = extraction.state
             with self.conn.transaction(), self.conn.cursor() as cur:
                 self._authorize(cur, p, ws, ADMIN)
-                cur.execute("SELECT 1 FROM artifact_version WHERE version_id = %s FOR UPDATE", (version_id,))
-                cur.execute("DELETE FROM extraction WHERE version_id = %s AND extractor = %s", (version_id, EXTRACTOR))
+                # Lock the artifact too: a concurrent delete either waits or is seen here.
+                cur.execute("SELECT 1 FROM artifact_version v JOIN artifact a ON a.artifact_id = v.artifact_id "
+                            "WHERE v.version_id = %s AND a.deleted_at IS NULL FOR UPDATE OF v, a", (version_id,))
+                if cur.fetchone() is None:
+                    continue
+                if media_type != row["media_type"]:
+                    cur.execute("UPDATE artifact_version SET media_type = %s WHERE version_id = %s",
+                                (media_type, version_id))
                 if state == "ready":
                     try:
-                        with self.conn.transaction():  # savepoint, as in finalize
+                        with self.conn.transaction():  # savepoint: a failed insert restores the old text
+                            cur.execute("DELETE FROM extraction WHERE version_id = %s AND extractor = %s",
+                                        (version_id, EXTRACTOR))
                             self._insert_extraction(cur, ws, version_id, extraction)
+                            cur.execute("UPDATE artifact_version SET extraction_state = 'ready' WHERE version_id = %s",
+                                        (version_id,))
                     except psycopg.Error:
                         state = "failed"
-                cur.execute("UPDATE artifact_version SET extraction_state = %s WHERE version_id = %s",
-                            (state, version_id))
-            rebuilt[version_id] = state
+            if state == "ready":
+                rebuilt.append(version_id)
+            elif media_type in EXTRACTABLE_TYPES:
+                not_rebuilt.append({"version_id": version_id, "reason": state})
         with self.conn.transaction(), self.conn.cursor() as cur:
             self._authorize(cur, p, ws, ADMIN)
             self._emit(cur, ws, p.principal_id, "workspace.index-rebuilt", "workspace", ws, visibility="admin",
-                       payload={"rebuilt": len(rebuilt), "missing": len(missing)})
-        return {"workspace_id": ws, "rebuilt": rebuilt, "missing_objects": missing}
+                       payload={"rebuilt": len(rebuilt), "not_rebuilt": len(not_rebuilt), "missing": len(missing)})
+        return {"workspace_id": ws, "rebuilt": rebuilt, "not_rebuilt": not_rebuilt,
+                "missing_objects": missing}
 
     # ------------------------------------------------------- export/import
 

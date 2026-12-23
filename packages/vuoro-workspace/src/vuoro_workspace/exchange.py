@@ -14,7 +14,7 @@ from . import errors as E
 from .errors import WorkspaceError
 from .extraction import extract
 from .ids import is_ulid, new_ulid, normalize, request_digest
-from .objectstore import OCTET_STREAM, artifact_key, resolve_media_type
+from .objectstore import OCTET_STREAM, artifact_key, resolve_media_type, verified_media_type
 
 if TYPE_CHECKING:
     from .store import Principal, WorkspaceStore
@@ -85,7 +85,7 @@ def export_workspace(store: "WorkspaceStore", p: "Principal", ws: str, dest: str
     for v in versions:
         if v["artifact_id"] not in live_artifacts:
             continue
-        path = None
+        path, media_type = None, v["media_type"] or v["declared_media_type"]
         if v["processing_state"] == "ready":
             data = store.objects.get(v["object_key"])
             if data is None or _sha(data) != v["sha256"] or len(data) != v["size_bytes"]:
@@ -95,11 +95,12 @@ def export_workspace(store: "WorkspaceStore", p: "Principal", ws: str, dest: str
                 path = f"artifacts/{v['artifact_id']}/{v['version_id']}"
                 (root / path).parent.mkdir(parents=True, exist_ok=True)
                 (root / path).write_bytes(data)
+                media_type = verified_media_type(media_type, data)
         exported_versions.add(v["version_id"])
         vers_by_artifact.setdefault(v["artifact_id"], []).append({
             "version_id": v["version_id"], "sha256": v["sha256"] or v["expected_sha256"],
             "size": v["size_bytes"] if v["size_bytes"] is not None else v["expected_size"],
-            "media_type": v["media_type"] or v["declared_media_type"], "path": path,
+            "media_type": media_type, "path": path,
             "processing_state": v["processing_state"], "review_state": v["review_state"],
             "extraction_state": v["extraction_state"], "extraction_truncated": v["extraction_truncated"],
             "created_by": v["created_by"], "created_at": v["created_at"],
@@ -243,20 +244,23 @@ def _load_bundle(root: Path) -> tuple[dict[str, Any], dict[str, bytes]]:
                 problems.append(f"bad or duplicate version id {v.get('version_id')!r}")
                 continue
             version_ids.add(v["version_id"])
+            size, reason = v.get("size"), v.get("reject_reason")
+            if (not isinstance(v.get("media_type"), str) or type(size) is not int or not 0 <= size < 2**63
+                    or not re.fullmatch(r"[0-9a-f]{64}", str(v.get("sha256")))):
+                problems.append(f"version {v['version_id']} has an invalid checksum, size or media type")
+                continue
+            if reason is not None and (not isinstance(reason, str) or "\x00" in reason):
+                problems.append(f"version {v['version_id']} has an invalid reject reason")
             if v.get("path") is not None:
                 data = read(v["path"])
                 if data is not None:
                     if _sha(data) != v.get("sha256") or len(data) != v.get("size"):
                         problems.append(f"checksum or size mismatch for version {v['version_id']}")
-                    if not isinstance(v.get("media_type"), str) or resolve_media_type(v["media_type"], data)[0] is None:
+                    if resolve_media_type(v["media_type"], data)[0] is None:
                         problems.append(f"content of version {v['version_id']} contradicts its media type")
                     files[v["path"]] = data
             elif v.get("processing_state") == "ready" and v["version_id"] not in missing:
                 problems.append(f"ready version {v['version_id']} has no file and no missing entry")
-            elif v.get("processing_state") == "ready" and not (
-                    isinstance(v.get("media_type"), str) and isinstance(v.get("size"), int)
-                    and re.fullmatch(r"[0-9a-f]{64}", str(v.get("sha256")))):
-                problems.append(f"missing version {v['version_id']} does not record its checksum, size and media type")
         for pointer in ("approved_version_id", "latest_version_id"):
             if art.get(pointer) is not None and art[pointer] not in ids:
                 problems.append(f"artifact {art.get('artifact_id')} {pointer} not in bundle")
@@ -315,7 +319,7 @@ def _topological(revs: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 def import_workspace(store: "WorkspaceStore", p: "Principal", src: str, *, name: str | None,
                      tenant_id: str, idempotency_key: str | None) -> dict[str, Any]:
-    from .store import ADMIN, GLOBAL_SCOPE
+    from .store import ADMIN, GLOBAL_SCOPE, MEDIA_TYPE_RE
 
     if ADMIN not in p.authorities or p.is_agent:
         raise WorkspaceError(E.FORBIDDEN, f"import needs {ADMIN} and a non-agent principal")
@@ -378,11 +382,16 @@ def import_workspace(store: "WorkspaceStore", p: "Principal", src: str, *, name:
                 if state in ("reserved", "verifying"):
                     state = "expired"
                 extraction = None
-                media_type = v["media_type"]
+                # Only a bare, lower-case type/subtype is ever stored, as in artifact_begin.
+                media_type = v["media_type"].split(";", 1)[0].strip().lower()
+                if not MEDIA_TYPE_RE.fullmatch(media_type):
+                    media_type = OCTET_STREAM
+                declared = media_type
                 if data is None and state == "ready":
                     # Bytes already missing at export: keep the version, its checksum and its review, exactly
                     # as in the source. Download answers object-missing; reconcile and re-export report it.
-                    # The type is unverified, so anything outside the allow-list becomes octet-stream.
+                    # A type outside the allow-list becomes octet-stream; an allowed one is unverified
+                    # until bytes are restored, and is checked against them before it is served.
                     media_type = resolve_media_type(media_type, b"")[0] or media_type
                     if extraction_state == "ready":
                         extraction_state = "pending"
@@ -403,7 +412,7 @@ def import_workspace(store: "WorkspaceStore", p: "Principal", src: str, *, name:
                     "expected_size, declared_media_type, sha256, size_bytes, media_type, processing_state, review_state, "
                     "extraction_state, reject_reason, finalize_result, created_by, created_at, expires_at, finalized_at, "
                     "reviewed_by, reviewed_at) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
-                    (vid, ws, aid, key, v["sha256"], v["size"], v["media_type"],
+                    (vid, ws, aid, key, v["sha256"], v["size"], declared,
                      v["sha256"] if state == "ready" else None, v["size"] if state == "ready" else None,
                      media_type, state, review, extraction_state, reason,
                      Jsonb(result) if state in ("ready", "rejected") else None, v["created_by"],

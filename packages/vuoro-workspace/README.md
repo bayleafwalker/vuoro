@@ -77,8 +77,10 @@ Changed sources, missing bytes and the index are explicit:
   Export lists it under `missing`; import keeps its checksum and review and
   goes on reporting it as missing.
 - `index_complete` is false when a version in the search scope should have
-  extracted text but has none. `rebuild_index` (administrator, not served)
-  re-extracts text from the stored bytes and changes no history.
+  extracted text but has none, including a PDF stored without `pypdf`.
+  `rebuild_index` (administrator, not served) re-extracts text from the stored
+  bytes and changes no history. A version keeps its text when no new text can
+  be extracted, and is listed under `not_rebuilt` or `missing_objects`.
 - After a delete, `changes_since` keeps the identifiers of earlier events and
   returns their payload as `{}`. The stored event, outbox and audit rows are
   unchanged, because deletion recovery compares them.
