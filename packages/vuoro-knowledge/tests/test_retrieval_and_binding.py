@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import json
 import subprocess
 from pathlib import Path
@@ -116,6 +117,35 @@ def test_exact_revision_is_retrievable_after_the_file_changes(tmp_path, write):
     result = get(build_catalog([root]), "rb-doc", revision=first, section="failure-handling")
     assert "Roll back." in result["content"]
     assert result["source"]["sha256"] == original["sha256"]
+
+
+def test_exact_revision_comes_from_git_and_discloses_a_changed_source(tmp_path, write):
+    root = tmp_path / "r"
+    committed = RUNBOOK.encode() + b"\nlatin-1: \xe9\n"
+    write("r/rb.md", "")
+    (root / "rb.md").write_bytes(committed)
+    git(root, "init", "-q")
+    git(root, "add", ".")
+    git(root, "commit", "-qm", "one")
+    first = git(root, "rev-parse", "HEAD")
+    clean = get(build_catalog([root]), "rb-doc", revision=first)
+    assert "source-changed" not in {n["code"] for n in clean["notices"]}
+
+    # Same commit, but the working tree has moved on: the commit's bytes are returned, not the edit.
+    (root / "rb.md").write_bytes(committed.replace(b"Roll back.", b"Escalate."))
+    dirty = get(build_catalog([root]), "rb-doc", revision=first)
+    assert "Roll back." in dirty["content"] and "Escalate." not in dirty["content"]
+    assert dirty["source"] == clean["source"] and dirty["source"]["dirty"] is False
+    assert "source-changed" in {n["code"] for n in dirty["notices"]}
+
+    # A symbolic revision is reported as the commit it named; the digest is of the exact bytes.
+    git(root, "commit", "-qam", "two")
+    symbolic = get(build_catalog([root]), "rb-doc", revision="HEAD~1")
+    assert symbolic["source"] == clean["source"]
+    assert symbolic["source"]["sha256"] == hashlib.sha256(committed).hexdigest()
+
+    with pytest.raises(KeyError, match="not retrievable"):
+        get(build_catalog([root]), "rb-doc", revision="0" * 40)
 
 
 def test_dirty_source_is_disclosed(tmp_path, write):

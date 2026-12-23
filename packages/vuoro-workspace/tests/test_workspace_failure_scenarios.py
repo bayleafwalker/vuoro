@@ -344,9 +344,10 @@ def test_s10_export_import_round_trip_preserves_checksums_ids_relations_history(
     assert canon(remapped) == canon(manifest["publication_history"])
     assert len(manifest["publication_history"]) == 3
     assert m2["workspace"]["origin"]["source_workspace_id"] == e.ws
-    # The lost object is not resurrected as ready.
-    assert codes(lambda: e.store.download(e.admin, new_ws, m["artifact"][lost["artifact_id"]],
-                                          m["artifact_version"][lost["version_id"]])) == "not-found"
+    # The lost object stays explicitly missing: on download, and in the next export.
+    lost_id = m["artifact_version"][lost["version_id"]]
+    assert codes(lambda: e.store.download(e.admin, new_ws, m["artifact"][lost["artifact_id"]], lost_id)) == "object-missing"
+    assert m2["missing"] == [{"kind": "artifact_version", "version_id": lost_id, "reason": "object-missing"}]
 
 
 def test_s10_import_rejects_tampered_bundle_before_writing(env):

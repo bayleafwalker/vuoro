@@ -50,7 +50,7 @@ EVERY = ("knowledge:read", "knowledge:contribute", "knowledge:review", "knowledg
 
 #: Pinned so any change to a knowledge operation's served contract is a
 #: deliberate, reviewed catalog revision change.
-KNOWLEDGE_CATALOG_REVISION = "57ae01d17cc05d088184c2e13c3138571da6d7dee0ace3464d59329ca3fc00a8"
+KNOWLEDGE_CATALOG_REVISION = "5c1ac393ca0feae24727efba0187ee32a8a1d336256769d522153a6c7ed36c62"
 EXPECTED_OPERATIONS = {
     "knowledge.workspace.identity-v1": ("knowledge:read", "read", "not-allowed"),
     "knowledge.workspace.create-v1": ("knowledge:admin", "write", "required"),
@@ -231,13 +231,8 @@ def _connect_as(pg_dsn: str, role: str):
     return lambda: psycopg.connect(dsn, autocommit=True)
 
 
-@pytest.fixture
-def served(pg_dsn: str, pg_conn: Any, schema: str, tmp_path: Path) -> Any:  # noqa: C901
-    import psycopg
-    from vuoro_workspace import migrate_schema
-
-    migrate_schema(pg_conn, schema)
-    role = _runtime_role(pg_conn, schema)
+def serve(pg_dsn: str, schema: str, role: str, tmp_path: Path) -> Served:
+    """A service process over an already migrated schema and an object root."""
     clock = LiveClock()
     registry = _registry(tmp_path, _connect_as(pg_dsn, role), schema, runtime_role=role,
                          store_kwargs={"clock": clock})
@@ -249,6 +244,16 @@ def served(pg_dsn: str, pg_conn: Any, schema: str, tmp_path: Path) -> Any:  # no
     s = Served(TestClient(app))
     s.dsn, s.schema, s.clock, s.role = pg_dsn, schema, clock, role
     s.application, s.objects_root = registry.application, tmp_path / "objects"
+    return s
+
+
+@pytest.fixture
+def served(pg_dsn: str, pg_conn: Any, schema: str, tmp_path: Path) -> Any:  # noqa: C901
+    from vuoro_workspace import migrate_schema
+
+    migrate_schema(pg_conn, schema)
+    role = _runtime_role(pg_conn, schema)
+    s = serve(pg_dsn, schema, role, tmp_path)
     s.ws = s.ok("t-admin", "knowledge.workspace.create-v1", {"name": "Research"})["workspace_id"]
     for name, member_role in (("reader", "reader"), ("contrib", "contributor"), ("reviewer", "reviewer"),
                               ("agent", "reviewer"), ("token", "reviewer"), ("readonly", "administrator")):

@@ -5,6 +5,18 @@ recorded here.
 
 ## Unreleased
 
+- vuoro-workspace (source, not yet released): artifact downloads return the
+  version's relations, and every relation carries `target_changed`. The change
+  feed drops the payload of deleted items and artifacts. `index_complete` is
+  computed instead of always true, and `rebuild_index` re-extracts search text.
+  Import keeps the review history of versions with missing bytes, which now
+  answer `object-missing` instead of `not-found`, and keeps reject reasons. The
+  knowledge catalog revision changes; the composed 0.1.1 pin does not.
+
+- vuoro-knowledge `get --revision` always returns the commit's bytes, also from
+  a dirty checkout, names the resolved commit and blob, and adds a
+  `source-changed` notice when the checkout differs.
+
 - vuoro-client 0.1.9 adds an optional read for operator procedure progress and
   caller-relative step ownership on owners advertising `work.request.steps-v1`.
   Progress submissions require `work.request.progress-v2` and fail closed

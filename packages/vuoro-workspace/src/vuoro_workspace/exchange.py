@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -11,7 +12,7 @@ from psycopg.types.json import Jsonb
 
 from . import errors as E
 from .errors import WorkspaceError
-from .extraction import EXTRACTOR, EXTRACTOR_VERSION, extract
+from .extraction import extract
 from .ids import is_ulid, new_ulid, normalize, request_digest
 from .objectstore import OCTET_STREAM, artifact_key, resolve_media_type
 
@@ -102,7 +103,7 @@ def export_workspace(store: "WorkspaceStore", p: "Principal", ws: str, dest: str
             "processing_state": v["processing_state"], "review_state": v["review_state"],
             "extraction_state": v["extraction_state"], "extraction_truncated": v["extraction_truncated"],
             "created_by": v["created_by"], "created_at": v["created_at"],
-            "reviewed_by": v["reviewed_by"], "reviewed_at": v["reviewed_at"],
+            "reviewed_by": v["reviewed_by"], "reviewed_at": v["reviewed_at"], "reject_reason": v["reject_reason"],
         })
 
     exported = exported_revisions | exported_versions
@@ -252,6 +253,10 @@ def _load_bundle(root: Path) -> tuple[dict[str, Any], dict[str, bytes]]:
                     files[v["path"]] = data
             elif v.get("processing_state") == "ready" and v["version_id"] not in missing:
                 problems.append(f"ready version {v['version_id']} has no file and no missing entry")
+            elif v.get("processing_state") == "ready" and not (
+                    isinstance(v.get("media_type"), str) and isinstance(v.get("size"), int)
+                    and re.fullmatch(r"[0-9a-f]{64}", str(v.get("sha256")))):
+                problems.append(f"missing version {v['version_id']} does not record its checksum, size and media type")
         for pointer in ("approved_version_id", "latest_version_id"):
             if art.get(pointer) is not None and art[pointer] not in ids:
                 problems.append(f"artifact {art.get('artifact_id')} {pointer} not in bundle")
@@ -356,7 +361,6 @@ def import_workspace(store: "WorkspaceStore", p: "Principal", src: str, *, name:
                  Jsonb(pr.get("evidence") or []), pr["author_id"], pr["state"], pr.get("reviewer_id"),
                  pr.get("review_note"), pr.get("decided_at"), pr.get("created_at") or store.now()),
             )
-        missing = {m["version_id"] for m in manifest.get("missing", [])}
         for art in manifest.get("artifacts", []):
             aid = mapping["artifact"][art["artifact_id"]] = new_ulid()
             for v in art.get("versions", []):
@@ -370,14 +374,19 @@ def import_workspace(store: "WorkspaceStore", p: "Principal", src: str, *, name:
                 key = artifact_key(ws, aid, vid)
                 data = files.get(v["path"]) if v.get("path") else None
                 state, review, extraction_state = v["processing_state"], v["review_state"], v["extraction_state"]
-                reason = None
-                if data is None and state == "ready":
-                    state, review, reason = "rejected", "unreviewed", "missing-at-export"
-                elif state in ("reserved", "verifying"):
+                reason = v.get("reject_reason")
+                if state in ("reserved", "verifying"):
                     state = "expired"
                 extraction = None
                 media_type = v["media_type"]
-                if data is not None and state == "ready":
+                if data is None and state == "ready":
+                    # Bytes already missing at export: keep the version, its checksum and its review, exactly
+                    # as in the source. Download answers object-missing; reconcile and re-export report it.
+                    # The type is unverified, so anything outside the allow-list becomes octet-stream.
+                    media_type = resolve_media_type(media_type, b"")[0] or media_type
+                    if extraction_state == "ready":
+                        extraction_state = "pending"
+                elif data is not None and state == "ready":
                     pending.append((key, data))
                     # Never trust the manifest's type: re-derive it from the bytes (validated non-None).
                     media_type = resolve_media_type(v["media_type"], data)[0] or OCTET_STREAM
@@ -388,7 +397,7 @@ def import_workspace(store: "WorkspaceStore", p: "Principal", src: str, *, name:
                                     "extraction_truncated": bool(extraction and extraction.truncated),
                                     "sha256": v["sha256"], "size": v["size"], "media_type": media_type,
                                     "content_disposition": "attachment",
-                                    "reject_reasons": [reason] if reason else []})
+                                    "reject_reasons": reason.split(",") if reason else []})
                 cur.execute(
                     "INSERT INTO artifact_version (version_id, workspace_id, artifact_id, object_key, expected_sha256, "
                     "expected_size, declared_media_type, sha256, size_bytes, media_type, processing_state, review_state, "
@@ -402,17 +411,11 @@ def import_workspace(store: "WorkspaceStore", p: "Principal", src: str, *, name:
                      store.now() if state in ("ready", "rejected") else None, v.get("reviewed_by"), v.get("reviewed_at")),
                 )
                 if extraction is not None and extraction.state == "ready":
-                    cur.execute(
-                        "INSERT INTO extraction (extraction_id, workspace_id, version_id, extractor, extractor_version, "
-                        "text_content, truncated, anchors, created_at) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)",
-                        (new_ulid(), ws, vid, EXTRACTOR, EXTRACTOR_VERSION, extraction.text, extraction.truncated,
-                         Jsonb(extraction.anchors), store.now()),
-                    )
+                    store._insert_extraction(cur, ws, vid, extraction)
             approved = art.get("approved_version_id")
             cur.execute(
                 "UPDATE artifact SET approved_version_id = %s, latest_version_id = %s WHERE artifact_id = %s",
-                (vmap[approved] if approved and approved not in missing else None,
-                 vmap.get(art.get("latest_version_id")), aid),
+                (vmap[approved] if approved else None, vmap.get(art.get("latest_version_id")), aid),
             )
         for rel in manifest.get("relations", []):
             ids = {**rmap, **vmap}

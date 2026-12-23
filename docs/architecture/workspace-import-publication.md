@@ -21,6 +21,13 @@ Approved search checks both the pointer and referenced state. This also excludes
 drafts from reader results when a legacy inconsistent pointer is already stored.
 Contributor working search retains draft visibility.
 
+A version whose bytes were missing at export is imported as the ready version it
+was, with its checksum, review and approved pointer, and no stored object.
+Download answers `object-missing`, reconcile lists it, and the next export
+repeats the `missing` entry. Restoring bytes that match the checksum makes it
+downloadable again. Its media type is unverified, so types outside the
+allow-list are stored as `application/octet-stream`.
+
 The PostgreSQL regressions are in
 `packages/vuoro-workspace/tests/test_workspace_hardening.py`; the test context is
 `verification/contexts/workspace-import-publication.json`. They establish bounded

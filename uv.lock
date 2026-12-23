@@ -1213,6 +1213,7 @@ s3 = [
 test = [
     { name = "httpx" },
     { name = "pytest" },
+    { name = "vuoro-knowledge" },
     { name = "vuoro-service" },
 ]
 
@@ -1224,6 +1225,7 @@ requires-dist = [
     { name = "pypdf", marker = "extra == 'pdf'", specifier = ">=4,<7" },
     { name = "pytest", marker = "extra == 'test'", specifier = ">=8.3,<9" },
     { name = "vuoro-adapter-kit", editable = "packages/vuoro-adapter-kit" },
+    { name = "vuoro-knowledge", marker = "extra == 'test'", editable = "packages/vuoro-knowledge" },
     { name = "vuoro-schema-runtime", editable = "packages/vuoro-schema-runtime" },
     { name = "vuoro-service", marker = "extra == 'test'", editable = "packages/vuoro-service" },
 ]

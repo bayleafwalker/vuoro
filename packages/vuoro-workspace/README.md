@@ -48,7 +48,7 @@ Operations (`WorkspaceStore` methods): `workspace_create`, `member_set`,
 `proposal_withdraw`, `artifact_begin`, `artifact_upload` (Phase 1 transfer
 step through the store API), `artifact_finalize`, `artifact_review`, `read`,
 `download`, `search` (`approved`; `working` | `history` need contributor+), `changes_since`,
-`delete`, `export`, `import_bundle`, `reconcile`. Mutations accept an
+`delete`, `export`, `import_bundle`, `reconcile`, `rebuild_index`. Mutations accept an
 `idempotency_key` (`^[A-Za-z0-9._:-]{8,128}$`).
 
 Object stores: `FsObjectStore(root)` and `S3ObjectStore(bucket, prefix,
@@ -67,6 +67,21 @@ because a PostgreSQL tsvector is limited to 1 MB. Version pointers
 (`latest_version_id`, `approved_version_id`) only move forward in reservation
 order. A finalize stranded in `verifying` is re-verified by any retry, and
 `reconcile` resets it (or expires it) after `verify_timeout`.
+
+Changed sources, missing bytes and the index are explicit:
+
+- `read` and `download` return the version's relations. `target_changed` is true
+  when a newer approved version of the pinned target exists. It is null for a
+  `repository_document`; ask Git through `vuoro-knowledge get --revision`.
+- A version whose bytes are missing or corrupt answers `object-missing`.
+  Export lists it under `missing`; import keeps its checksum and review and
+  goes on reporting it as missing.
+- `index_complete` is false when a version in the search scope should have
+  extracted text but has none. `rebuild_index` (administrator, not served)
+  re-extracts text from the stored bytes and changes no history.
+- After a delete, `changes_since` keeps the identifiers of earlier events and
+  returns their payload as `{}`. The stored event, outbox and audit rows are
+  unchanged, because deletion recovery compares them.
 
 ## Migrations
 

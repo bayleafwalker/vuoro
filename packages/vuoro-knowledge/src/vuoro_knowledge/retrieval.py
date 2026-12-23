@@ -6,7 +6,7 @@ import re
 from pathlib import Path
 from typing import Any
 
-from .catalog import Catalog, Document, git_show, parse_sections, sha256_hex, split_frontmatter
+from .catalog import Catalog, Document, git_blob, git_commit, git_show, parse_sections, sha256_hex, split_frontmatter
 from .semantics import fully_superseded_by, supersessions
 
 _TOKEN = re.compile(r"[a-z0-9][a-z0-9_-]+")
@@ -168,19 +168,29 @@ def get(
     text = doc.text
     source = doc.source_ref()
     sections = doc.sections
-    if revision is not None and revision != doc.revision:
-        retrieved = git_show(Path(doc.root), revision, doc.path)
+    out_notices = notices(catalog, doc)
+    # An explicit revision is always answered from Git: the checkout may be
+    # dirty even when it is at that commit.
+    commit = git_commit(Path(doc.root), revision) if revision is not None else None
+    if revision is not None and (commit is None or commit != doc.revision or doc.dirty):
+        retrieved = git_show(Path(doc.root), commit, doc.path) if commit else None
         if retrieved is None:
             raise KeyError(f"{doc.repo}:{doc.path} is not retrievable at revision {revision!r}")
-        text = retrieved
+        text = retrieved.decode(errors="replace")
         source = {
             "repo": doc.repo,
             "path": doc.path,
-            "revision": revision,
-            "blob": None,
-            "sha256": sha256_hex(retrieved.encode()),
+            "revision": commit,
+            "blob": git_blob(Path(doc.root), commit, doc.path),
+            "sha256": sha256_hex(retrieved),
             "dirty": False,
         }
+        if source["sha256"] != doc.sha256:
+            out_notices.append({
+                "code": "source-changed",
+                "message": f"the checkout holds different content (revision {doc.revision}, sha256 {doc.sha256}"
+                           f"{', uncommitted' if doc.dirty else ''})",
+            })
         _title, sections = parse_sections(text)
     lines = text.splitlines()
     start, end = 1, len(lines)
@@ -203,7 +213,7 @@ def get(
         "section": section,
         "lines": {"start": start, "end": end, "total": len(lines)},
         "truncated": truncated,
-        "notices": notices(catalog, doc),
+        "notices": out_notices,
         "sections": [{"slug": s.slug, "heading": s.heading} for s in sections],
         "content": "\n".join(lines[start - 1 : end]),
     }
