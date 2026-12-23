@@ -29,7 +29,7 @@ records how the domain is bound, configured, migrated and released.
   required domain beside `work` and `audit`. The runtime gate
   (`composition.py`) and the fetch and attest scripts all refuse any
   manifest that does not pin exactly these three. The checked-in manifest
-  pins the released `vuoro-workspace` 0.1.0 wheel (see "Release and pin").
+  pins the released `vuoro-workspace` 0.1.2 wheel (see "Release and pin").
 - **Operations.** There are 18 operations, `knowledge.<noun>.<verb>-v1`, none
   of them repo-scoped:
 
@@ -42,13 +42,13 @@ records how the domain is bound, configured, migrated and released.
   | `proposal.review`, `artifact.review` | `knowledge:review` | write | required |
   | `item.read`, `artifact.download`, `workspace.search`, `workspace.changes` | `knowledge:read` | read | not-allowed |
 
-  The knowledge-only catalog revision is
-  `e651dd978f73772e520f28f5ab9b6f46b77578ecc459d171d01eb4c204e75e49`. Together
-  with the pinned work (103) and audit (5) operations, the three-domain catalog
-  has 126 operations, revision
-  `37292f51f8cbc643e34c57cd122dcb584e97bca3ca001adaa1fc430b14d02ebc`
-  (`scripts/validate_released_catalog_composition.py`, run against the
-  released wheels). This is the served catalog from vuoro-service 0.1.96.
+  This is the operation set of vuoro-service 0.1.96. Workspace 0.1.1 adds
+  `workspace.identity`. Workspace 0.1.2 adds no operation. It returns
+  `relations` from `artifact.download` and `target_changed` on every relation,
+  so the catalog revision changes. The operation counts and the revision of
+  the pinned three-domain catalog are the constants in
+  `scripts/validate_released_catalog_composition.py`, checked against the
+  released wheels.
 - **Authority.** The shell checks the coarse credential authority
   (`authority-required`, 403). The store then intersects the credential's
   `knowledge:*` authorities with the caller's current membership role on
@@ -191,10 +191,10 @@ Schema coexistence does not import or migrate the legacy service's data.
   `.github/workflows/publish-python-packages.yaml`. That workflow also runs
   the workspace tests against a disposable PostgreSQL 16, then attests the
   wheel and publishes it as a GitHub release.
-- Pinned release: `vuoro-workspace-v0.1.0`, built from source revision
-  `b3397927fedc453b034ede00aa6e28804a773908`. The wheel is
-  `vuoro_workspace-0.1.0-py3-none-any.whl`, SHA-256
-  `b563f5bfdda15d97ae1e89533fe9b0e906c5d2cd50edee371b1d3fc336e7b22f`.
+- Pinned release: `vuoro-workspace-v0.1.2`, built from source revision
+  `c903b5ce291bd2ecfdd229ca6dc7c7804df77101`. The wheel is
+  `vuoro_workspace-0.1.2-py3-none-any.whl`, SHA-256
+  `d3292286fc52153c067f263aa004a161b662d476ffeff7fc8816d53b81dc1268`.
 - The image installs that wheel `--no-deps` from the hash-verified lock,
   alongside the other owner wheels. The install attestation covers it. Every
   third-party runtime distribution comes from `deploy/image/requirements.txt`
@@ -205,8 +205,8 @@ Schema coexistence does not import or migrate the legacy service's data.
   the lock.
   The same wheel ships the `vuoro-workspace migrate` operator entrypoint.
 - CI composes the fetched released wheels:
-  - The three-domain catalog gate checks 120 operations and the revision
-    above.
+  - The three-domain catalog gate checks the pinned operation counts and
+    revision.
   - The schema-22 and schema-25 upgrade proofs prepare the knowledge domain
     as a deployment does. Separate knowledge migration and runtime roles,
     `vuoro-workspace migrate` and the runtime grants come first; startup

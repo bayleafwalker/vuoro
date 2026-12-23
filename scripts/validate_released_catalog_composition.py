@@ -16,7 +16,7 @@ from vuoro_workspace.vuoro_adapter import KnowledgeApplication, register_knowled
 
 
 EXPECTED_TOTAL = 162
-EXPECTED_REVISION = "69119da1f9c7e6abcd903e427b13ed54e8a8ff5b9a20cf64fb7d6875dd7cc76f"
+EXPECTED_REVISION = "9a7b1b74209a1df46c44fc5f13c453abc194f787aab4f637c684c4d6da8c862d"
 EXPECTED_DOMAIN_COUNTS = {"work": 138, "audit": 5, "knowledge": 19}
 
 # Sprintctl 0.31.4 changed only the end anchor on these input properties.
@@ -34,6 +34,10 @@ STRICT_IDEMPOTENCY_OPERATIONS = frozenset({
 })
 STRICT_IDEMPOTENCY_PATTERN = r"^[A-Za-z0-9._:-]{8,128}(?![\s\S])"
 LEGACY_IDEMPOTENCY_PATTERN = r"^[A-Za-z0-9._:-]{8,128}$"
+
+# vuoro-workspace 0.1.2 adds target_changed to every returned relation and
+# returns the version's relations from the artifact download.
+TARGET_CHANGED_SCHEMA = {"type": ["boolean", "null"]}
 
 REVIEWED_ADDITIONS = {
     "work.request.attention-v1": "a603cef0c9f2d54f36d3a0be1265ca104ac4a072b6ffb2a343eef9fbd559f3a3",
@@ -104,6 +108,15 @@ def main() -> int:
             key_schema["pattern"] = LEGACY_IDEMPOTENCY_PATTERN
             normalized.add(name)
     assert normalized == STRICT_IDEMPOTENCY_OPERATIONS
+    knowledge = {entry["name"]: entry["result_schema"] for entry in legacy_catalog["operations"]
+                 if entry["owning_domain"] == "knowledge"}
+    item = knowledge["knowledge.item.read-v1"]
+    download = knowledge["knowledge.artifact.download-v1"]
+    assert download["properties"].pop("relations") == item["properties"]["relations"]
+    download["required"].remove("relations")
+    relation = item["properties"]["relations"]["items"]
+    assert relation["properties"].pop("target_changed") == TARGET_CHANGED_SCHEMA
+    relation["required"].remove("target_changed")
     baseline = json.loads(guard.BASELINE.read_text())
     review = json.loads(guard.REVIEW.read_text())
     guard.validate(legacy_catalog, baseline, review)

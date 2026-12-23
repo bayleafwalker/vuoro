@@ -5,11 +5,11 @@
       "lock_id": "work-adapter",
       "lock_kind": "adapter",
       "source_repository": "https://github.com/bayleafwalker/sprintctl",
-      "source_revision": "97d1d337bd443f8410af205004437f97731570df",
-      "artifact_url": "https://github.com/bayleafwalker/sprintctl/releases/download/v0.32.0/sprintctl-0.32.0-py3-none-any.whl",
-      "artifact_sha256": "e799008f7ad6945809ecbaea6a335fc3e639358afeb942d1729bf3ed2750f00e",
+      "source_revision": "2ee1ca2931f19b38fe536304cd578696417e868b",
+      "artifact_url": "https://github.com/bayleafwalker/sprintctl/releases/download/v0.34.0/sprintctl-0.34.0-py3-none-any.whl",
+      "artifact_sha256": "affc2c19c3ffc3195672c2e7aa3e308e814ac0ef463f2170d34956ffa8dbe2d0",
       "distribution": "sprintctl",
-      "distribution_version": "0.32.0"
+      "distribution_version": "0.34.0"
     },
     {
       "lock_id": "vuoro-adapter-kit",
@@ -45,11 +45,11 @@
       "lock_id": "knowledge-adapter",
       "lock_kind": "adapter",
       "source_repository": "https://github.com/bayleafwalker/vuoro",
-      "source_revision": "9f0e9b4ad650a896d52645878036f3c8a7fdbc05",
-      "artifact_url": "https://github.com/bayleafwalker/vuoro/releases/download/vuoro-workspace-v0.1.1/vuoro_workspace-0.1.1-py3-none-any.whl",
-      "artifact_sha256": "f9c67ec2a731c64bef03821d3e656699f7a6530080b70a1273bd59c688d135f9",
+      "source_revision": "c903b5ce291bd2ecfdd229ca6dc7c7804df77101",
+      "artifact_url": "https://github.com/bayleafwalker/vuoro/releases/download/vuoro-workspace-v0.1.2/vuoro_workspace-0.1.2-py3-none-any.whl",
+      "artifact_sha256": "d3292286fc52153c067f263aa004a161b662d476ffeff7fc8816d53b81dc1268",
       "distribution": "vuoro-workspace",
-      "distribution_version": "0.1.1"
+      "distribution_version": "0.1.2"
     },
     {
       "lock_id": "lanectl",

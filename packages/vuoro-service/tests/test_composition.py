@@ -589,7 +589,7 @@ def test_checked_in_adapter_artifact_urls_are_source_named_or_exact_semver_relea
 
 @pytest.mark.parametrize("manifest_name", ["adapter-pins.json", "lane-adapter-pins.json"])
 def test_checked_in_work_pin_is_the_schema35_release(manifest_name: str) -> None:
-    # Sprintctl 0.32.0 adds operator attention and exclusive procedure starts while preserving Work35.
+    # Sprintctl 0.34.0 stops dependents of a withdrawn or rejected item while preserving Work35.
     pin = CompositionManifest.load(ROOT / "composition" / manifest_name).pin("work")
     assert (
         pin.source_revision,
@@ -597,16 +597,16 @@ def test_checked_in_work_pin_is_the_schema35_release(manifest_name: str) -> None
         pin.api_version,
         pin.schema_version,
     ) == (
-        "97d1d337bd443f8410af205004437f97731570df",
-        "0.32.0",
+        "2ee1ca2931f19b38fe536304cd578696417e868b",
+        "0.34.0",
         "work-api/v1",
         "work-schema/v1",
     )
     assert pin.artifact_url.endswith(
-        "/v0.32.0/sprintctl-0.32.0-py3-none-any.whl"
+        "/v0.34.0/sprintctl-0.34.0-py3-none-any.whl"
     )
     assert pin.artifact_sha256 == (
-        "e799008f7ad6945809ecbaea6a335fc3e639358afeb942d1729bf3ed2750f00e"
+        "affc2c19c3ffc3195672c2e7aa3e308e814ac0ef463f2170d34956ffa8dbe2d0"
     )
     assert [
         (item.lock_id, item.lock_kind, item.distribution, item.distribution_version)
@@ -618,7 +618,7 @@ def test_checked_in_work_pin_is_the_schema35_release(manifest_name: str) -> None
     )
 
 
-def test_checked_in_knowledge_pin_is_vuoro_workspace_011_release() -> None:
+def test_checked_in_knowledge_pin_is_vuoro_workspace_012_release() -> None:
     manifest = CompositionManifest.load(ROOT / "composition" / "adapter-pins.json")
     pin = manifest.pin("knowledge")
     assert (
@@ -630,11 +630,11 @@ def test_checked_in_knowledge_pin_is_vuoro_workspace_011_release() -> None:
         pin.artifact_sha256,
     ) == (
         "https://github.com/bayleafwalker/vuoro",
-        "9f0e9b4ad650a896d52645878036f3c8a7fdbc05",
+        "c903b5ce291bd2ecfdd229ca6dc7c7804df77101",
         "vuoro-workspace",
-        "0.1.1",
-        "https://github.com/bayleafwalker/vuoro/releases/download/vuoro-workspace-v0.1.1/vuoro_workspace-0.1.1-py3-none-any.whl",
-        "f9c67ec2a731c64bef03821d3e656699f7a6530080b70a1273bd59c688d135f9",
+        "0.1.2",
+        "https://github.com/bayleafwalker/vuoro/releases/download/vuoro-workspace-v0.1.2/vuoro_workspace-0.1.2-py3-none-any.whl",
+        "d3292286fc52153c067f263aa004a161b662d476ffeff7fc8816d53b81dc1268",
     )
     assert (pin.adapter_module, pin.register, pin.api_version, pin.schema_version) == (
         "vuoro_workspace.vuoro_adapter",
