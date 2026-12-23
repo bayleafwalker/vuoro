@@ -49,6 +49,7 @@ from vuoro_service.identity import (
     StaticBearerIdentityResolver,
 )
 from vuoro_service.kubernetes_identity import KubernetesIdentityResolver
+from vuoro_service.repository_authority import RepositoryAuthorities, RepositoryAuthorityError
 from vuoro_service.project_binding import (
     ProjectAuthorizationError,
     ProjectBinding,
@@ -612,8 +613,49 @@ def _bind_work_resource_visibility(
         ),
         visibility_reference_pattern=r"^smr1_[A-Za-z0-9_-]{43}$",
     )
-def load_identities(path: Path, *, environment: str) -> StaticBearerIdentityResolver:
-    """Load opaque environment-bound bearer identities from a mounted secret file."""
+def load_repository_authorities(path: Path, *, environment: str) -> RepositoryAuthorities:
+    """Load the operator-issued authority map mounted beside the identity registry."""
+
+    try:
+        raw = json.loads(
+            path.read_text(encoding="utf-8"), object_pairs_hook=_json_object_without_duplicates
+        )
+        return RepositoryAuthorities.from_dict(raw, environment=environment)
+    except RepositoryAuthorityError as error:
+        raise CompositionError(f"repository authorities: {error}") from error
+    except (OSError, ValueError) as error:
+        raise CompositionError("cannot load mounted repository authorities") from error
+
+
+def _repository_authorities_for_composition(
+    environ: Mapping[str, str], *, environment: str, gateway_key_configured: bool
+) -> RepositoryAuthorities | None:
+    value = environ.get("VUORO_REPOSITORY_AUTHORITIES_FILE")
+    if value is None:
+        return None
+    # Hosted assertions name repositories, not authorities. Translating those
+    # names here would let a local file reinterpret what the gateway signed.
+    if gateway_key_configured:
+        raise CompositionError(
+            "repository authorities cannot be combined with gateway assertion identity mode"
+        )
+    if not Path(value).is_absolute():
+        raise CompositionError("VUORO_REPOSITORY_AUTHORITIES_FILE must be an absolute path")
+    return load_repository_authorities(Path(value), environment=environment)
+
+
+def load_identities(
+    path: Path,
+    *,
+    environment: str,
+    repository_authorities: RepositoryAuthorities | None = None,
+) -> StaticBearerIdentityResolver:
+    """Load opaque environment-bound bearer identities from a mounted secret file.
+
+    With an authority map every grant must be an issued authority UUID. Names,
+    storage keys and ``*`` are refused, because each of them could later cover a
+    repository the issuer never granted.
+    """
 
     try:
         raw = json.loads(path.read_text(encoding="utf-8"))
@@ -627,7 +669,8 @@ def load_identities(path: Path, *, environment: str) -> StaticBearerIdentityReso
     for token, identity in raw["identities"].items():
         if not isinstance(token, str) or len(token) < 32 or not isinstance(identity, dict):
             raise CompositionError("identity registry contains an invalid identity")
-        allowed_fields = {"actor", "environment", "authorities", "repo_ids", "principal_id", "workspace_id"}
+        grant_field = "repo_ids" if repository_authorities is None else "repository_authorities"
+        allowed_fields = {"actor", "environment", "authorities", grant_field, "principal_id", "workspace_id"}
         # principal_id is required, not optional-with-a-fallback. Falling back to
         # actor is exactly the failure the field exists to prevent: ownership in
         # the federation authority binds this string forever and has no transfer
@@ -649,7 +692,7 @@ def load_identities(path: Path, *, environment: str) -> StaticBearerIdentityReso
         actor = identity["actor"]
         bound_environment = identity["environment"]
         authorities = identity["authorities"]
-        repo_ids = identity.get("repo_ids", [])
+        repo_ids = identity.get(grant_field, [])
         if (
             not isinstance(actor, str)
             or not actor
@@ -662,8 +705,13 @@ def load_identities(path: Path, *, environment: str) -> StaticBearerIdentityReso
             raise CompositionError("identity registry is not bound to this environment")
         if any(authority.startswith("work:") for authority in authorities) and not repo_ids:
             raise CompositionError(
-                "identity registry entries with a work: authority must set repo_ids"
+                f"identity registry entries with a work: authority must set {grant_field}"
             )
+        if repository_authorities is not None:
+            try:
+                repo_ids = repository_authorities.owner_repo_ids(repo_ids)
+            except RepositoryAuthorityError as error:
+                raise CompositionError(f"identity registry: {error}") from error
         try:
             identities[token] = Identity(
                 actor=actor,
@@ -1433,6 +1481,10 @@ def create_composed_app(
         project_binding, gateway_key_configured=gateway_key_value is not None,
         kubernetes_configured=kubernetes_identity_file is not None,
     )
+    repository_authorities = _repository_authorities_for_composition(
+        environ, environment=environment_name,
+        gateway_key_configured=gateway_key_value is not None,
+    )
     if gateway_key_value is not None:
         if identity_path is not None or "VUORO_IDENTITIES_FILE" in environ:
             raise CompositionError(
@@ -1451,6 +1503,7 @@ def create_composed_app(
         resolver = load_identities(
             identity_path or Path(_runtime_env("VUORO_IDENTITIES_FILE", environ)),
             environment=environment_name,
+            repository_authorities=repository_authorities,
         )
         if kubernetes_identity_file is not None:
             try:
@@ -1590,6 +1643,7 @@ def create_composed_app(
         registry=registry,
         identity_resolver=resolver,
         readiness_check=work_application.served_runtime_ready,
+        repository_authorities=repository_authorities,
     )
     from fastapi import FastAPI
 
