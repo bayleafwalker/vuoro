@@ -1,0 +1,76 @@
+{
+  "comment": "Each case applies set and drop to its base. A verdict holds on every surface.",
+  "request": {
+    "base": {"counter": "9007199254740995", "small": 7, "amount": "12.50", "at": "2026-12-23T10:15:30.250Z", "payload": "AP/+", "priority": "high", "target": {"kind": "text", "text": "é😀"}, "labels": {"team": "blue"}},
+    "valid": [
+      {"name": "base", "covers": "all"},
+      {"name": "counter-past-2-53", "covers": "integer", "set": {"counter": "9007199254740993"}},
+      {"name": "counter-int64-max", "covers": "integer", "set": {"counter": "9223372036854775807"}},
+      {"name": "delta-int64-min", "covers": "integer", "set": {"delta": "-9223372036854775808"}},
+      {"name": "small-zero", "covers": "presence", "set": {"small": 0}},
+      {"name": "small-int32-min", "covers": "integer", "set": {"small": -2147483648}},
+      {"name": "note-null", "covers": "nullability", "set": {"note": null}},
+      {"name": "note-empty", "covers": "presence", "set": {"note": ""}},
+      {"name": "note-text", "covers": "nullability", "set": {"note": "x"}},
+      {"name": "limit-zero", "covers": "default", "set": {"limit": 0}},
+      {"name": "limit-set", "covers": "default", "set": {"limit": 25}},
+      {"name": "amount-many-digits", "covers": "decimal", "set": {"amount": "-999999999999999999.999999999"}},
+      {"name": "amount-trailing-zero-kept", "covers": "decimal", "set": {"amount": "0.10"}},
+      {"name": "instant-whole-second", "covers": "timestamp", "set": {"at": "1970-01-01T00:00:00Z"}},
+      {"name": "instant-microseconds", "covers": "timestamp", "set": {"at": "9999-12-31T23:59:59.999999Z"}},
+      {"name": "bytes-empty", "covers": "bytes", "set": {"payload": ""}},
+      {"name": "bytes-one", "covers": "bytes", "set": {"payload": "/w=="}},
+      {"name": "union-other-member", "covers": "union", "set": {"target": {"kind": "count", "count": 0}}},
+      {"name": "labels-empty", "covers": "presence", "set": {"labels": {}}},
+      {"name": "label-named-like-a-field", "covers": "unknown-field", "set": {"labels": {"counter": "1", "__proto__": "x"}}}
+    ],
+    "invalid": [
+      {"name": "counter-as-number", "covers": "integer", "set": {"counter": 42}},
+      {"name": "counter-past-int64", "covers": "integer", "set": {"counter": "9223372036854775808"}},
+      {"name": "counter-leading-zero", "covers": "integer", "set": {"counter": "007"}},
+      {"name": "counter-trailing-newline", "covers": "integer", "set": {"counter": "7\n"}},
+      {"name": "delta-minus-zero", "covers": "integer", "set": {"delta": "-0"}},
+      {"name": "small-past-int32", "covers": "integer", "set": {"small": 2147483648}},
+      {"name": "small-fraction", "covers": "integer", "set": {"small": 1.5}},
+      {"name": "small-boolean", "covers": "integer", "set": {"small": true}},
+      {"name": "amount-as-number", "covers": "decimal", "set": {"amount": 12.5}},
+      {"name": "amount-exponent", "covers": "decimal", "set": {"amount": "1e3"}},
+      {"name": "amount-too-precise", "covers": "decimal", "set": {"amount": "0.1234567891"}},
+      {"name": "instant-offset", "covers": "timestamp", "set": {"at": "2026-12-23T10:15:30+02:00"}},
+      {"name": "instant-no-zone", "covers": "timestamp", "set": {"at": "2026-12-23T10:15:30"}},
+      {"name": "instant-month-13", "covers": "timestamp", "set": {"at": "2026-13-01T00:00:00Z"}},
+      {"name": "bytes-unpadded", "covers": "bytes", "set": {"payload": "/w"}},
+      {"name": "bytes-url-alphabet", "covers": "bytes", "set": {"payload": "_w=="}},
+      {"name": "bytes-noncanonical", "covers": "bytes", "set": {"payload": "/x=="}},
+      {"name": "enum-unknown", "covers": "unknown-enum", "set": {"priority": "urgent"}},
+      {"name": "enum-case", "covers": "unknown-enum", "set": {"priority": "High"}},
+      {"name": "field-unknown", "covers": "unknown-field", "set": {"surprise": 1}},
+      {"name": "union-field-unknown", "covers": "unknown-field", "set": {"target": {"kind": "text", "text": "x", "count": 1}}},
+      {"name": "union-tag-unknown", "covers": "union", "set": {"target": {"kind": "date", "date": "x"}}},
+      {"name": "union-tag-mismatch", "covers": "union", "set": {"target": {"kind": "count", "text": "x"}}},
+      {"name": "union-tag-missing", "covers": "union", "set": {"target": {"text": "x"}}},
+      {"name": "required-absent", "covers": "presence", "drop": ["small"]},
+      {"name": "required-null", "covers": "nullability", "set": {"small": null}},
+      {"name": "optional-not-nullable", "covers": "nullability", "set": {"limit": null}},
+      {"name": "label-null", "covers": "nullability", "set": {"labels": {"a": null}}},
+      {"name": "duplicate-key", "covers": "unknown-field", "raw": "{\"small\":1,\"small\":2}"},
+      {"name": "integer-token-past-2-53", "covers": "integer", "raw": "{\"small\":9007199254740993}"},
+      {"name": "not-a-number", "covers": "integer", "raw": "{\"small\":NaN}"}
+    ]
+  },
+  "response": {
+    "comment": "The recorded member is the request base.",
+    "base": {"state": "recorded", "effectiveLimit": 25},
+    "valid": [
+      {"name": "base", "covers": "all"},
+      {"name": "future-field", "covers": "unknown-field", "set": {"addedLater": {"n": [null, "9007199254740995"]}}},
+      {"name": "other-state", "covers": "unknown-enum", "set": {"state": "queued"}}
+    ],
+    "invalid": [
+      {"name": "state-unknown", "covers": "unknown-enum", "set": {"state": "archived"}},
+      {"name": "default-not-reported", "covers": "default", "drop": ["effectiveLimit"]},
+      {"name": "effective-limit-null", "covers": "nullability", "set": {"effectiveLimit": null}},
+      {"name": "effective-limit-text", "covers": "integer", "set": {"effectiveLimit": "25"}}
+    ]
+  }
+}

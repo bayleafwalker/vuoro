@@ -152,6 +152,27 @@ jobs:
           errors = sum(case.find("error") is not None for case in cases)
           assert (len(cases), skipped, failed, errors) == (20, 0, 0, 0), (len(cases), skipped, failed, errors)
           PY
+      - name: Run edge value, compatibility, exchange and artifact conformance
+        shell: bash
+        run: |
+          set -euo pipefail
+          node_bin="$(nix develop ./tools/contracts/toolchain --command bash -euc 'command -v node')"
+          test "$("$node_bin" --version)" = "v24.21.0"
+          export VUORO_CONTRACT_NODE="$node_bin"
+          export VUORO_CONTRACT_PYTHON="${GITHUB_WORKSPACE}/tools/contracts/.venv/bin/python"
+          export PYTHONPATH="${GITHUB_WORKSPACE}/packages/vuoro-contracts/src"
+          export PYTHONDONTWRITEBYTECODE=1
+          .venv/bin/python -m pytest -q --tb=short -o addopts= \
+            tools/contracts/conformance --junitxml="$RUNNER_TEMP/contracts-conformance.xml"
+          .venv/bin/python - "$RUNNER_TEMP/contracts-conformance.xml" <<'PY'
+          import sys
+          import xml.etree.ElementTree as ET
+          cases = ET.parse(sys.argv[1]).getroot().findall(".//testcase")
+          skipped = sum(case.find("skipped") is not None for case in cases)
+          assert (len(cases), skipped) == (75, 0), (len(cases), skipped)
+          PY
+          nix develop ./tests/experiments/ec00/candidates/toolchain --command \
+            .venv/bin/python tools/contracts/conformance/native/check_native_consumers.py
       - name: Run separate portable Python namespace and resource gate
         shell: bash
         run: |
