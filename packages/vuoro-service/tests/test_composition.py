@@ -589,7 +589,7 @@ def test_checked_in_adapter_artifact_urls_are_source_named_or_exact_semver_relea
 
 @pytest.mark.parametrize("manifest_name", ["adapter-pins.json", "lane-adapter-pins.json"])
 def test_checked_in_work_pin_is_the_schema35_release(manifest_name: str) -> None:
-    # Sprintctl 0.32.0 adds operator attention and exclusive procedure starts while preserving Work35.
+    # Sprintctl 0.34.0 stops dependents of a withdrawn or rejected item while preserving Work35.
     pin = CompositionManifest.load(ROOT / "composition" / manifest_name).pin("work")
     assert (
         pin.source_revision,
@@ -597,16 +597,16 @@ def test_checked_in_work_pin_is_the_schema35_release(manifest_name: str) -> None
         pin.api_version,
         pin.schema_version,
     ) == (
-        "97d1d337bd443f8410af205004437f97731570df",
-        "0.32.0",
+        "2ee1ca2931f19b38fe536304cd578696417e868b",
+        "0.34.0",
         "work-api/v1",
         "work-schema/v1",
     )
     assert pin.artifact_url.endswith(
-        "/v0.32.0/sprintctl-0.32.0-py3-none-any.whl"
+        "/v0.34.0/sprintctl-0.34.0-py3-none-any.whl"
     )
     assert pin.artifact_sha256 == (
-        "e799008f7ad6945809ecbaea6a335fc3e639358afeb942d1729bf3ed2750f00e"
+        "affc2c19c3ffc3195672c2e7aa3e308e814ac0ef463f2170d34956ffa8dbe2d0"
     )
     assert [
         (item.lock_id, item.lock_kind, item.distribution, item.distribution_version)
