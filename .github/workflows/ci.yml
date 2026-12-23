@@ -408,6 +408,7 @@ jobs:
             packages/vuoro-service/tests/conformance/test_bound_proposal_http.py \
             packages/vuoro-service/tests/conformance/test_evidence_evaluation_http.py \
             packages/vuoro-service/tests/conformance/test_effect_attempt_http.py \
+            packages/vuoro-service/tests/conformance/test_repository_authority_http.py \
             packages/vuoro-service/tests/conformance/test_released_run_delegation_http.py -q \
             --lease-pg-url postgresql://m14:m14-ci-only@127.0.0.1:5432/lease_conformance_ci
       - name: Provider-neutral lease contract (reference and pinned owner)
