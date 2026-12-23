@@ -1,8 +1,8 @@
 ---
 doc_id: vuoro-contract-ownership
 title: Contract ownership and import directions
-purpose: reference
-lifecycle: active
+purpose: explanation
+lifecycle: proposed
 effective: 2026-12-23
 subjects: [estate-enablement]
 ---

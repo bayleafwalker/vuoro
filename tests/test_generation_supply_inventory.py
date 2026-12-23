@@ -45,7 +45,7 @@ class SupplyInventoryTests(unittest.TestCase):
         self.assertEqual(observed, supply.inventory(ROOT))
         self.assertEqual(175, len(observed["npm"]))
         self.assertEqual(29, len(observed["python"]))
-        self.assertEqual(5, len(observed["localContractSources"]))
+        self.assertEqual(10, len(observed["localContractSources"]))
         self.assertEqual("locked-source-metadata-only", observed["scope"])
         self.assertIn(
             "generation-chain-upgrade-and-rollback", observed["unestablished"]

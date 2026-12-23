@@ -109,6 +109,10 @@ python scripts/fetch_pinned_adapters.py packages/vuoro-service/composition/adapt
 VUORO_ADAPTER_WHEELS=dist/adapters uv run pytest packages/vuoro-contracts/domain_tests tests/test_contract_foundation.py
 ```
 
+The generator pins the installed files. After a change under `contracts/`, also
+update their hashes in `tools/contracts/toolchain/tool-artifacts.json` and that
+file's hash in `scripts/contracts/generate.py`.
+
 A new Sprintctl pin that adds an error code fails these tests until the code is
 in `error-codes.json`. Adding a type or a code is compatible. Changing the
 meaning of an existing type, code or digest domain needs a new name or version.
