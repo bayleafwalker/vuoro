@@ -101,8 +101,10 @@ class RepositoryAuthorities:
             }:
                 raise RepositoryAuthorityError(f"{field} fields do not match the v1 contract")
             names = row["names"]
-            if not isinstance(names, list) or not names:
-                raise RepositoryAuthorityError(f"{field}.names must be a non-empty array")
+            # A retired repository keeps its row with no names, so that neither its
+            # UUID nor its stored work can be issued to another repository.
+            if not isinstance(names, list):
+                raise RepositoryAuthorityError(f"{field}.names must be an array")
             parsed = [_repo_id(name, f"{field}.names") for name in names]
             if len(set(parsed)) != len(parsed):
                 raise RepositoryAuthorityError(f"{field}.names must be unique")
@@ -125,6 +127,18 @@ class RepositoryAuthorities:
         """
 
         return self._by_uuid.get(reference) or self._by_name.get(reference)
+
+    @property
+    def all_owner_repo_ids(self) -> frozenset[str]:
+        """Every issued storage key, including retired repositories."""
+
+        return frozenset(row.owner_repo_id for row in self._by_uuid.values())
+
+    def require_issued_owners(self, owner_repo_ids: Iterable[str], field: str) -> None:
+        """Refuse mounted configuration that names an unissued storage key."""
+
+        if not self.all_owner_repo_ids.issuperset(owner_repo_ids):
+            raise RepositoryAuthorityError(f"{field} names a storage key that was not issued")
 
     def owner_repo_ids(self, granted: Iterable[object]) -> frozenset[str]:
         """Translate granted UUIDs to storage keys, refusing anything else."""

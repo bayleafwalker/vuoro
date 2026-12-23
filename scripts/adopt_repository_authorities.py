@@ -25,24 +25,24 @@ from vuoro_service.repository_authority import (
 _SUFFIX = ".dispatch.json"
 
 
-def asserted_authority(path: Path) -> tuple[str, str]:
-    """Return the owner storage key and the UUID one manifest asserts."""
+def asserted_authority(path: Path) -> tuple[str, str | None]:
+    """Return the owner storage key and the UUID one manifest asserts, if any."""
 
     if not path.name.endswith(_SUFFIX):
         raise RepositoryAuthorityError(f"{path} is not a dispatch manifest")
     name = path.name.removesuffix(_SUFFIX)
     manifest = json.loads(path.read_text(encoding="utf-8"))
-    version = manifest.get("schema_version")
-    if version == 1:
-        if manifest.get("repo_id") != name:
-            raise RepositoryAuthorityError(f"{path} repo_id does not match its file name")
-        asserted = manifest.get("authority_repo_uuid")
-    elif version == 2:
-        asserted = manifest.get("repo_id")
-    else:
+    if manifest.get("schema_version") not in (1, 2):
         raise RepositoryAuthorityError(f"{path} has an unsupported schema_version")
-    if not isinstance(asserted, str):
-        raise RepositoryAuthorityError(f"{path} asserts no authority UUID")
+    repo_id, asserted = manifest.get("repo_id"), manifest.get("authority_repo_uuid")
+    # Version 2 manifests come in two forms: a name beside authority_repo_uuid,
+    # or the UUID itself in repo_id.
+    if manifest["schema_version"] == 2 and asserted is None and repo_id != name:
+        asserted = repo_id
+    elif repo_id != name:
+        raise RepositoryAuthorityError(f"{path} repo_id does not match its file name")
+    if asserted is not None and not isinstance(asserted, str):
+        raise RepositoryAuthorityError(f"{path} authority UUID is not a string")
     return name, asserted
 
 
@@ -54,7 +54,10 @@ def main(argv: list[str] | None = None) -> int:
     options = parser.parse_args(argv)
     try:
         # Two worktrees of one repository assert the same pair and collapse here.
-        asserted = sorted({asserted_authority(path) for path in options.manifests})
+        found = {asserted_authority(path) for path in options.manifests}
+        asserted = sorted((name, uuid) for name, uuid in found if uuid is not None)
+        for name in sorted({name for name, uuid in found if uuid is None}):
+            print(f"{name}: a manifest asserts no authority UUID; not proposed from it", file=sys.stderr)
         proposal = {
             "schema_version": SCHEMA_VERSION,
             "environment": options.environment,

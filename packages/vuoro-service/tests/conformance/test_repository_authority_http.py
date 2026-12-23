@@ -3,6 +3,7 @@ import os
 import uuid
 
 from fastapi.testclient import TestClient
+import psycopg
 import pytest
 
 from vuoro_service.app import ServiceSettings, create_app
@@ -66,6 +67,18 @@ def test_principals_stay_inside_their_issued_repository_on_the_released_owner(re
                 # repository's number inside one's own scope finds nothing.
                 missing = invoke(own, own, "work.read.item", {"item_id": items[foreign]})
                 assert missing.status_code == 404, missing.text
+
+            # A write named by UUID lands under that repository's storage key only.
+            created = invoke("alpha", uuids["alpha"], "work.run.register-v1", {
+                "harness_id": "fixture", "harness_build": "test", "model_id": "scripted",
+                "recipe_id": "repository-authority/v1", "idempotency_key": uuid.uuid4().hex,
+                "observed_profile": {"instruction_digest": "sha256:" + "a" * 64, "skill_digests": []},
+            })
+            assert created.status_code == 200, created.text
+            run_id = created.json()["result"]["run"]["run_id"]
+            with psycopg.connect(url) as conn:
+                assert conn.execute("SELECT repo_id FROM run WHERE run_id = %s",
+                                    (run_id,)).fetchall() == [(owners["alpha"],)]
 
             scoped = [op for op in registry.catalog().operations if op.repo_scoped]
             assert len(scoped) > 100

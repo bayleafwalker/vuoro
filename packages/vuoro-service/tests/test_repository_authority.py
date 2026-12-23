@@ -13,6 +13,7 @@ from vuoro_service.app import ServiceSettings, create_app
 from vuoro_service.catalog import CatalogRegistry
 from vuoro_service.composition import (
     CompositionError,
+    _load_work_resource_observation_authorizer,
     _repository_authorities_for_composition,
     load_identities,
     load_repository_authorities,
@@ -181,7 +182,7 @@ def _broken(change):
     _broken(lambda d: d["repositories"][1].update(authority_repo_uuid=A)),
     _broken(lambda d: d["repositories"][1].update(owner_repo_id="repo-a")),
     _broken(lambda d: d["repositories"][1].update(names=["repo-a"])),
-    _broken(lambda d: d["repositories"][0].update(names=[])),
+    _broken(lambda d: d["repositories"][0].update(names="repo-a")),
     _broken(lambda d: d["repositories"][0].update(names=["repo-a", "repo-a"])),
     _broken(lambda d: d["repositories"][0].update(names=[B])),
     _broken(lambda d: d["repositories"][0].update(names=["*"])),
@@ -220,3 +221,47 @@ def test_composition_loads_the_map_only_for_operator_issued_identities(tmp_path)
     for value in ("map.json", ""):
         with pytest.raises(CompositionError, match="absolute path"):
             compose({"VUORO_REPOSITORY_AUTHORITIES_FILE": value})
+
+
+def test_retired_row_routes_no_name_and_still_reserves_its_uuid_and_rows() -> None:
+    retired = (A, "repo-a", [])
+    authorities = RepositoryAuthorities.from_dict(
+        _map(retired, (B, "repo-b", ["repo-a"])), environment="test")
+    assert authorities.route("repo-a").owner_repo_id == "repo-b"
+    for reuse in ((A, "other", ["x"]), (B, "repo-a", ["x"])):
+        with pytest.raises(RepositoryAuthorityError, match="unique"):
+            RepositoryAuthorities.from_dict(_map(retired, reuse), environment="test")
+
+
+@pytest.mark.parametrize("authority,grants,accepted", [
+    ("audit.observation.read", [A], False),
+    ("audit.observation.read", [A, B], True),
+    ("audit.observation.submit", [A], True),
+])
+def test_audit_reads_need_every_issued_authority(tmp_path, authority, grants, accepted) -> None:
+    # The second repository is retired; its receipts are still in the ledger.
+    authorities = RepositoryAuthorities.from_dict(
+        _map((A, "repo-a", ["repo-a"]), (B, "repo-b", [])), environment="test")
+    path = tmp_path / "identities.json"
+    path.write_text(json.dumps({"schema_version": "vuoro-identities/v1", "identities": {TOKEN_A: {
+        "environment": "test", "authorities": ["work:read", authority], "actor": "a",
+        "principal_id": "op:a:0", "repository_authorities": grants}}}))
+    if accepted:
+        load_identities(path, environment="test", repository_authorities=authorities)
+    else:
+        with pytest.raises(CompositionError, match="every issued repository authority"):
+            load_identities(path, environment="test", repository_authorities=authorities)
+
+
+def test_observer_policy_must_name_issued_storage_keys(tmp_path) -> None:
+    authorities = RepositoryAuthorities.from_dict(
+        _map((A, "key-a", ["repo-a"])), environment="test")
+    path = tmp_path / "observers.json"
+    for key, accepted in (("key-a", True), ("repo-a", False), (A, False)):
+        path.write_text(json.dumps({"schema_version": "vuoro-work-resource-observers/v1",
+                                    "grants": [{"actor": "a", "repo_ids": [key]}]}))
+        if accepted:
+            _load_work_resource_observation_authorizer(path, repository_authorities=authorities)
+        else:
+            with pytest.raises(CompositionError, match="not issued"):
+                _load_work_resource_observation_authorizer(path, repository_authorities=authorities)

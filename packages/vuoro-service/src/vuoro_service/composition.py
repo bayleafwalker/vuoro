@@ -549,6 +549,8 @@ WorkResourceObservationAuthorizer = Callable[[InvocationContext, str], bool]
 
 def _load_work_resource_observation_authorizer(
     path: Path,
+    *,
+    repository_authorities: RepositoryAuthorities | None = None,
 ) -> WorkResourceObservationAuthorizer:
     """Load strict immutable actor/repository grants; references grant nothing."""
 
@@ -582,6 +584,13 @@ def _load_work_resource_observation_authorizer(
             if pair in allowed:
                 raise CompositionError("duplicate work resource observation grant")
             allowed.add(pair)
+    if repository_authorities is not None:
+        try:
+            repository_authorities.require_issued_owners(
+                (repo_id for _, repo_id in allowed), "work resource observation policy"
+            )
+        except RepositoryAuthorityError as error:
+            raise CompositionError(str(error)) from error
     immutable_allowed = frozenset(allowed)
     return lambda context, _resource_ref: (
         context.repo_id is not None
@@ -712,6 +721,16 @@ def load_identities(
                 repo_ids = repository_authorities.owner_repo_ids(repo_ids)
             except RepositoryAuthorityError as error:
                 raise CompositionError(f"identity registry: {error}") from error
+            # Audit reads have no repository filter, so they show every issued
+            # repository's receipts. Submitting one reads nothing back but itself.
+            if (
+                any(a.startswith("audit") and a != "audit.observation.submit" for a in authorities)
+                and repo_ids != repository_authorities.all_owner_repo_ids
+            ):
+                raise CompositionError(
+                    "identity registry entries with audit read authority must be granted "
+                    "every issued repository authority"
+                )
         try:
             identities[token] = Identity(
                 actor=actor,
@@ -1422,10 +1441,15 @@ def create_composed_app(
         resolved_manifest_path,
         Path(_runtime_env("VUORO_INSTALLED_COMPOSITION_PATH", environ)),
     )
+    repository_authorities = _repository_authorities_for_composition(
+        environ, environment=environment_name,
+        gateway_key_configured=environ.get("VUORO_GATEWAY_PUBLIC_KEY_FILE") is not None,
+    )
     if work_resource_observation_authorizer is None:
         work_resource_observation_authorizer = (
             _load_work_resource_observation_authorizer(
-                Path(_runtime_env("VUORO_WORK_RESOURCE_OBSERVERS_FILE", environ))
+                Path(_runtime_env("VUORO_WORK_RESOURCE_OBSERVERS_FILE", environ)),
+                repository_authorities=repository_authorities,
             )
         )
     registry = CatalogRegistry()
@@ -1481,10 +1505,11 @@ def create_composed_app(
         project_binding, gateway_key_configured=gateway_key_value is not None,
         kubernetes_configured=kubernetes_identity_file is not None,
     )
-    repository_authorities = _repository_authorities_for_composition(
-        environ, environment=environment_name,
-        gateway_key_configured=gateway_key_value is not None,
-    )
+    if repository_authorities is not None:
+        try:
+            repository_authorities.require_issued_owners(project_binding.repo_ids, "project binding")
+        except RepositoryAuthorityError as error:
+            raise CompositionError(str(error)) from error
     if gateway_key_value is not None:
         if identity_path is not None or "VUORO_IDENTITIES_FILE" in environ:
             raise CompositionError(
@@ -1510,7 +1535,10 @@ def create_composed_app(
                 path = Path(kubernetes_identity_file)
                 if not path.is_absolute():
                     raise ValueError("Kubernetes identity configuration path must be absolute")
-                resolver = KubernetesIdentityResolver(resolver, config_path=path, environment=environment_name)
+                resolver = KubernetesIdentityResolver(
+                    resolver, config_path=path, environment=environment_name,
+                    repository_authorities=repository_authorities,
+                )
             except (OSError, ValueError, UnicodeError):
                 raise CompositionError("invalid Kubernetes identity configuration") from None
     work_dsn = _runtime_env(

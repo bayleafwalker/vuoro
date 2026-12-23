@@ -39,6 +39,18 @@ def test_refuses_conflicting_or_malformed_assertions(tmp_path, capsys, second):
     assert captured.out == "" and captured.err.startswith("refused:")
 
 
+def test_reads_every_committed_manifest_form(tmp_path, capsys):
+    named = tmp_path / "gamma.dispatch.json"
+    named.write_text(json.dumps({"schema_version": 2, "repo_id": "gamma", "authority_repo_uuid": A}))
+    bare = [tmp_path / "delta.dispatch.json", tmp_path / "epsilon.dispatch.json"]
+    for version, path in enumerate(bare, start=1):
+        path.write_text(json.dumps({"schema_version": version, "repo_id": path.name.split(".")[0]}))
+    assert main(["--environment", "test", str(named), *map(str, bare)]) == 0
+    captured = capsys.readouterr()
+    assert [row["owner_repo_id"] for row in json.loads(captured.out)["repositories"]] == ["gamma"]
+    assert "delta:" in captured.err and "epsilon:" in captured.err
+
+
 def test_reports_drift_from_the_issued_map_without_changing_it(tmp_path, capsys):
     alpha = _manifest(tmp_path / "one", "alpha", A)
     assert main(["--environment", "test", alpha]) == 0

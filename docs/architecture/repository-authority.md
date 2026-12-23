@@ -32,7 +32,7 @@ authorities, by mounting a map beside the identity registry and setting
   "environment": "example-shared",
   "repositories": [
     {
-      "authority_repo_uuid": "7155f083-7902-4522-88fa-ac0a3703ece3",
+      "authority_repo_uuid": "00000000-0000-4000-8000-000000000001",
       "owner_repo_id": "example",
       "names": ["example"]
     }
@@ -43,7 +43,8 @@ authorities, by mounting a map beside the identity registry and setting
 - `authority_repo_uuid` is permanent. Grants name it.
 - `owner_repo_id` is the key the owner's existing rows use. It never changes, and
   no two authorities may share one.
-- `names` are what callers currently send. A name routes to one authority.
+- `names` are what callers currently send. A name routes to one authority. An empty
+  list means the repository is retired.
 
 With a map mounted, every identity uses `repository_authorities` (a list of UUIDs)
 in place of `repo_ids`. The service refuses to start if a grant is a name, `*`, or a
@@ -51,9 +52,22 @@ UUID the map does not contain. Callers may send a name or the UUID. The service
 turns either into the storage key before the first repository check. An unissued
 repository and one the caller may not use get the same `repo-unauthorized` answer.
 
-To rename a repository, change `names`. To retire one, remove its grants and its
-row. To give an old name to a new repository, add a row with a new UUID and a new
-`owner_repo_id`. Changes take effect at the next service start.
+The same rule covers the other mounted files:
+
+- A Kubernetes identity binding puts an issued UUID in `repo_id`.
+- Project bindings and the work resource observer policy keep using storage keys
+  (`owner_repo_id`), which do not move. Startup refuses a key the map does not contain,
+  so every member of the mounted project binding needs a row.
+- An identity with audit read authority must be granted every authority in the map,
+  retired ones included, because audit reads are not filtered by repository.
+  Submitting an observation does not need this.
+
+To rename a repository, change `names`. To retire one, empty its `names` and remove
+its grants, but keep the row: the row is what stops its UUID and its stored work from
+being issued to another repository. To give an old name to a new repository, add a row
+with a new UUID and a new `owner_repo_id`. Changes take effect at the next service
+start. Results still show the storage key as `repo_id`, which differs from the current
+name after a rename.
 
 ## Adopting the UUIDs repositories already assert
 
@@ -66,7 +80,9 @@ uv run python scripts/adopt_repository_authorities.py \
 ```
 
 Two worktrees of one repository assert the same pair and become one row. One name
-with two UUIDs, or one UUID on two repositories, is refused. With `--issued
+with two UUIDs, or one UUID on two repositories, is refused. A manifest without a UUID
+is reported on stderr and left out; the issuer mints one if the repository is served.
+With `--issued
 authorities.json` the same command reports manifests that disagree with the map and
 exits with status 2. It repairs neither side.
 
@@ -79,8 +95,8 @@ Stored work is not touched in either direction.
   be combined with gateway identity. Hosted scope stays bounded by the signed
   workspace, the mounted project binding and a database per tenant. Issuing UUIDs
   there needs the Cloud control plane to sign them.
-- **Audit operations** are deployment-wide. Anyone with audit read authority sees
-  receipts for every repository in that ledger.
+- **Audit operations** are deployment-wide. Without a map, anyone with audit read
+  authority sees receipts for every repository in that ledger.
 - **Knowledge workspace operations** are authorized by collection membership, not by
   repository.
 - The service passes no envelope `repo_id` to an owner on these operations, because
