@@ -25,5 +25,8 @@ regexTarget = "line"
 paths = [
   '^packages/vuoro-budget/generated/integrity\.json$',
   '^packages/vuoro-budget/generated/clients/python/[^/]+/data/integrity\.json$',
+  '^packages/vuoro-service/generated/integrity\.json$',
+  '^packages/vuoro-service/generated/clients/python/[^/]+/data/integrity\.json$',
+  '^packages/vuoro-client/src/vuoro_client/strict_contract/integrity\.json$',
 ]
 regexes = ['^\{"files":\{(?:"[^"]+":"[a-f0-9]{64}",)*"[^"]+":"[a-f0-9]{64}"\},"schemaVersion":"vuoro-contract-integrity/v1"\}$']

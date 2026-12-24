@@ -1,0 +1,786 @@
+{
+  "openapi": "3.0.0",
+  "info": {
+    "title": "Vuoro strict transport",
+    "version": "0.0.0"
+  },
+  "tags": [],
+  "paths": {
+    "/api/strict/v1/catalog": {
+      "get": {
+        "operationId": "catalog",
+        "parameters": [
+          {
+            "name": "x-vuoro-client-protocol",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ClientProtocol"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request has succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Catalog"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The server could not understand the request due to invalid syntax.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refused"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/strict/v1/handshake": {
+      "get": {
+        "operationId": "handshake",
+        "parameters": [
+          {
+            "name": "x-vuoro-client-protocol",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ClientProtocol"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request has succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Handshake"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The server could not understand the request due to invalid syntax.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refused"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/strict/v1/invoke": {
+      "post": {
+        "operationId": "invoke",
+        "parameters": [
+          {
+            "name": "x-vuoro-client-protocol",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ClientProtocol"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/Authorization"
+            }
+          },
+          {
+            "name": "x-request-id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/RequestId"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request has succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Accepted"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The server could not understand the request due to invalid syntax.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refused"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Access is unauthorized.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refused"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Access is forbidden.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refused"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The server cannot find the requested resource.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refused"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The request conflicts with the current state of the server.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refused"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "Client error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refused"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Client error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refused"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Client error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refused"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Client error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refused"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refused"
+                }
+              }
+            }
+          },
+          "501": {
+            "description": "Server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refused"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refused"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Invocation"
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Accepted": {
+        "type": "object",
+        "required": [
+          "schema_version",
+          "request_id",
+          "operation",
+          "catalog_revision",
+          "status",
+          "result"
+        ],
+        "properties": {
+          "schema_version": {
+            "type": "string",
+            "enum": [
+              "strict-invocation-result/v1"
+            ]
+          },
+          "request_id": {
+            "$ref": "#/components/schemas/RequestId"
+          },
+          "operation": {
+            "$ref": "#/components/schemas/NonemptyText"
+          },
+          "catalog_revision": {
+            "$ref": "#/components/schemas/CatalogRevision"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "accepted"
+            ]
+          },
+          "result": {}
+        },
+        "additionalProperties": {
+          "not": {}
+        }
+      },
+      "Authorization": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 16384
+      },
+      "BoundedText": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 256
+      },
+      "Catalog": {
+        "type": "object",
+        "required": [
+          "schema_version",
+          "revision",
+          "profile",
+          "operations",
+          "resource_kinds",
+          "observation_transports"
+        ],
+        "properties": {
+          "schema_version": {
+            "type": "string",
+            "enum": [
+              "strict-catalog/v1"
+            ]
+          },
+          "revision": {
+            "$ref": "#/components/schemas/CatalogRevision"
+          },
+          "profile": {
+            "$ref": "#/components/schemas/Profile"
+          },
+          "operations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Operation"
+            }
+          },
+          "resource_kinds": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/JsonObject"
+            }
+          },
+          "observation_transports": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/JsonObject"
+            }
+          }
+        },
+        "additionalProperties": {}
+      },
+      "CatalogRevision": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{64}$(?![\\s\\S])"
+      },
+      "ClientProtocol": {
+        "type": "string",
+        "pattern": "^2$(?![\\s\\S])"
+      },
+      "Compatibility": {
+        "type": "object",
+        "required": [
+          "state",
+          "domains"
+        ],
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": [
+              "compatible",
+              "degraded",
+              "incompatible"
+            ]
+          },
+          "domains": {
+            "$ref": "#/components/schemas/Domains"
+          }
+        },
+        "additionalProperties": {}
+      },
+      "DomainCompatibility": {
+        "type": "object",
+        "required": [
+          "api_version",
+          "schema_version",
+          "state",
+          "reason"
+        ],
+        "properties": {
+          "api_version": {
+            "$ref": "#/components/schemas/NonemptyText"
+          },
+          "schema_version": {
+            "$ref": "#/components/schemas/NonemptyText"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "compatible",
+              "incompatible",
+              "unavailable"
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "additionalProperties": {}
+      },
+      "Domains": {
+        "type": "object",
+        "additionalProperties": {
+          "$ref": "#/components/schemas/DomainCompatibility"
+        }
+      },
+      "Environment": {
+        "type": "object",
+        "required": [
+          "name",
+          "environment_class",
+          "constraints",
+          "runbook_refs"
+        ],
+        "properties": {
+          "name": {
+            "$ref": "#/components/schemas/NonemptyText"
+          },
+          "environment_class": {
+            "type": "string",
+            "enum": [
+              "local",
+              "development",
+              "production",
+              "recovery"
+            ]
+          },
+          "constraints": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "runbook_refs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "additionalProperties": {}
+      },
+      "Failure": {
+        "type": "object",
+        "required": [
+          "code",
+          "message"
+        ],
+        "properties": {
+          "code": {
+            "$ref": "#/components/schemas/NonemptyText"
+          },
+          "message": {
+            "type": "string"
+          },
+          "details": {
+            "$ref": "#/components/schemas/JsonObject"
+          }
+        },
+        "additionalProperties": {
+          "not": {}
+        }
+      },
+      "Handshake": {
+        "type": "object",
+        "required": [
+          "schema_version",
+          "profile",
+          "environment",
+          "service_release",
+          "catalog_revision",
+          "compatibility"
+        ],
+        "properties": {
+          "schema_version": {
+            "type": "string",
+            "enum": [
+              "strict-handshake/v1"
+            ]
+          },
+          "profile": {
+            "$ref": "#/components/schemas/Profile"
+          },
+          "environment": {
+            "$ref": "#/components/schemas/Environment"
+          },
+          "service_release": {
+            "$ref": "#/components/schemas/ServiceRelease"
+          },
+          "catalog_revision": {
+            "$ref": "#/components/schemas/CatalogRevision"
+          },
+          "compatibility": {
+            "$ref": "#/components/schemas/Compatibility"
+          }
+        },
+        "additionalProperties": {}
+      },
+      "Invocation": {
+        "type": "object",
+        "required": [
+          "schema_version",
+          "request_id",
+          "operation",
+          "arguments",
+          "catalog_revision"
+        ],
+        "properties": {
+          "schema_version": {
+            "type": "string",
+            "enum": [
+              "strict-invocation/v1"
+            ]
+          },
+          "request_id": {
+            "$ref": "#/components/schemas/RequestId"
+          },
+          "operation": {
+            "$ref": "#/components/schemas/NonemptyText"
+          },
+          "arguments": {
+            "$ref": "#/components/schemas/JsonObject"
+          },
+          "catalog_revision": {
+            "$ref": "#/components/schemas/CatalogRevision"
+          },
+          "basis_revision": {
+            "type": "string",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/BoundedText"
+              }
+            ],
+            "nullable": true
+          },
+          "idempotency_key": {
+            "type": "string",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/BoundedText"
+              }
+            ],
+            "nullable": true
+          },
+          "repo_id": {
+            "type": "string",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/BoundedText"
+              }
+            ],
+            "nullable": true
+          }
+        },
+        "additionalProperties": {
+          "not": {}
+        }
+      },
+      "JsonObject": {
+        "type": "object",
+        "additionalProperties": {}
+      },
+      "NonemptyText": {
+        "type": "string",
+        "minLength": 1
+      },
+      "Operation": {
+        "type": "object",
+        "required": [
+          "name",
+          "owning_domain",
+          "input_schema",
+          "result_schema",
+          "required_authority",
+          "execution_semantics",
+          "idempotency",
+          "repo_scoped",
+          "required_client_schema_features"
+        ],
+        "properties": {
+          "name": {
+            "$ref": "#/components/schemas/NonemptyText"
+          },
+          "owning_domain": {
+            "$ref": "#/components/schemas/NonemptyText"
+          },
+          "input_schema": {
+            "$ref": "#/components/schemas/JsonObject"
+          },
+          "result_schema": {
+            "$ref": "#/components/schemas/JsonObject"
+          },
+          "required_authority": {
+            "type": "string",
+            "nullable": true
+          },
+          "execution_semantics": {
+            "type": "string",
+            "enum": [
+              "read",
+              "write",
+              "enqueue",
+              "admin"
+            ]
+          },
+          "idempotency": {
+            "type": "string",
+            "enum": [
+              "not-allowed",
+              "optional",
+              "required"
+            ]
+          },
+          "repo_scoped": {
+            "type": "boolean"
+          },
+          "required_client_schema_features": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "additionalProperties": {}
+      },
+      "Profile": {
+        "type": "object",
+        "required": [
+          "name",
+          "contract_id",
+          "contract_version",
+          "client_protocol",
+          "invocation_schema",
+          "result_schema"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "enum": [
+              "strict-transport/v1"
+            ]
+          },
+          "contract_id": {
+            "type": "string",
+            "enum": [
+              "vuoro-service/strict-transport/v1"
+            ]
+          },
+          "contract_version": {
+            "$ref": "#/components/schemas/NonemptyText"
+          },
+          "client_protocol": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 2,
+            "maximum": 2
+          },
+          "invocation_schema": {
+            "type": "string",
+            "enum": [
+              "strict-invocation/v1"
+            ]
+          },
+          "result_schema": {
+            "type": "string",
+            "enum": [
+              "strict-invocation-result/v1"
+            ]
+          }
+        },
+        "additionalProperties": {
+          "not": {}
+        }
+      },
+      "Refused": {
+        "type": "object",
+        "required": [
+          "schema_version",
+          "request_id",
+          "operation",
+          "catalog_revision",
+          "status",
+          "error"
+        ],
+        "properties": {
+          "schema_version": {
+            "type": "string",
+            "enum": [
+              "strict-invocation-result/v1"
+            ]
+          },
+          "request_id": {
+            "type": "string",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RequestId"
+              }
+            ],
+            "nullable": true
+          },
+          "operation": {
+            "type": "string",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/NonemptyText"
+              }
+            ],
+            "nullable": true
+          },
+          "catalog_revision": {
+            "type": "string",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CatalogRevision"
+              }
+            ],
+            "nullable": true
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "rejected",
+              "error"
+            ]
+          },
+          "error": {
+            "$ref": "#/components/schemas/Failure"
+          }
+        },
+        "additionalProperties": {
+          "not": {}
+        }
+      },
+      "RequestId": {
+        "type": "string",
+        "pattern": "^[!-~]{1,256}$(?![\\s\\S])"
+      },
+      "ServiceRelease": {
+        "type": "object",
+        "required": [
+          "distribution",
+          "version"
+        ],
+        "properties": {
+          "distribution": {
+            "type": "string",
+            "enum": [
+              "vuoro-service"
+            ]
+          },
+          "version": {
+            "$ref": "#/components/schemas/NonemptyText"
+          }
+        },
+        "additionalProperties": {
+          "not": {}
+        }
+      }
+    }
+  }
+}

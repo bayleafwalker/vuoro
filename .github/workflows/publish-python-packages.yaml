@@ -111,6 +111,12 @@ jobs:
           set -euo pipefail
           uv run --locked --all-packages --all-extras --python "$qualified_python" python \
             scripts/contracts/generate_budget.py --check
+      - name: Check the generated strict transport contract with the pinned compiler
+        shell: bash
+        run: |
+          set -euo pipefail
+          uv run --locked --all-packages --all-extras --python "$qualified_python" python \
+            scripts/contracts/generate_service.py --check
       - name: Build the complete release candidate once
         run: |
           uv build --package vuoro-client --wheel --out-dir dist/vuoro-client
