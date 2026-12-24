@@ -85,6 +85,43 @@ recorded here.
   envelope and `X-Request-ID`, fixing gateway identity correlation for
   generated and caller-supplied IDs.
 
+## vuoro-service 0.1.120
+
+- **Upgrade effect:** a Work migration from schema 35 to 38. Pins the published,
+  attested Sprintctl 0.35.0, auditctl 0.3.1 and vuoro-workspace 0.1.4 wheels in
+  every image profile, and vuoro-budget 0.1.2 in the budget variant only. The
+  default composition and image still have no budget owner. The service does not
+  migrate at startup.
+- **Upgrade order:**
+  1. Back up the database.
+  2. Pin Sprintctl 0.35.0 in every runtime that shares the database. It runs on
+     schemas 32 to 38; Sprintctl 0.34.0 refuses 36 and later.
+  3. Grant the runtime role `SELECT`, `INSERT` and `UPDATE` on new tables
+     (`project_dep`), either as default privileges before the migration or on
+     the table after it.
+  4. Migrate with the owner's `sprintctl remote-schema migrate`.
+  5. Check with a `work.read.next-work` call as the runtime role. A compatible
+     handshake is not enough: it passes without the grant and the read fails.
+  Rollback means restoring the backup and the old pin.
+- New operations: `work.project.dep.add-v1`, `.remove-v1` and `.list-v1`
+  (dependencies between a project's repositories), `work.effect.basis-v2` and
+  `work.effect.export-proposal-v4`.
+- Changed payloads: next-work has `graph_ready`, `dispatch_admissible` and
+  reasons, and may report `waiting_on_other_repositories`;
+  `work.project.next-work-explain` returns explanations under `next_work` and
+  counts under `summary`; next-action kinds gain `document-ready-item`, and
+  `triage-unreserved-active-item` is now `resume-unreserved-active-item`. An
+  item held only by another repository is `blocked` with an empty `blocked_by`
+  in `work.public.item-v1`. Work archives report
+  `omitted_project_dependencies`, and completion assessment may report
+  `remote_blocker_count`.
+- Workspace search returns `anchor` on each hit, `artifacts_without_text` and
+  `texts_partly_indexed`; a repository relation accepts an optional `section`.
+- An unreachable audit database is now 503 `audit-database-unavailable`; nothing
+  happened and the call may be retried.
+- The catalog revision changes and the catalog has 169 operations. A client that
+  holds the previous catalog gets `stale-catalog` once and must rediscover.
+
 ## vuoro-workspace 0.1.4
 
 - Search returns `anchor` on each hit (page, or line and Markdown heading, in
