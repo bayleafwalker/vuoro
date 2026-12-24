@@ -93,6 +93,8 @@ export type CreateInput = {
 
 export type Currency = string;
 
+export type DirectOperationKey = string;
+
 export type ErrorResult = {
     code: NonemptyText;
     message: NonemptyText;
@@ -116,6 +118,27 @@ export type KnownTotals = {
 export type Money = string;
 
 export type NonemptyText = string;
+
+export type OperationReceiptInput = {
+    operation: 'reserve' | 'mark-dispatched';
+    operation_key: DirectOperationKey;
+    budget_id: NonemptyText;
+    repo_id: NonemptyText;
+    work_item_id: PositiveInt64Decimal;
+    attempt_id: AttemptId;
+    run_id: RunId;
+    reservation_id?: NonemptyText;
+    [key: string]: unknown;
+};
+
+export type OperationReceiptResult = {
+    state: 'confirmed';
+    operation: 'reserve' | 'mark-dispatched';
+    reservation_id: NonemptyText;
+    current_phase: 'held' | 'dispatched' | 'finished' | 'released' | 'expired';
+    cancel_requested: boolean;
+    [key: string]: unknown;
+};
 
 export type PhaseResult = {
     phase: NonemptyText;
@@ -527,6 +550,47 @@ export type MarkFinishedResponses = {
 };
 
 export type MarkFinishedResponse = MarkFinishedResponses[keyof MarkFinishedResponses];
+
+export type OperationReceiptData = {
+    body: OperationReceiptInput;
+    path?: never;
+    query?: never;
+    url: '/budget/reservation/operation-receipt';
+};
+
+export type OperationReceiptErrors = {
+    /**
+     * The server could not understand the request due to invalid syntax.
+     */
+    400: ErrorResult;
+    /**
+     * Access is forbidden.
+     */
+    403: ErrorResult;
+    /**
+     * The server cannot find the requested resource.
+     */
+    404: ErrorResult;
+    /**
+     * The request conflicts with the current state of the server.
+     */
+    409: ErrorResult;
+    /**
+     * Client error
+     */
+    422: ErrorResult;
+};
+
+export type OperationReceiptError = OperationReceiptErrors[keyof OperationReceiptErrors];
+
+export type OperationReceiptResponses = {
+    /**
+     * The request has succeeded.
+     */
+    200: OperationReceiptResult;
+};
+
+export type OperationReceiptResponse = OperationReceiptResponses[keyof OperationReceiptResponses];
 
 export type ReserveData = {
     body: ReserveInput;

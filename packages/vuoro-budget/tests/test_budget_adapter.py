@@ -4,7 +4,14 @@ from decimal import Decimal
 
 import pytest
 
-from vuoro_budget.vuoro_adapter import BudgetApplication, OwnerScope, SprintctlOwnerResolver, catalog_operation_specs, register_budget_catalog
+from vuoro_budget import Caller
+from vuoro_budget.vuoro_adapter import (
+    BudgetApplication,
+    OwnerScope,
+    SprintctlOwnerResolver,
+    catalog_operation_specs,
+    register_budget_catalog,
+)
 from budget_fixtures import bench, pg_conn, pg_dsn, schema  # noqa: F401
 
 
@@ -45,24 +52,33 @@ def test_sprintctl_owner_resolver_uses_receipt_and_current_lease_proofs():
             if operation == "work.read.item":
                 return {"repo_id": "repo-1", "item_id": 7}
             if operation == "work.run.invocation-receipt-get-v1":
-                return {"repo_id": "repo-1", "owner_record_id": run_id,
+                return {"repo_id": "repo-1", "invocation_id": identity.invocation_id,
+                        "owner_record_kind": "run", "owner_record_id": run_id,
                         "attempt_id": identity.attempt_id,
-                        "owner_binding": {"workspace_id": identity.workspace_id,
+                        "owner_binding": {"repo_id": "repo-1", "workspace_id": identity.workspace_id,
                             "principal_id": identity.principal_id, "principal_epoch": 4,
                             "client_id": identity.client_id, "grant_id": identity.grant_id}}
-            return {"leases": [{"item_id": 7, "run_id": run_id,
+            return {"repo_id": "repo-1", "item_id": 7,
+                    "leases": [{"lease_id": "lease-1", "item_id": 7, "run_id": run_id,
                                 "principal_id": identity.principal_id,
                                 "workspace_id": identity.workspace_id, "state": "active"}],
-                    "current_lease": {"item_id": 7, "run_id": run_id,
+                    "current_lease": {"lease_id": "lease-1", "item_id": 7, "run_id": run_id,
                         "principal_id": identity.principal_id, "workspace_id": identity.workspace_id,
                         "state": "active", "stale": False}}
 
     result = SprintctlOwnerResolver(Owner())(context=context, repo_id="repo-1", work_item_id=7,
+        workspace_id=identity.workspace_id, principal_id=identity.principal_id,
         attempt_id=identity.attempt_id, run_id=run_id, require_active_lease=True)
     assert result == OwnerScope("ws-1", "issuer:subject:4", "repo-1", 7, identity.attempt_id)
     assert [operation for operation, _, _ in calls] == [
         "work.read.item", "work.run.invocation-receipt-get-v1", "work.lease.read-v1"]
     assert all(owner_context.repo_id == "repo-1" for _, _, owner_context in calls)
+    # Exercise the exact keyword contract BudgetApplication uses for an
+    # injected owner resolver, in addition to the direct owner API call.
+    application = BudgetApplication(lambda: None, SprintctlOwnerResolver(Owner()))
+    application._resolve(Caller("ws-1", identity.principal_id), "repo-1", 7,
+                         identity.attempt_id, context=context, run_id=run_id,
+                         require_active_lease=True)
 
 
 class Store:
@@ -147,12 +163,15 @@ def test_wrong_authority_is_rejected_at_owner_boundary():
 
 def test_catalog_uses_distinct_authorities_and_versioned_owner_names():
     specs = {row["name"]: row for row in catalog_operation_specs()}
-    assert len(specs) == 8
+    assert len(specs) == 9
     assert specs["budget.commitment.create-v1"]["required_authority"] == "budget:limit-set"
     assert specs["budget.cost.record-cost-v1"]["required_authority"] == "budget:cost-report"
     assert specs["budget.reservation.reserve-v1"]["required_authority"] == "budget:reserve"
     assert specs["budget.reservation.mark-finished-v1"]["required_authority"] == "budget:reserve"
     assert specs["budget.commitment.status-v1"]["required_authority"] == "budget:read"
+    receipt = specs["budget.reservation.operation-receipt-v1"]
+    assert (receipt["required_authority"], receipt["execution_semantics"], receipt["idempotency"]) == (
+        "budget:read", "read", "not-allowed")
 
 
 def test_dsn_application_defaults_to_the_budget_migration_schema():
@@ -172,7 +191,7 @@ def test_real_catalog_registration_and_invocation_validates_inputs_outputs_and_c
     registry = CatalogRegistry()
     register_budget_catalog(registry, app, operation_definition_factory=OperationDefinition,
                             operation_rejected_factory=OperationRejectedError)
-    assert len(registry.catalog().operations) == 8
+    assert len(registry.catalog().operations) == 9
     create_name = "budget.commitment.create-v1"
     spec = next(row for row in registry.catalog().operations if row.name == create_name)
     assert "idempotency_key" not in spec.input_schema["properties"]
@@ -201,6 +220,16 @@ def test_real_catalog_registration_and_invocation_validates_inputs_outputs_and_c
     held = awaitable(registry.invoke(registry.get("budget.reservation.reserve-v1"),
         {"repo_id": "repo-1", "work_item_id": "7", "budget_id": created["budget_id"], "attempt_id": attempt(1),
          "run_id": "run_00000000000000000000000001", "provider": "anthropic", "route": "messages-api", "amount": "80"}, context("reserve-key-1", "budget:reserve")))
+    receipt_name = "budget.reservation.operation-receipt-v1"
+    receipt_args = {"repo_id": "repo-1", "work_item_id": "7", "budget_id": created["budget_id"],
+                    "attempt_id": attempt(1), "run_id": "run_00000000000000000000000001",
+                    "operation": "reserve", "operation_key": "reserve-key-1"}
+    assert awaitable(registry.invoke(registry.get(receipt_name), receipt_args, context(None, "budget:read"))) == {
+        "state": "confirmed", "operation": "reserve", "reservation_id": held["reservation_id"],
+        "current_phase": "held", "cancel_requested": False}
+    with pytest.raises(OperationRejectedError) as unknown:
+        awaitable(registry.invoke(registry.get(receipt_name), {**receipt_args, "operation_key": "missing-key"}, context(None, "budget:read")))
+    assert unknown.value.http_status == 404
     awaitable(registry.invoke(registry.get("budget.commitment.set-limit-v1"),
         {"repo_id": "repo-1", "work_item_id": "7", "budget_id": created["budget_id"], "limit": "50", "expected_revision": "2"},
         context("lower-limit-key-1")))
@@ -213,6 +242,11 @@ def test_real_catalog_registration_and_invocation_validates_inputs_outputs_and_c
     awaitable(registry.invoke(registry.get("budget.reservation.mark-dispatched-v1"),
         {"repo_id": "repo-1", "work_item_id": "7", "attempt_id": attempt(1), "run_id": "run_00000000000000000000000001", "reservation_id": held["reservation_id"]},
         context("dispatch-key-1", "budget:reserve")))
+    dispatch_receipt_args = {**receipt_args, "operation": "mark-dispatched", "operation_key": "dispatch-key-1",
+                             "reservation_id": held["reservation_id"]}
+    assert awaitable(registry.invoke(registry.get(receipt_name), dispatch_receipt_args, context(None, "budget:read"))) == {
+        "state": "confirmed", "operation": "mark-dispatched", "reservation_id": held["reservation_id"],
+        "current_phase": "dispatched", "cancel_requested": False}
     awaitable(registry.invoke(registry.get("budget.reservation.mark-finished-v1"),
         {"repo_id": "repo-1", "work_item_id": "7", "attempt_id": attempt(1), "run_id": "run_00000000000000000000000001", "reservation_id": held["reservation_id"], "provider_end": "completed"},
         context("finish-key-1", "budget:reserve")))
@@ -247,6 +281,14 @@ def test_real_catalog_registration_and_invocation_validates_inputs_outputs_and_c
                       "operation": create_name, "catalog_revision": registry.revision,
                       "idempotency_key": "http-envelope-key-1", "repo_id": "repo-1",
                       "arguments": {"repo_id": "repo-1", "work_item_id": "8", "currency": "USD", "limit": "7"}})
+            observed = await client.post("/api/invoke/v1",
+                headers={"Authorization": "Bearer budget-token", "X-Vuoro-Client-Protocol": "1"},
+                json={"schema_version": "invocation/v1", "request_id": "http-budget-receipt",
+                      "operation": receipt_name, "catalog_revision": registry.revision, "repo_id": "repo-1",
+                      "arguments": dispatch_receipt_args})
+            assert observed.status_code == 200
+            assert observed.json()["result"]["current_phase"] == "finished"
+            assert observed.json()["result"]["cancel_requested"] is True
         assert response.status_code == 200
         assert response.json()["status"] == "accepted"
         assert response.json()["result"]["revision"] == "1"

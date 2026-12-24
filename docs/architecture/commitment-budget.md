@@ -142,8 +142,11 @@ A monthly provider limit is not a cap on an attempt.
 The owner adapter source is in `packages/vuoro-budget/src/vuoro_budget/vuoro_adapter.py`.
 It declares the versioned `budget.*-v1` operations and four authorities:
 `budget:limit-set`, `budget:cost-report`, `budget:reserve`, and `budget:read`.
-This catalog is owner source only; it is not yet a released service catalog or
-composition pin. `packages/vuoro-budget/contracts` defines its generated owner
+The service can compose this catalog only when an immutable composition manifest
+selects the released `vuoro-budget` adapter and exact companion dependency locks.
+The checked-in canonical manifest remains unchanged until the generated contract
+wheel is released and its source revision and SHA-256 are available. Runtime
+environment settings cannot add the domain. `packages/vuoro-budget/contracts` defines its generated owner
 operation schema and CI plus wheel release checks compile it with the pinned
 contract toolchain. The schema includes owner rejection statuses 403, 404, 409,
 and 422. Generic service invocation decoding and input validation may return 400;
@@ -164,28 +167,67 @@ authority. A caller-supplied run or attempt is only a selector; the receipt and
 the budget reservation's immutable run/attempt binding are the proof. A missing
 resolver fails closed.
 
-The budget package accepts injected operation-definition and rejection factories from the service composition root, preserving the acyclic owner dependency graph. Its wheel publication adds a required PostgreSQL release gate and validates the selected immutable artifact. This source class is not yet wired into deployable service composition. The
-service still has no released budget adapter pin; its current Sprintctl pin
-cannot be changed by adding a source-only catalog. The resolver was exercised
-against Sprintctl's real `WorkApplication` and disposable PostgreSQL 16.16;
-the receipt and lease implementations are unchanged between the checked-out
-Sprintctl source and the current service pin. The budget package tests also
-exercise the adapter and store, including the resolver's owner-call sequence.
+Contract 1.1.0 adds `budget.reservation.operation-receipt-v1` as a read-only
+owner observation under `budget:read` and the current Sprintctl lease proof.
+It accepts the original direct idempotency key, operation (`reserve` or
+`mark-dispatched`), budget, repository, decimal-string work item, run and
+attempt. The exact reservation ID is required for a dispatch mark and may be
+specified for a reserve receipt. A confirmed receipt reports the reservation
+ID, operation, effective current phase and whether cancellation was requested.
+The receipt verifies committed journal results and their immutable reservation
+binding in one read-only database snapshot. It does not create, renew, mark or
+release a hold. Missing and mismatched receipts both return 404, leaving the
+original effect unknown rather than positively refused.
 
-Remaining composition steps:
+Only canonical direct keys matching the store's 8–128 character grammar,
+excluding its reserved `vk1:` hash namespace, are eligible for exact lookup.
+Existing write compatibility continues to hash other envelope keys into that
+namespace, where the stored key alone cannot distinguish an explicit alias.
+The receipt is an observation of the original committed operation, so a mark
+remains confirmed after finish or cancellation. A coordinator advancing work
+requires a held, noncancelled reserve or a dispatched, noncancelled mark and
+must still recheck current owner authority before provider entry.
 
-1. Release and pin the generated budget adapter wheel through the service's
-   production composition boundary. The adapter currently remains source until
-   this is done.
-2. Implement and commission the production `OwnerResolver` through the
-   Sprintctl/service ownership boundary. Request IDs and identity attempt
-   claims are not authoritative lookup results.
-3. Pin the released wheel and descriptor in
-   `packages/vuoro-service/composition/adapter-pins.json` and update the
-   release catalog checks and served conformance tests.
-4. In the deployment, run `vuoro-budget migrate` with the migration role, apply
-   the statements from `vuoro-budget runtime-grants`, then roll the service. A
-   service started before that refuses to serve this domain.
+The budget package accepts injected operation-definition and rejection
+factories from the service composition root, preserving the acyclic owner
+dependency graph. Its wheel publication has a PostgreSQL release gate and
+validates the selected immutable artifact. Service source qualification uses a
+synthetic source-only descriptor that cannot pass installed-wheel attestation
+and is never written to a deployable manifest. The service injects its real
+`OperationDefinition` and `OperationRejectedError`, connects with
+`VUORO_BUDGET_RUNTIME_DSN`, requires `VUORO_BUDGET_RUNTIME_ROLE`, and requires
+`VUORO_BUDGET_SCHEMA` (normally `commitment`). Compatibility is a read-only
+owner check for `vuoro-budget/v1` and `commitment-budget-schema/v1`; an
+unavailable or mismatched schema/role prevents startup.
+Invocations need the matching budget authority plus `work:read` for the
+owner-scoped item, receipt and lease observations.
+
+For deployment after the released wheel is available:
+
+1. Run `vuoro-budget migrate --dsn "$VUORO_BUDGET_MIGRATION_DSN"` using a
+   dedicated migration login with database `CONNECT` and `CREATE`, plus schema
+   ownership/DDL rights for `commitment`. This command is the only budget path
+   that runs DDL.
+2. With the migration role, apply the exact SQL printed by
+   `vuoro-budget runtime-grants --role vuoro_budget_runtime --schema commitment`
+   for a separate, non-owner runtime login, and grant that login `CONNECT` on
+   the budget database. The runtime login needs schema `USAGE` and the
+   table/sequence privileges emitted by that command. It must not inherit the
+   migration role or own the schema/tables.
+3. Set `VUORO_BUDGET_RUNTIME_DSN`, `VUORO_BUDGET_RUNTIME_ROLE`, and
+   `VUORO_BUDGET_SCHEMA=commitment` for the service, then roll the service.
+   Startup checks budget API/schema and configured runtime role; it never
+   migrates.
+4. After publication of `vuoro-budget` 0.1.0, record the actual owner commit,
+   wheel URL and digest as an adapter lock in
+   `packages/vuoro-service/composition/adapter-pins.json`, reference its exact
+   `vuoro-schema-runtime` shared dependency lock, and add the budget descriptor.
+   Fetch and attest the actual wheel before releasing the service. Until then,
+   the canonical service release remains the existing three-domain composition.
+   Give that service release a new version and add its tenant runtime schema map
+   row for the unchanged pinned Sprintctl work schema; that map tracks work
+   schema compatibility, while budget startup separately checks its own API,
+   schema and non-DDL runtime role.
 5. Make the dispatching component reserve before it starts an attempt and call
    `mark_dispatched` before it contacts the provider. Until then the budget
    limits only callers who use it.

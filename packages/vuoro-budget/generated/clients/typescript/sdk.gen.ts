@@ -2,7 +2,7 @@
 
 import type { Client, ClientMeta, Options as Options2, RequestResult, TDataShape } from './client';
 import { client } from './client.gen';
-import type { CancelData, CancelErrors, CancelResponses, CreateData, CreateErrors, CreateResponses, MarkDispatchedData, MarkDispatchedErrors, MarkDispatchedResponses, MarkFinishedData, MarkFinishedErrors, MarkFinishedResponses, RecordCostData, RecordCostErrors, RecordCostResponses, ReserveData, ReserveErrors, ReserveResponses, SetLimitData, SetLimitErrors, SetLimitResponses, StatusData, StatusErrors, StatusResponses } from './types.gen';
+import type { CancelData, CancelErrors, CancelResponses, CreateData, CreateErrors, CreateResponses, MarkDispatchedData, MarkDispatchedErrors, MarkDispatchedResponses, MarkFinishedData, MarkFinishedErrors, MarkFinishedResponses, OperationReceiptData, OperationReceiptErrors, OperationReceiptResponses, RecordCostData, RecordCostErrors, RecordCostResponses, ReserveData, ReserveErrors, ReserveResponses, SetLimitData, SetLimitErrors, SetLimitResponses, StatusData, StatusErrors, StatusResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -74,6 +74,15 @@ export const markDispatched = <ThrowOnError extends boolean = false>(options: Op
 
 export const markFinished = <ThrowOnError extends boolean = false>(options: Options<MarkFinishedData, ThrowOnError>): RequestResult<MarkFinishedResponses, MarkFinishedErrors, ThrowOnError> => (options.client ?? client).post<MarkFinishedResponses, MarkFinishedErrors, ThrowOnError>({
     url: '/budget/reservation/mark-finished',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+export const operationReceipt = <ThrowOnError extends boolean = false>(options: Options<OperationReceiptData, ThrowOnError>): RequestResult<OperationReceiptResponses, OperationReceiptErrors, ThrowOnError> => (options.client ?? client).post<OperationReceiptResponses, OperationReceiptErrors, ThrowOnError>({
+    url: '/budget/reservation/operation-receipt',
     ...options,
     headers: {
         'Content-Type': 'application/json',

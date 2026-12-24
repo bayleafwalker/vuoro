@@ -36,6 +36,10 @@ recorded here.
   reports `coverage`: the files read and left out per root. `validate` and
   `build` report it too.
 
+- vuoro-service describes arguments that fail an operation's schema by field and
+  rule, for example `arguments.value does not satisfy the schema rule type:
+  "integer"`. The code `schema-validation-failed` and status 422 are unchanged.
+
 - vuoro-service can bind repository grants to issued authority UUIDs. Set
   `VUORO_REPOSITORY_AUTHORITIES_FILE` to a `vuoro-repository-authorities/v1`
   map and grant `repository_authorities` instead of `repo_ids` in the identity

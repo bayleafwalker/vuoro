@@ -11,7 +11,7 @@ import re
 from typing import Any
 
 from jsonschema import Draft202012Validator
-from jsonschema.exceptions import SchemaError, ValidationError
+from jsonschema.exceptions import SchemaError
 
 from vuoro_service.contracts import (
     BoundedLongPollCapability,
@@ -21,6 +21,7 @@ from vuoro_service.contracts import (
     validate_error_details,
 )
 from vuoro_service.identity import InvocationContext
+from vuoro_service.schema_errors import first_failure
 
 
 DEFAULT_SCHEMA_FEATURES = frozenset(
@@ -456,19 +457,17 @@ class CatalogRegistry:
                 visible = await visible
             if visible is not True:
                 raise ResourceNotFoundDisclosure
-        try:
-            Draft202012Validator(operation.definition.input_schema).validate(arguments)
-        except ValidationError as error:
-            raise InvocationInputValidationError(error.message) from error
+        failure = first_failure(operation.definition.input_schema, arguments)
+        if failure is not None:
+            raise InvocationInputValidationError(failure)
         result = operation.handler(arguments, context)
         if inspect.isawaitable(result):
             result = await result
         if operation.result_decoder is not None:
             result = operation.result_decoder(result)
-        try:
-            Draft202012Validator(operation.definition.result_schema).validate(result)
-        except ValidationError as error:
-            raise InvocationResultValidationError(error.message) from error
+        failure = first_failure(operation.definition.result_schema, result)
+        if failure is not None:
+            raise InvocationResultValidationError(failure)
         return result
 
 

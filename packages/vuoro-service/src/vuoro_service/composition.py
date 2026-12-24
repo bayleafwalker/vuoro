@@ -64,7 +64,7 @@ from vuoro_service.project_binding import (
 #: the released vuoro-workspace owner adapter
 #: (docs/architecture/knowledge-workspace-composition.md).
 _REQUIRED_DOMAINS = frozenset({"work", "audit", "knowledge"})
-_ADMITTED_DOMAINS = _REQUIRED_DOMAINS | {"lane"}
+_ADMITTED_DOMAINS = _REQUIRED_DOMAINS | {"lane", "budget"}
 _KNOWLEDGE_ADAPTER_MODULE = "vuoro_workspace.vuoro_adapter"
 _KNOWLEDGE_REGISTER = "register_knowledge_catalog"
 _DEPLOYABLE_ENVIRONMENT_CLASSES = frozenset({"development", "production"})
@@ -388,7 +388,7 @@ class CompositionManifest:
         domains = {descriptor.domain for descriptor in descriptors}
         if not _REQUIRED_DOMAINS <= domains <= _ADMITTED_DOMAINS:
             raise CompositionError(
-                "composition must pin work, audit and knowledge; only the lane adapter is additionally admitted"
+                "composition must pin work, audit and knowledge; only immutable lane or budget adapters are additionally admitted"
             )
         if len(descriptors) != len(domains):
             raise CompositionError("composition contains duplicate runtime domains")
@@ -1398,6 +1398,45 @@ def _compose_lane(pin: AdapterPin, registry: CatalogRegistry, environ: Mapping[s
     _load_function(pin)(registry, store)
     return DomainCompatibility(api_version=pin.api_version, schema_version=pin.schema_version, state="compatible")
 
+
+def _compose_budget(pin: AdapterPin, registry: CatalogRegistry, environ: Mapping[str, str],
+                    work_application: Any) -> DomainCompatibility:
+    """Compose the released budget owner with explicit runtime role and schema."""
+    if (pin.adapter_module != "vuoro_budget.vuoro_adapter"
+            or pin.register != "register_budget_catalog"
+            or pin.distribution != "vuoro-budget"
+            or pin.api_version != "vuoro-budget/v1"
+            or pin.schema_version != "commitment-budget-schema/v1"):
+        raise CompositionError("budget: manifest does not select the supported owner adapter contract")
+    if tuple(dependency.distribution for dependency in pin.dependencies) != ("vuoro-schema-runtime",):
+        raise CompositionError("budget: manifest must lock the exact vuoro-schema-runtime dependency")
+    register = _load_function(pin)
+    from vuoro_budget.vuoro_adapter import BudgetApplication, SprintctlOwnerResolver
+
+    dsn = _runtime_env("VUORO_BUDGET_RUNTIME_DSN", environ)
+    runtime_role = _runtime_env("VUORO_BUDGET_RUNTIME_ROLE", environ)
+    schema = _runtime_env("VUORO_BUDGET_SCHEMA", environ)
+    application = BudgetApplication.from_dsn(
+        dsn, runtime_role=runtime_role, schema=schema,
+        owner_resolver=SprintctlOwnerResolver(work_application),
+    )
+    from vuoro_service.catalog import OperationRejectedError
+    from vuoro_service.contracts import OperationDefinition
+    register(registry, application, operation_definition_factory=OperationDefinition,
+             operation_rejected_factory=OperationRejectedError)
+    try:
+        record = application.compatibility()
+    except Exception as error:
+        record = {"compatible": False,
+                  "reason": f"budget runtime unavailable: {type(error).__name__}"}
+    if record.get("compatible") and (
+            record.get("domain_api_version") != pin.api_version
+            or record.get("schema_version") != pin.schema_version
+            or record.get("runtime_role") != runtime_role):
+        record = {**record, "compatible": False,
+                  "reason": "budget store API, schema, or runtime role does not match the composition pin"}
+    return _compatibility("budget", record, pin)
+
 def create_composed_app(
     *,
     manifest_path: Path | None = None,
@@ -1646,6 +1685,8 @@ def create_composed_app(
     )
     if any(pin.domain == "lane" for pin in manifest.adapters):
         domains["lane"] = _compose_lane(manifest.pin("lane"), registry, environ)
+    if any(pin.domain == "budget" for pin in manifest.adapters):
+        domains["budget"] = _compose_budget(manifest.pin("budget"), registry, environ, work_application)
     incompatible = [name for name, state in domains.items() if state.state != "compatible"]
     if incompatible:
         raise CompositionError("runtime compatibility failed for: " + ", ".join(incompatible))

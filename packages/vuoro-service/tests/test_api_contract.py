@@ -6,7 +6,10 @@ import httpx
 import pytest
 
 from vuoro_service.app import ServiceSettings, create_app
-from vuoro_service.catalog import CatalogRegistry, OperationRejectedError
+from vuoro_service.catalog import (
+    CatalogRegistry, InvocationInputValidationError, InvocationResultValidationError,
+    OperationRejectedError,
+)
 from vuoro_service.contracts import (
     DomainCompatibility, OperationDefinition, ResourceKindDefinition,
     ResourceObservationContract,
@@ -308,6 +311,35 @@ async def test_invocation_derives_identity_and_enforces_contract() -> None:
 
 
 @pytest.mark.anyio
+@pytest.mark.parametrize("arguments,message", [
+    ({"value": "typed-by-caller-73"}, 'arguments.value does not satisfy the schema rule type: "integer"'),
+    ({"value": 7, "typed-by-caller-73": 1},
+     'arguments does not satisfy the schema rule additionalProperties: allowed fields ["value"]'),
+])
+async def test_rejected_arguments_are_not_repeated(caplog, arguments, message) -> None:
+    registry, app = configured_service()
+    caplog.set_level(logging.DEBUG)
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app), base_url="http://test"
+    ) as client:
+        response = await client.post(
+            "/api/invoke/v1",
+            headers={"X-Vuoro-Client-Protocol": "1", "Authorization": "Bearer dev-token"},
+            json={"schema_version": "invocation/v1", "request_id": "request-7",
+                  "operation": "work.pilot.transition", "arguments": arguments,
+                  "catalog_revision": registry.revision, "idempotency_key": "transition-7"},
+        )
+    assert response.status_code == 422
+    assert response.json()["error"] == {"code": "schema-validation-failed", "message": message}
+    assert "typed-by-caller" not in response.text + str(response.headers) + caplog.text
+
+    operation = registry.get("work.pilot.transition")
+    with pytest.raises(InvocationInputValidationError) as refused:
+        await registry.invoke(operation, arguments, None)
+    assert refused.value.__cause__ is None and refused.value.__context__ is None
+
+
+@pytest.mark.anyio
 async def test_invalid_adapter_result_stays_in_envelope_without_leaking_details() -> (
     None
 ):
@@ -337,6 +369,12 @@ async def test_invalid_adapter_result_stays_in_envelope_without_leaking_details(
     assert response.json()["status"] == "error"
     assert response.json()["error"]["code"] == "adapter-result-invalid"
     assert "private_failure" not in response.text
+
+    operation = registry.get("work.pilot.transition")
+    with pytest.raises(InvocationResultValidationError) as refused:
+        await registry.invoke(operation, {"value": 7}, None)
+    assert "private_failure" not in str(refused.value) and "not the declared" not in str(refused.value)
+    assert refused.value.__cause__ is None and refused.value.__context__ is None
 
 
 @pytest.mark.anyio
