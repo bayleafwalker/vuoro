@@ -42,6 +42,14 @@ recorded here.
   a dirty checkout, names the resolved commit and blob, and adds a
   `source-changed` notice when the checkout differs.
 
+- vuoro-reconciler refuses an acceptance by the proposing principal also after
+  that principal was reissued under a new epoch, and re-reads the auto-accept
+  file each cycle, so a withdrawn policy takes effect without a restart. While
+  the file is missing, empty or not valid, policy acceptances are deferred
+  with `policy-config-unreadable`. That has no time limit and is never recorded
+  as `failed`. To withdraw a policy, disable or remove it in a valid file;
+  deleting the file only suspends its acceptances.
+
 - vuoro-client 0.1.9 adds an optional read for operator procedure progress and
   caller-relative step ownership on owners advertising `work.request.steps-v1`.
   Progress submissions require `work.request.progress-v2` and fail closed

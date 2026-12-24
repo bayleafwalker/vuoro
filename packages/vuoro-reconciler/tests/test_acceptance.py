@@ -172,6 +172,24 @@ def test_the_reconciler_refuses_an_intent_its_proposer_accepted(
     assert provider.clones == [] and provider.pushed_branches == []
 
 
+def test_a_reissued_proposer_is_still_the_proposer(bare_remote: Path, reconciler_signing_key) -> None:
+    """Reissue changes only the epoch; it is not a second person."""
+
+    reissued = PROPOSER.rsplit(":", 1)[0] + ":1"
+    source = FakeIntentSource(proposed=[_intent(bare_remote)])
+    with pytest.raises(AcceptanceRefused, match="proposing principal"):
+        asyncio.run(OperatorAcceptance(source).accept_interactive(
+            "effect_acc0001", reissued, expected_revision=1,
+            expected_digest=asyncio.run(source.poll_proposed())[0].canonical_intent_digest))
+    assert source.states["effect_acc0001"] == "proposed"
+
+    source = FakeIntentSource(accepted=[_intent(bare_remote, acceptor=OperatorAcceptor(reissued))])
+    provider = FakeProviderClient(repositories={"repo-a": bare_remote})
+    outcomes = asyncio.run(_reconciler(source, provider, reconciler_signing_key).run_once())
+    assert outcomes[0].reason == "acceptor-is-proposer"
+    assert provider.clones == []
+
+
 def test_the_reconciler_refuses_an_accepted_intent_with_no_acceptor(
     bare_remote: Path, reconciler_signing_key
 ) -> None:
@@ -324,6 +342,99 @@ def test_a_malformed_auto_accept_config_fails_loudly(tmp_path: Path, raw: str) -
     path.write_text(raw)
     with pytest.raises(ValueError):
         AutoAcceptConfig(path)
+
+
+def test_a_policy_withdrawn_on_disk_stops_a_running_reconciler(
+    bare_remote: Path, reconciler_signing_key, tmp_path: Path
+) -> None:
+    """The process outlives its config: each cycle and each policy
+    acceptance is judged by the file as it is then."""
+
+    path = _write_config(tmp_path, [_docs_policy()])
+    config = AutoAcceptConfig(path)
+    acceptor = PolicyAcceptor("docs-only", config.version, config.policy("docs-only").scope(), config.digest)
+    source = FakeIntentSource(
+        proposed=[_intent(bare_remote)],
+        accepted=[_intent(bare_remote, intent_id="effect_acc0002", acceptor=acceptor)],
+    )
+    provider = FakeProviderClient(repositories={"repo-a": bare_remote})
+    reconciler = _reconciler(source, provider, reconciler_signing_key, auto_accept=config)
+
+    path.write_text("{ half-written")
+    outcomes = asyncio.run(reconciler.run_once())
+    assert [(o.state, o.reason) for o in outcomes] == [("deferred", "policy-config-unreadable")]
+    assert source.failed == [], "an unreadable config does not fail an accepted intent"
+
+    _write_config(tmp_path, [_docs_policy(enabled=False)])
+    outcomes = asyncio.run(reconciler.run_once())
+    assert [o.reason for o in outcomes] == ["policy-acceptor-stale: policy-disabled"]
+    assert source.states["effect_acc0001"] == "proposed"
+    assert provider.clones == [] and provider.pushed_branches == []
+
+
+@pytest.mark.parametrize("damage", ["empty", "blank", "missing", "unparsable", "too-deep"])
+def test_an_unreadable_policy_file_never_fails_an_accepted_intent(
+    bare_remote: Path, reconciler_signing_key, tmp_path: Path, damage: str
+) -> None:
+    """An in-place save or a delete-then-create passes through these states.
+    None says the policy is gone, so none is recorded, however long it lasts
+    and although the forge answers for the same repository."""
+
+    path = _write_config(tmp_path, [_docs_policy()])
+    good = path.read_bytes()
+    config = AutoAcceptConfig(path)
+    acceptor = PolicyAcceptor("docs-only", config.version, config.policy("docs-only").scope(), config.digest)
+    source = FakeIntentSource(accepted=[
+        _intent(bare_remote, acceptor=acceptor),
+        _intent(bare_remote, intent_id="effect_acc0002", acceptor=OperatorAcceptor("ops:alice")),
+    ])
+    provider = FakeProviderClient(repositories={"repo-a": bare_remote})
+    reconciler = _reconciler(source, provider, reconciler_signing_key, auto_accept=config,
+                             max_lookup_deferral_seconds=0)
+
+    path.unlink()
+    if damage != "missing":
+        path.write_text({"empty": "", "blank": " \n", "unparsable": '{"version": 7, "pol',
+                         "too-deep": "[" * 200_000}[damage])
+    first, second = asyncio.run(reconciler.run_once())
+    assert (first.state, first.reason) == ("deferred", "policy-config-unreadable")
+    assert second.state == "applied", "the rest of the cycle carries on"
+    assert source.failed == [] and source.states["effect_acc0001"] == "accepted"
+
+    path.write_bytes(good)
+    (outcome,) = asyncio.run(reconciler.run_once())
+    assert outcome.state == "applied"
+
+
+def test_time_spent_on_an_unreadable_policy_file_is_not_lookup_deferral(
+    bare_remote: Path, reconciler_signing_key, tmp_path: Path
+) -> None:
+    """The lookup bound counts consecutive lookup failures only."""
+
+    path = _write_config(tmp_path, [_docs_policy()])
+    good = path.read_bytes()
+    config = AutoAcceptConfig(path)
+    acceptor = PolicyAcceptor("docs-only", config.version, config.policy("docs-only").scope(), config.digest)
+    source = FakeIntentSource(accepted=[
+        _intent(bare_remote, acceptor=acceptor),
+        _intent(bare_remote, intent_id="effect_acc0002", acceptor=OperatorAcceptor("ops:alice")),
+    ])
+    provider = FakeProviderClient(repositories={"repo-a": bare_remote},
+                                  fail_lookups_for={"vuoro-effect/effect_acc0001"})
+    reconciler = _reconciler(source, provider, reconciler_signing_key, auto_accept=config,
+                             max_lookup_deferral_seconds=60)
+    now = [0.0]
+    object.__setattr__(reconciler, "clock", lambda: now[0])
+
+    for at, content, reason in ((0.0, good, "provider-lookup-failed"),
+                                (30.0, b"", "policy-config-unreadable"),
+                                (3600.0, good, "provider-lookup-failed")):
+        now[0] = at
+        path.write_bytes(content)
+        source.states["effect_acc0002"] = "accepted"
+        outcomes = asyncio.run(reconciler.run_once())
+        assert [(o.state, o.reason) for o in outcomes] == [("deferred", reason), ("applied", None)]
+    assert source.failed == []
 
 
 # -- the reconciler's own diff policy ---------------------------------------------------

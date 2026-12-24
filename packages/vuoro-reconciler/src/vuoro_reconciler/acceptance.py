@@ -47,7 +47,7 @@ import logging
 import os
 
 from .diff_policy import DiffPolicyViolation, patch_paths
-from .intents import EffectIntent, IntentSource, OperatorAcceptor, PolicyAcceptor
+from .intents import EffectIntent, IntentSource, OperatorAcceptor, PolicyAcceptor, same_principal
 
 _log = logging.getLogger(__name__)
 
@@ -156,11 +156,14 @@ def _parse_policy(entry: Any, index: int) -> AutoAcceptPolicy:
 
 
 class AutoAcceptConfig:
-    """The trusted-side auto-accept policy set, read from `path` once.
+    """The trusted-side auto-accept policy set, as `path` read when constructed.
+    `reload` reads it again; the reconciler does so before relying on it.
 
-    `path=None`, a missing file or an empty file all mean off. A present
-    but malformed file raises `ValueError`: an operator's config mistake
-    fails loudly rather than silently accepting (or silently not).
+    `path=None`, a missing file or an empty file all mean off: nothing is
+    auto-accepted. They do not say that a policy was withdrawn; see
+    `readable`. A present but malformed file raises `ValueError`: an
+    operator's config mistake fails loudly rather than silently accepting
+    (or silently not).
     """
 
     def __init__(self, path: str | os.PathLike[str] | None) -> None:
@@ -176,7 +179,7 @@ class AutoAcceptConfig:
         self.digest = hashlib.sha256(raw).hexdigest()
         try:
             parsed = json.loads(raw)
-        except ValueError as error:
+        except (ValueError, RecursionError) as error:
             raise ValueError(f"{self.path}: auto-accept config is not valid JSON") from error
         if not isinstance(parsed, dict) or set(parsed) - {"version", "policies"}:
             raise ValueError(f"{self.path}: expected an object with version and policies only")
@@ -192,6 +195,19 @@ class AutoAcceptConfig:
             raise ValueError(f"{self.path}: policy ids must be unique")
         self.version = version
         self.policies = policies
+
+    def reload(self) -> AutoAcceptConfig:
+        """The policy set as the file is now. Raises as the constructor does."""
+
+        return AutoAcceptConfig(self.path)
+
+    @property
+    def readable(self) -> bool:
+        """False for a configured file that was missing or empty when read. An
+        in-place save or a delete-then-create passes through both, so neither
+        is proof that a policy is gone; only a parsed file is."""
+
+        return self.path is None or self.digest is not None
 
     @property
     def active(self) -> bool:
@@ -308,7 +324,7 @@ class OperatorAcceptance:
         if (intent.revision, intent.canonical_intent_digest) != (expected_revision, expected_digest):
             raise AcceptanceRefused("intent differs from the operator reviewed revision and digest")
         _require_subject(operator_subject)
-        if operator_subject == intent.proposer_principal:
+        if same_principal(operator_subject, intent.proposer_principal):
             raise AcceptanceRefused("the proposing principal cannot accept its own intent")
         acceptor = OperatorAcceptor(subject=operator_subject)
         arguments = {"revision": expected_revision, "canonical_intent_digest": expected_digest}

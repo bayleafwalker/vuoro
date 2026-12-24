@@ -51,7 +51,7 @@ from .git_ops import (
     stage_all,
     try_apply_diff,
 )
-from .intents import Acceptor, EffectIntent, IntentSource, OperatorAcceptor, PolicyAcceptor, canonical_digest
+from .intents import Acceptor, EffectIntent, IntentSource, OperatorAcceptor, PolicyAcceptor, canonical_digest, same_principal
 from .provider import (
     BranchAlreadyExists,
     ProviderClient,
@@ -141,14 +141,20 @@ class Outcome:
     #: "duplicate" means
     #: another consumer created the intent's branch or PR first; nothing was
     #: recorded, and that consumer (or, if it dies, the next run) finishes
-    #: the intent. "deferred" (reason `provider-lookup-failed`) means a
-    #: forge lookup failed transiently; nothing was recorded, so the intent
-    #: stays accepted and the next poll retries it.
+    #: the intent. "deferred" means a forge lookup (`provider-lookup-failed`)
+    #: or a read of the auto-accept config (`policy-config-unreadable`)
+    #: failed; nothing was recorded, so the intent stays accepted and the next
+    #: poll retries it. Only the lookup failure can end in `failed`, see
+    #: `max_lookup_deferral_seconds`; an unreadable config defers until the
+    #: file parses again.
     state: str
     commit_sha: str | None = None
     pr_url: str | None = None
     reason: str | None = None
     acceptor: Acceptor | None = None
+
+
+_POLICY_UNREADABLE = "policy-config-unreadable"
 
 
 class _Refused(Exception):
@@ -180,7 +186,7 @@ class Reconciler:
     _workdir_root: str | None = field(default=None, repr=False)
     #: Monotonic clock; injectable for tests.
     clock: Callable[[], float] = field(default=time.monotonic, repr=False, compare=False)
-    #: intent id -> time of its first consecutive deferral.
+    #: intent id -> time of its first consecutive lookup deferral.
     _deferrals: dict[str, float] = field(default_factory=dict, repr=False, compare=False)
     #: Repositories with at least one successful lookup in the current poll.
     _reachable: set[str] = field(default_factory=set, repr=False, compare=False)
@@ -194,8 +200,13 @@ class Reconciler:
         continues). Only a failing `poll_accepted` -- no work to do at
         all -- propagates."""
 
+        try:
+            auto_accept = self.auto_accept.reload() if self.auto_accept is not None else None
+        except (OSError, ValueError):
+            _log.exception("auto-accept: config is unreadable; skipping auto-accept this cycle")
+            auto_accept = None
         await apply_auto_accept(
-            self.intent_source, self.auto_accept,
+            self.intent_source, auto_accept,
             protected_repositories=self.config.protected_repositories,
         )
         intents = await self.intent_source.poll_accepted()
@@ -238,13 +249,22 @@ class Reconciler:
         acceptor = intent.acceptor
         if acceptor is None:
             raise _Refused("no-acceptor")
-        if isinstance(acceptor, OperatorAcceptor) and acceptor.subject == intent.proposer_principal:
+        if isinstance(acceptor, OperatorAcceptor) and same_principal(
+                acceptor.subject, intent.proposer_principal):
             raise _Refused("acceptor-is-proposer")
         if isinstance(acceptor, PolicyAcceptor):
             # Honour a policy acceptance only under the config as it is now.
             if self.auto_accept is None:
                 raise _Refused("policy-acceptor-stale: auto-accept-not-configured")
-            stale = self.auto_accept.stale_reason(acceptor)
+            # Only a file that parses can say a policy is gone. Until one
+            # does, the intent is neither honoured nor failed.
+            try:
+                current = self.auto_accept.reload()
+            except (OSError, ValueError) as error:
+                raise _Unrecorded("deferred", _POLICY_UNREADABLE, type(error).__name__) from None
+            if not current.readable:
+                raise _Unrecorded("deferred", _POLICY_UNREADABLE, "missing-or-empty")
+            stale = current.stale_reason(acceptor)
             if stale is not None:
                 raise _Refused(f"policy-acceptor-stale: {stale}")
             if not scope_admits(acceptor.scope, intent, ()):
@@ -518,7 +538,12 @@ class Reconciler:
             raise _Refused(f"commit-failed: {error}") from None
 
     async def _unrecorded(self, intent: EffectIntent, unrecorded: _Unrecorded) -> Outcome:
-        if unrecorded.state == "deferred":
+        if unrecorded.reason == _POLICY_UNREADABLE:
+            # Not a lookup failure: it neither starts nor continues that bound.
+            self._deferrals.pop(intent.intent_id, None)
+            _log.warning("deferring intent %s (%s, %s) until the config parses",
+                         intent.intent_id, unrecorded.reason, unrecorded.cause)
+        elif unrecorded.state == "deferred":
             first = self._deferrals.setdefault(intent.intent_id, self.clock())
             _log.warning(
                 "deferring intent %s (%s, %s, deferred for %.0fs of %.0fs)",
