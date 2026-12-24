@@ -1,8 +1,9 @@
 # Supplier swap rehearsal (VU-K10)
 
 2026-12-23, agentops#2484. Released sprintctl 0.34.0 and vuoro-workspace 0.1.3 wheels.
-Vuoro-service 0.1.118 is built from this tree, whose service source equals that release.
-Vuoro-evidence 0.1.0 is also built from this tree, because it has no release.
+Vuoro-service and vuoro-evidence are built from this tree. The service still carries
+version 0.1.118 but includes changes made after that release, so this is not a rehearsal
+of the released 0.1.118. Vuoro-evidence 0.1.0 has no release.
 PostgreSQL 16, disposable databases, synthetic data.
 
 **Result: no supplier was replaced.** Work and knowledge were moved to an
@@ -58,7 +59,8 @@ them as one approved knowledge artifact, the "handover pack".
   unchanged in the restored source. B's completion assessment therefore says
   `missing-release` where A said `accepted-current`.
 - Replay keys are not carried. A write that was made in A and is retried in B with the
-  same key is made again.
+  same key is made again, if its ids are valid in B. The test replaces the sprint id,
+  which differs in B; unchanged, that retry is refused because the sprint is not found.
 - The restored source, including the old-to-new id map, is readable only by a browser
   reviewer. An ordinary participant gets `authority-required`; it needs the handover pack.
 - The archive restores only into an empty repository with the same repository id.

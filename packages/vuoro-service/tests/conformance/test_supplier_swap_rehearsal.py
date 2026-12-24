@@ -578,7 +578,7 @@ def run_rehearsal(a, b, tmp_path):
         key = secrets.token_hex(16)
         out.accept_restored_report = attempt(lambda: env.clients["reviewer"].call("work.outcome.accept-v1", {
             **source.basis, "item_id": old_item, "idempotency_key": key}, key))
-        # The same request with the same key, sent to B after the move.
+        # The same key and title, sent to B after the move with B's sprint id.
         sprint_b = b.rows("SELECT sprint_id FROM work_item WHERE repo_id=%s ORDER BY id LIMIT 1")[0]["sprint_id"]
         before = {row["id"] for row in client.call("work.read.items", {})["items"]}
         out.retry_made_a_second_item = create_item(env, sprint_b, "settled-in-a", create_key) not in before
@@ -723,7 +723,7 @@ def test_document_claims_only_what_was_swapped(rehearsal):
 
 
 def test_every_documented_loss_was_observed(rehearsal):
-    """The page lists exactly these losses, and each one happened in this run."""
+    """The page lists exactly these losses, and what each first sentence says happened in this run."""
     r, a, b = rehearsal, rehearsal.ledger_a, rehearsal.ledger_b
     source = r.cold["source_authority"]
     restored = next(row["created_at"] for row in r.archive["decisions"] if row["work_item_id"] == r.source_item)
@@ -775,19 +775,21 @@ def test_a_side_that_fails_to_set_up_leaves_nothing(rehearsal, request, tmp_path
 
     admin_url = request.config.getoption("--lease-pg-url")
 
+    name = "broken" + secrets.token_hex(4)  # another run may use the same server
+
     def left():
         with psycopg.connect(admin_url) as admin:
-            return set(admin.execute(
-                "SELECT datname FROM pg_database WHERE datname LIKE 'lease_conformance_swap_broken%' "
-                "UNION ALL SELECT rolname FROM pg_roles WHERE rolname LIKE 'swap_%_broken_%'").fetchall())
+            return admin.execute(
+                "SELECT datname FROM pg_database WHERE strpos(datname, %(name)s) > 0 "
+                "UNION ALL SELECT rolname FROM pg_roles WHERE strpos(rolname, %(name)s) > 0", {"name": name}).fetchall()
 
-    earlier, seen = left(), []
+    seen = []
 
     def fail(*_):
-        seen.extend(left() - earlier)
+        seen.extend(left())
         raise RuntimeError("provisioning failed")
 
     monkeypatch.setitem(globals(), "provision_knowledge", fail)
     with pytest.raises(RuntimeError, match="provisioning failed"):
-        Side(admin_url, "broken", 900, tmp_path)
-    assert len(seen) == 3 and left() == earlier
+        Side(admin_url, name, 900, tmp_path)
+    assert len(seen) == 3 and left() == []
