@@ -475,9 +475,10 @@ def test_private_delivery_factory_closes_store_when_real_composition_mount_is_di
     monkeypatch.setattr(
         composition,
         "create_app",
-        lambda **_kwargs: SimpleNamespace(state=SimpleNamespace()),
+        lambda *, settings, **_kwargs: strict.append(settings.strict_transport) or SimpleNamespace(
+            state=SimpleNamespace()),
     )
-    mounted = []
+    strict, mounted = [], []
     monkeypatch.setattr(
         composition,
         "_mount_private_recipient_delivery",
@@ -499,13 +500,15 @@ def test_private_delivery_factory_closes_store_when_real_composition_mount_is_di
     }
     if hosted:
         del env["VUORO_IDENTITIES_FILE"]
-        env.update(VUORO_GATEWAY_PUBLIC_KEY_FILE="/tmp/fixture-public-key.pem", VUORO_WORKSPACE_ID="ws-fixture")
+        env.update(VUORO_GATEWAY_PUBLIC_KEY_FILE="/tmp/fixture-public-key.pem", VUORO_WORKSPACE_ID="ws-fixture",
+                   VUORO_STRICT_TRANSPORT_ENABLED="true")
     for name, value in env.items():
         monkeypatch.setenv(name, value)
 
     with pytest.raises(CompositionError, match="listener is disabled"):
         composition.create_private_delivery_app()
     assert len(mounted) == len(members) == 1
+    assert strict == [hosted]  # served only when the deployment asks for it
     assert members[0].repo_id == "repo"
     if hosted:
         assert mounted[0] is work_store.snapshot_admission.__self__

@@ -767,6 +767,14 @@ def _runtime_env(
     return value
 
 
+def _strict_transport_enabled(environ: Mapping[str, str]) -> bool:
+    """Whether to serve the strict routes too. It changes neither /v1 nor any catalog."""
+    value = environ.get("VUORO_STRICT_TRANSPORT_ENABLED", "false")
+    if value not in ("true", "false"):
+        raise CompositionError("VUORO_STRICT_TRANSPORT_ENABLED must be true or false")
+    return value == "true"
+
+
 def _validate_expected_environment(value: str) -> str:
     if not value or value != value.strip() or "\x00" in value:
         raise CompositionError(
@@ -1761,6 +1769,7 @@ def create_composed_app(
             environment_runbook_refs=environment_runbook_refs,
             domains=domains,
             compatibility_state="compatible",
+            strict_transport=_strict_transport_enabled(environ),
         ),
         registry=registry,
         identity_resolver=resolver,

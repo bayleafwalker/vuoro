@@ -1,0 +1,9 @@
+{
+  "contractVersion": "1.0.0",
+  "exposures": {"handshake": "internal", "catalog": "internal", "invoke": "internal"},
+  "byteBounds": {
+    "handshake": {"requestMaxBytes": null, "responseMaxBytes": {"200": 262144, "400": 65536}},
+    "catalog": {"requestMaxBytes": null, "responseMaxBytes": {"200": 4194304, "400": 65536}},
+    "invoke": {"requestMaxBytes": 4194304, "responseMaxBytes": {"200": 4194304, "400": 4194304, "401": 4194304, "403": 4194304, "404": 4194304, "409": 4194304, "410": 4194304, "413": 4194304, "422": 4194304, "429": 4194304, "500": 4194304, "501": 4194304, "503": 4194304}}
+  }
+}

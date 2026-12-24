@@ -96,6 +96,7 @@ def assert_reusable(flow: dict) -> None:
     assert all("continue-on-error" not in s for s in steps)
     restore = next(s for s in steps if s.get("name") == "Restore locked contract toolchain and test environments")
     budget = next(s for s in steps if s.get("name") == "Check committed budget contract with the pinned compiler")
+    strict = next(s for s in steps if s.get("name") == "Check committed strict transport contract with the pinned compiler")
     production = next(s for s in steps if s.get("name") == "Run exact production compiler and SDK contract gates")
     mcp_projection = next(s for s in steps if s.get("name") == "Run MCP definition-only projection gate")
     build = next(s for s in steps if "uv build --package vuoro-contracts " in s.get("run", ""))
@@ -103,8 +104,8 @@ def assert_reusable(flow: dict) -> None:
     ordinary = next(s for s in steps if s.get("name") == "Run repository release gates")
     candidate = next(s for s in steps if s.get("id") == "candidate")
     upload = next(s for s in steps if s.get("id") == "upload")
-    assert steps.index(restore) < steps.index(budget) < steps.index(production) < steps.index(mcp_projection) < steps.index(build) < steps.index(consumer) < steps.index(ordinary) < steps.index(candidate) < steps.index(upload)
-    for step in (restore, budget, production, mcp_projection, build, consumer, candidate, upload):
+    assert steps.index(restore) < steps.index(budget) < steps.index(strict) < steps.index(production) < steps.index(mcp_projection) < steps.index(build) < steps.index(consumer) < steps.index(ordinary) < steps.index(candidate) < steps.index(upload)
+    for step in (restore, budget, strict, production, mcp_projection, build, consumer, candidate, upload):
         assert "if" not in step
     assert ordinary["if"] == "${{ inputs.run-repository-suite }}"
     full = script(job)
@@ -117,6 +118,14 @@ def assert_reusable(flow: dict) -> None:
                   'scripts/contracts/generate_budget.py --output "$independent/generated" --check'):
         assert token in budget["run"]
     assert "--write" not in budget["run"]
+    for token in ("set -euo pipefail", "VUORO_CONTRACT_NODE", "VUORO_CONTRACT_PYTHON", "PYTHONDONTWRITEBYTECODE=1",
+                  "git diff --exit-code HEAD -- packages/vuoro-service/contracts packages/vuoro-service/generated",
+                  "scripts/contracts/generate_service.py --check", '"$independent/ruff.toml"',
+                  '--output "$independent/generated" --client-data "$independent/client-data" --check',
+                  "scripts/contracts/compatibility.py", "--support packages/vuoro-service/contract-support.json",
+                  "--candidate packages/vuoro-service/generated"):
+        assert token in strict["run"]
+    assert "--write" not in strict["run"]
     for token in ("VUORO_CONTRACT_NODE", "VUORO_CONTRACT_PYTHON", "VUORO_CONTRACT_DECODER", "PYTHONDONTWRITEBYTECODE", "tool-artifacts.json", "assert actual == expected", "packages/vuoro-contracts/tests", "packages/vuoro-client/tests/test_generated_contract_boundary.py", "packages/vuoro-service/tests/test_generated_contract_foundation.py", '(284, 0, 0, 0)', '--junitxml="$RUNNER_TEMP/contracts-pytest.xml"'):
         assert token in production["run"]
     for token in ("VUORO_CONTRACT_NODE", "VUORO_CONTRACT_PYTHON", "VUORO_CONTRACT_DECODER", "test_mcp_projection.py", '(10, 0, 0, 0)', '--junitxml="$RUNNER_TEMP/contracts-mcp-projection.xml"'):
@@ -163,10 +172,11 @@ def test_ci_calls_same_source_reusable_without_duplicate_producer() -> None:
 
 def test_reviewed_contract_aware_publisher_successor_and_its_oracle_are_pinned() -> None:
     # Reviewed successor adds mandatory checksum-verified work-owner isolation
-    # before the full suite and the budget owner release gate. The release
+    # before the full suite, the budget owner release gate and the strict
+    # transport contract check. The release
     # order, compiler pins, wheel build, tag and attestation remain enforced.
     expected = {
-        ".github/workflows/publish-python-packages.yaml": "11fde02e958596b236f4f2f94b090b0d7884fb6ab840c70018f19c37c7545327",
+        ".github/workflows/publish-python-packages.yaml": "9294293211470b80e40824ed94ddd792a12951ae24f2130f8d5d746d1e7a5382",
         "tests/test_release_workflow.py": "11ec41c8c3f8d51c4900ae40544e5c8d66a9ac868dc9ffa188db6d3137b1f499",
     }
     for path, digest in expected.items():
@@ -221,7 +231,7 @@ def test_publisher_graph_oracle_rejects_authority_mutations(case: str) -> None:
         assert_publisher(bad)
 
 
-@pytest.mark.parametrize("case", ["conditional-production", "short-corpus", "missing-decoder", "unqualified-python", "early-candidate", "no-repository-suite", "extra-ignore", "mutable-wheel", "missing-artifact-id", "missing-budget-gate", "mutable-budget-gate"])
+@pytest.mark.parametrize("case", ["conditional-production", "short-corpus", "missing-decoder", "unqualified-python", "early-candidate", "no-repository-suite", "extra-ignore", "mutable-wheel", "missing-artifact-id", "missing-budget-gate", "mutable-budget-gate", "missing-strict-gate", "mutable-strict-gate"])
 def test_producer_oracle_rejects_incomplete_qualification(case: str) -> None:
     flow = load(REUSABLE)
     assert_reusable(flow)
@@ -230,12 +240,13 @@ def test_producer_oracle_rejects_incomplete_qualification(case: str) -> None:
     steps = job["steps"]
     production = next(s for s in steps if s.get("name") == "Run exact production compiler and SDK contract gates")
     ordinary = next(s for s in steps if s.get("name") == "Run repository release gates")
-    if case in {"missing-budget-gate", "mutable-budget-gate"}:
-        budget = next(s for s in steps if s.get("name") == "Check committed budget contract with the pinned compiler")
-        if case == "missing-budget-gate":
-            steps.remove(budget)
+    if case.endswith(("-budget-gate", "-strict-gate")):
+        owner = "budget" if case.endswith("-budget-gate") else "strict transport"
+        gate = next(s for s in steps if s.get("name") == f"Check committed {owner} contract with the pinned compiler")
+        if case.startswith("missing-"):
+            steps.remove(gate)
         else:
-            budget["run"] = budget["run"].replace("--check", "--write")
+            gate["run"] = gate["run"].replace("--check", "--write")
     elif case == "conditional-production":
         production["if"] = "${{ inputs.run-repository-suite }}"
     elif case == "short-corpus":

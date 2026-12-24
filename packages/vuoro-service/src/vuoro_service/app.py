@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping
+from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, field
+from functools import partial
 import inspect
 import logging
 from typing import Literal
@@ -16,12 +17,14 @@ from fastapi.responses import JSONResponse, Response
 from vuoro_service import __version__
 from vuoro_service.run_delegation import DelegatedIdentity
 from vuoro_service.kubernetes_identity import KubernetesWorkloadIdentity, WORKLOAD_OPERATION
+from vuoro_service import strict_transport
 from vuoro_service.body_limit import DEFAULT_INVOKE_BODY_LIMIT_BYTES, InvokeBodyLimitMiddleware
 from vuoro_service.catalog import (
     CatalogRegistry,
     InvocationInputValidationError,
     InvocationResultValidationError,
     OperationRejectedError,
+    RegisteredOperation,
     ResourceNotFoundDisclosure,
 )
 from vuoro_service.contracts import (
@@ -100,6 +103,8 @@ class ServiceSettings:
     client_protocol_minimum: int = 1
     client_protocol_maximum: int = 1
     invoke_body_limit_bytes: int = DEFAULT_INVOKE_BODY_LIMIT_BYTES
+    #: Also serve the strict transport (docs/architecture/strict-transport.md).
+    strict_transport: bool = False
 
 
 def _protocol_version(request: Request) -> int | None:
@@ -151,6 +156,19 @@ def _invocation_response(
     return JSONResponse(envelope.model_dump(mode="json"), status_code=http_status)
 
 
+class _V1Responder:
+    """Writes the outcome of one invocation in the v1 envelope."""
+
+    def __init__(self, **about: str) -> None:
+        self._about = about
+
+    def __call__(self, **outcome) -> JSONResponse:
+        return _invocation_response(**self._about, **outcome)
+
+    def not_found(self) -> Response:
+        return _resource_not_found_response()
+
+
 def _dispatch_rate_limit_key(request: Request) -> str:
     authorization = request.headers.get("authorization", "")
     _scheme, _sep, token = authorization.partition(" ")
@@ -178,6 +196,14 @@ def create_app(
     app.state.registry = registry
     app.state.metrics = metrics
     app.add_middleware(InvokeBodyLimitMiddleware, limit_bytes=settings.invoke_body_limit_bytes)
+    strict_contract = strict_transport.StrictContract() if settings.strict_transport else None
+    if strict_contract is not None:
+        app.add_middleware(
+            InvokeBodyLimitMiddleware,
+            limit_bytes=min(settings.invoke_body_limit_bytes, strict_contract.request_max_bytes),
+            path=strict_transport.INVOKE_PATH,
+            rejection=strict_transport.BODY_TOO_LARGE,
+        )
 
     @app.exception_handler(RequestValidationError)
     async def invalid_request_envelope(
@@ -410,88 +436,77 @@ def create_app(
             except Exception:
                 return denied
 
-    async def _dispatch(
-        request: Request,
-        *,
-        operation_name: str,
-        arguments: object,
-        request_id: str,
-        catalog_revision: str | None,
-        basis_revision: str | None,
-        idempotency_key: str | None,
-        repo_id: str | None,
-    ) -> JSONResponse:
+    async def _metered(
+        request: Request, respond, call: Callable[[], Awaitable[Response]]
+    ) -> Response:
         stop_timer = metrics.start_timer()
         if rate_limiter is not None:
             try:
                 rate_limiter.check(_dispatch_rate_limit_key(request))
             except RateLimitExceededError:
                 stop_timer(False)
-                return _invocation_response(
-                    request_id=request_id,
-                    operation=operation_name,
-                    revision=registry.revision,
+                return respond(
                     status="rejected",
                     error_code="rate-limit-exceeded",
                     error_message="rate limit exceeded; slow down and retry later",
                     http_status=429,
                 )
-        response = await _dispatch_after_rate_limit(
-            request,
-            operation_name=operation_name,
-            arguments=arguments,
-            request_id=request_id,
-            catalog_revision=catalog_revision,
-            basis_revision=basis_revision,
-            idempotency_key=idempotency_key,
-            repo_id=repo_id,
-        )
+        response = await call()
         stop_timer(response.status_code >= 500)
         return response
 
-    async def _dispatch_after_rate_limit(
-        request: Request,
-        *,
-        operation_name: str,
-        arguments: object,
-        request_id: str,
-        catalog_revision: str | None,
-        basis_revision: str | None,
-        idempotency_key: str | None,
-        repo_id: str | None,
-    ) -> JSONResponse:
-        revision = registry.revision
+    async def _dispatch_v1(
+        request: Request, invocation: InvocationRequest, revision: str, respond
+    ) -> Response:
         if not _protocol_supported(settings, request):
-            return _invocation_response(
-                request_id=request_id,
-                operation=operation_name,
-                revision=revision,
+            return respond(
                 status="rejected",
                 error_code="client-protocol-incompatible",
                 error_message="client protocol is outside the supported range",
                 http_status=426,
             )
-        if catalog_revision and catalog_revision != revision:
-            return _invocation_response(
-                request_id=request_id,
-                operation=operation_name,
-                revision=revision,
+        if invocation.catalog_revision and invocation.catalog_revision != revision:
+            return respond(
                 status="rejected",
                 error_code="stale-catalog",
                 error_message="catalog revision changed; rediscover before retrying",
                 http_status=409,
             )
-        operation = registry.get(operation_name)
+        operation = registry.get(invocation.operation)
         if operation is None:
-            return _invocation_response(
-                request_id=request_id,
-                operation=operation_name,
-                revision=revision,
+            return respond(
                 status="rejected",
                 error_code="unknown-operation",
                 error_message="operation is not present in the active catalog",
                 http_status=404,
             )
+        return await _admit(
+            request,
+            operation=operation,
+            operation_name=invocation.operation,
+            arguments=invocation.arguments,
+            request_id=invocation.request_id,
+            revision=revision,
+            basis_revision=invocation.basis_revision,
+            idempotency_key=invocation.idempotency_key,
+            repo_id=invocation.repo_id,
+            respond=respond,
+        )
+
+    async def _admit(
+        request: Request,
+        *,
+        operation: RegisteredOperation,
+        operation_name: str,
+        arguments: object,
+        request_id: str,
+        revision: str,
+        basis_revision: str | None,
+        idempotency_key: str | None,
+        repo_id: str | None,
+        respond,
+    ) -> Response:
+        """Identity, authority, catalog validation and the handler, for either transport."""
         # The gateway assertion's request_id must cover the parsed invocation
         # envelope, not only the transport header.  This state is populated
         # immediately before identity resolution and is consumed by the
@@ -506,10 +521,7 @@ def create_app(
             if inspect.isawaitable(identity):
                 identity = await identity
         except IdentityResolutionError as error:
-            return _invocation_response(
-                request_id=request_id,
-                operation=operation_name,
-                revision=revision,
+            return respond(
                 status="rejected",
                 error_code=error.code,
                 error_message=str(error),
@@ -517,10 +529,7 @@ def create_app(
             )
         assert isinstance(identity, Identity)
         if identity.environment != settings.environment_name:
-            return _invocation_response(
-                request_id=request_id,
-                operation=operation_name,
-                revision=revision,
+            return respond(
                 status="rejected",
                 error_code="environment-mismatch",
                 error_message="identity is not bound to this deployment environment",
@@ -535,8 +544,7 @@ def create_app(
             authority_binding = repository_authorities.route(repo_id)
             repo_id = authority_binding.owner_repo_id if authority_binding else None
         if isinstance(identity, DelegatedIdentity) and not identity.permits(operation_name, arguments):
-            return _invocation_response(
-                request_id=request_id, operation=operation_name, revision=revision,
+            return respond(
                 status="rejected", error_code="delegation-operation-not-allowed",
                 error_message="run credential does not permit this operation and run",
                 http_status=403,
@@ -548,16 +556,14 @@ def create_app(
             or not repo_id
             or not identity.authorizes_repo(repo_id)
         ):
-            return _invocation_response(
-                request_id=request_id, operation=operation_name, revision=revision,
+            return respond(
                 status="rejected", error_code="workload-operation-not-allowed",
                 error_message="Kubernetes identity does not permit this operation and repository",
                 http_status=403,
             )
         authority = operation.definition.required_authority
         if BUDGET_DISPATCH_AUTHORITY in identity.authorities and not isinstance(identity, BudgetDispatchIdentity):
-            return _invocation_response(
-                request_id=request_id, operation=operation_name, revision=revision,
+            return respond(
                 status="rejected", error_code="budget-dispatch-operation-not-allowed",
                 error_message="budget dispatch identity is unavailable",
                 http_status=403,
@@ -566,37 +572,27 @@ def create_app(
             if (budget_dispatch_authorizer is None or operation.definition.owning_domain != "budget"
                     or not operation.definition.repo_scoped or authority != BUDGET_DISPATCH_OPERATIONS.get(operation_name)
                     or not identity.permits(operation_name, arguments, repo_id)):
-                return _invocation_response(
-                    request_id=request_id, operation=operation_name, revision=revision,
+                return respond(
                     status="rejected", error_code="budget-dispatch-operation-not-allowed",
                     error_message="budget dispatch identity does not permit this operation and scope",
                     http_status=403,
                 )
         elif authority and authority not in identity.authorities:
-            return _invocation_response(
-                request_id=request_id,
-                operation=operation_name,
-                revision=revision,
+            return respond(
                 status="rejected",
                 error_code="authority-required",
                 error_message="identity lacks the operation authority",
                 http_status=403,
             )
         if operation.definition.idempotency == "required" and not idempotency_key:
-            return _invocation_response(
-                request_id=request_id,
-                operation=operation_name,
-                revision=revision,
+            return respond(
                 status="rejected",
                 error_code="idempotency-key-required",
                 error_message="operation requires an idempotency key",
                 http_status=400,
             )
         if operation.definition.idempotency == "not-allowed" and idempotency_key:
-            return _invocation_response(
-                request_id=request_id,
-                operation=operation_name,
-                revision=revision,
+            return respond(
                 status="rejected",
                 error_code="idempotency-key-not-allowed",
                 error_message="operation does not accept an idempotency key",
@@ -604,20 +600,14 @@ def create_app(
             )
         if operation.definition.repo_scoped:
             if not repo_supplied:
-                return _invocation_response(
-                    request_id=request_id,
-                    operation=operation_name,
-                    revision=revision,
+                return respond(
                     status="rejected",
                     error_code="repo-id-required",
                     error_message="work operations require repo_id",
                     http_status=400,
                 )
             if repo_id is None or not identity.authorizes_repo(repo_id):
-                return _invocation_response(
-                    request_id=request_id,
-                    operation=operation_name,
-                    revision=revision,
+                return respond(
                     status="rejected",
                     error_code="repo-unauthorized",
                     error_message="identity is not authorized for this repo_id",
@@ -646,22 +636,16 @@ def create_app(
                 ),
             )
         except InvocationInputValidationError as error:
-            return _invocation_response(
-                request_id=request_id,
-                operation=operation_name,
-                revision=revision,
+            return respond(
                 status="rejected",
                 error_code="schema-validation-failed",
                 error_message=str(error),
                 http_status=422,
             )
         except ResourceNotFoundDisclosure:
-            return _resource_not_found_response()
+            return respond.not_found()
         except OperationRejectedError as error:
-            return _invocation_response(
-                request_id=request_id,
-                operation=operation_name,
-                revision=revision,
+            return respond(
                 status="rejected",
                 error_code=error.code,
                 error_details=getattr(error, "details", None),
@@ -669,10 +653,7 @@ def create_app(
                 http_status=error.http_status,
             )
         except InvocationResultValidationError:
-            return _invocation_response(
-                request_id=request_id,
-                operation=operation_name,
-                revision=revision,
+            return respond(
                 status="error",
                 error_code="adapter-result-invalid",
                 error_message="operation returned a result that violates its catalog schema",
@@ -683,34 +664,48 @@ def create_app(
                 "Vuoro operation handler failed",
                 extra={"operation": operation_name, "request_id": request_id},
             )
-            return _invocation_response(
-                request_id=request_id,
-                operation=operation_name,
-                revision=revision,
+            return respond(
                 status="error",
                 error_code="operation-handler-failed",
                 error_message="operation handler failed",
                 http_status=500,
             )
-        return _invocation_response(
-            request_id=request_id,
-            operation=operation_name,
-            revision=revision,
+        return respond(
             status="accepted",
             result=result,
         )
 
     @app.post("/api/invoke/v1")
-    async def invoke(request: Request, invocation: InvocationRequest) -> JSONResponse:
-        return await _dispatch(
-            request,
-            operation_name=invocation.operation,
-            arguments=invocation.arguments,
-            request_id=invocation.request_id,
-            catalog_revision=invocation.catalog_revision,
-            basis_revision=invocation.basis_revision,
-            idempotency_key=invocation.idempotency_key,
-            repo_id=invocation.repo_id,
+    async def invoke(request: Request, invocation: InvocationRequest) -> Response:
+        revision = registry.revision
+        respond = _V1Responder(
+            request_id=invocation.request_id, operation=invocation.operation, revision=revision
+        )
+        return await _metered(
+            request, respond, partial(_dispatch_v1, request, invocation, revision, respond)
+        )
+
+    if strict_contract is not None:
+        strict_transport.mount_strict_routes(
+            app,
+            contract=strict_contract,
+            catalog=strict_transport.StrictCatalog.build(registry, strict_contract),
+            handshake={
+                "environment": {
+                    "name": settings.environment_name,
+                    "environment_class": settings.environment_class,
+                    "constraints": list(settings.environment_constraints),
+                    "runbook_refs": list(settings.environment_runbook_refs),
+                },
+                "service_release": {"distribution": "vuoro-service", "version": __version__},
+                "compatibility": {
+                    "state": settings.compatibility_state,
+                    "domains": {name: domain.model_dump(mode="json")
+                                for name, domain in settings.domains.items()},
+                },
+            },
+            admit=_admit,
+            metered=_metered,
         )
 
     return app

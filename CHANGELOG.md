@@ -10,6 +10,19 @@ recorded here.
   boundaries. The matching service endpoint is opt-in and requires its
   successor released owner composition.
 
+- vuoro-service can serve a strict transport under `/api/strict/v1`, on which
+  every invocation names the exact catalog revision. It is off unless
+  `VUORO_STRICT_TRANSPORT_ENABLED=true`. `/v1` is unchanged. See
+  `docs/architecture/strict-transport.md`.
+
+- vuoro-client adds `vuoro_client.strict.StrictVuoroClient` behind the `strict`
+  extra, and `load_strict_profile` for the profile that selects it. The default
+  client and its dependencies are unchanged. The extra needs a vuoro-contracts
+  release later than 0.2.0.
+
+- vuoro-contracts classifies `catalog-revision-required` and
+  `catalog-revision-invalid` as validation errors.
+
 - vuoro-budget, vuoro-service and vuoro-adapter-kit:
   database connection errors use a fixed message. psycopg errors keep their
   class; a text encoding error is now a plain `ValueError`.

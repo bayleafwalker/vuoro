@@ -4,7 +4,7 @@ The invocation envelope is parsed in memory, so its size is bounded before
 parsing: a declared ``Content-Length`` over the limit is refused without
 reading, and an undeclared (chunked) body is read only up to the limit. The
 accepted body is replayed unchanged, so body-bound edge proofs still verify.
-Only ``POST /api/invoke/v1`` is affected.
+Each instance guards one ``POST`` path; by default ``/api/invoke/v1``.
 """
 
 from __future__ import annotations
@@ -35,14 +35,17 @@ _REJECTION = {
 
 
 class InvokeBodyLimitMiddleware:
-    def __init__(self, app: ASGIApp, *, limit_bytes: int = DEFAULT_INVOKE_BODY_LIMIT_BYTES) -> None:
+    def __init__(self, app: ASGIApp, *, limit_bytes: int = DEFAULT_INVOKE_BODY_LIMIT_BYTES,
+                 path: str = INVOKE_PATH, rejection: dict[str, Any] = _REJECTION) -> None:
         if not isinstance(limit_bytes, int) or isinstance(limit_bytes, bool) or limit_bytes < 1:
             raise ValueError("invoke body limit must be a positive integer")
         self.app = app
         self.limit = limit_bytes
+        self.path = path
+        self.rejection = json.dumps(rejection, separators=(",", ":")).encode()
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        if scope.get("type") != "http" or scope.get("path") != INVOKE_PATH or scope.get("method") != "POST":
+        if scope.get("type") != "http" or scope.get("path") != self.path or scope.get("method") != "POST":
             await self.app(scope, receive, send)
             return
         for name, value in scope.get("headers", ()):
@@ -52,7 +55,7 @@ class InvokeBodyLimitMiddleware:
                 except ValueError:
                     declared = -1
                 if declared < 0 or declared > self.limit:
-                    await _reject(send)
+                    await _reject(send, self.rejection)
                     return
         chunks: list[bytes] = []
         size = 0
@@ -63,7 +66,7 @@ class InvokeBodyLimitMiddleware:
             body = message.get("body", b"")
             size += len(body)
             if size > self.limit:
-                await _reject(send)
+                await _reject(send, self.rejection)
                 return
             chunks.append(body)
             if not message.get("more_body", False):
@@ -80,8 +83,7 @@ class InvokeBodyLimitMiddleware:
         await self.app(scope, replay, send)
 
 
-async def _reject(send: Send) -> None:
-    payload = json.dumps(_REJECTION, separators=(",", ":")).encode()
+async def _reject(send: Send, payload: bytes) -> None:
     await send({
         "type": "http.response.start",
         "status": 413,
