@@ -94,6 +94,7 @@ def _cmd_validate(args: argparse.Namespace) -> int:
         {
             "catalog_digest": catalog.digest(),
             "documents": len(catalog.documents),
+            "coverage": catalog.coverage,
             "errors": sum(p.severity == "error" for p in problems),
             "warnings": sum(p.severity == "warning" for p in problems),
             "problems": [p.to_dict() for p in shown],

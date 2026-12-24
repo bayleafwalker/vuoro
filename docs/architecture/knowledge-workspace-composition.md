@@ -47,6 +47,10 @@ records how the domain is bound, configured, migrated and released.
   `relations` from `artifact.download` and `target_changed` on every relation,
   so the catalog revision changes. Workspace 0.1.3 adds
   `workspace.context` and `workspace.affected` (see "Kinds of context").
+  The next release adds no operation. `workspace.search` returns `anchor` on
+  each hit, `artifacts_without_text` and `texts_partly_indexed`, and a `repository_document` relation
+  accepts an optional `section`, so the catalog revision changes again. See
+  [the extension decisions](../plans/2026-12-23-knowledge-extension-decisions.md).
   The operation counts and the revision of
   the pinned three-domain catalog are the constants in
   `scripts/validate_released_catalog_composition.py`, checked against the

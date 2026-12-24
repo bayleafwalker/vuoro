@@ -130,6 +130,9 @@ class Catalog:
     subjects: dict[str, Subject]
     roots: list[dict[str, Any]]
     problems: list[Problem]
+    # Per root, the files its include patterns select and how many of them the
+    # catalog holds. Not part of the digest, which identifies the documents.
+    coverage: list[dict[str, Any]] = field(default_factory=list)
 
     def digest(self) -> str:
         body = {
@@ -178,6 +181,7 @@ class Catalog:
             "builder": {"name": "vuoro-knowledge", "version": __version__},
             "digest": self.digest(),
             "roots": self.roots,
+            "coverage": self.coverage,
             "subjects": [s.to_dict() for s in sorted(self.subjects.values(), key=lambda s: s.id)],
             "delegations": [d.to_dict() for d in self.delegations],
             "documents": [d.to_dict() for d in sorted(self.documents.values(), key=lambda d: d.doc_id)],
@@ -382,6 +386,7 @@ def build_catalog(roots: list[Path | str]) -> Catalog:
     subjects: dict[str, Subject] = {}
     root_records: list[dict[str, Any]] = []
     problems: list[Problem] = []
+    coverage: list[dict[str, Any]] = []
 
     for root in roots:
         root = Path(root).resolve()
@@ -426,16 +431,22 @@ def build_catalog(roots: list[Path | str]) -> Catalog:
                 continue
             sidecar_paths.add(path)
             records.append((path, dict(entry), "sidecar"))
+        undeclared = unsupported = 0
 
         for file in _walk(root):
             rel = file.relative_to(root).as_posix()
             if rel in sidecar_paths or _matches(rel, exclude) or not _matches(rel, include):
                 continue
             if file.suffix.lower() not in (".md", ".markdown"):
+                unsupported += 1
                 continue
             front, _body, _offset = split_frontmatter(file.read_text(errors="replace"))
             if front and "doc_id" in front:
                 records.append((rel, front, None))
+            else:
+                undeclared += 1
+        # A file is catalogued only when it, or knowledge.toml, declares a doc_id.
+        coverage.append({"repo": repo, "declared": len(records), "undeclared": undeclared, "unsupported_type": unsupported})
 
         for rel, raw, origin in records:
             location = f"{repo}:{rel}"
@@ -482,4 +493,4 @@ def build_catalog(roots: list[Path | str]) -> Catalog:
         problems.append(
             Problem("error", "duplicate-doc-id", f"doc_id declared at {', '.join(locations)}", doc_id)
         )
-    return Catalog(documents, delegations, subjects, root_records, problems)
+    return Catalog(documents, delegations, subjects, root_records, problems, coverage)
