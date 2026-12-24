@@ -451,6 +451,23 @@ jobs:
             packages/vuoro-service/tests/conformance/test_repository_authority_http.py \
             packages/vuoro-service/tests/conformance/test_released_run_delegation_http.py -q \
             --lease-pg-url postgresql://m14:m14-ci-only@127.0.0.1:5432/lease_conformance_ci
+      - name: Supplier swap rehearsal (export, import, cold continuation)
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Same installed owners, plus the evidence package that decodes observations.
+          uv build --package vuoro-evidence --wheel --out-dir dist/swap-evidence
+          uv venv --python 3.12 /tmp/vuoro-swap-rehearsal
+          uv pip install --no-config --python /tmp/vuoro-swap-rehearsal/bin/python \
+            dist/bound-service/*.whl dist/swap-evidence/*.whl \
+            'httpx>=0.27,<1' 'pytest>=8.3,<9' 'psycopg[binary]>=3.1,<4' 'click>=8.1'
+          uv pip install --no-config --python /tmp/vuoro-swap-rehearsal/bin/python \
+            --no-deps dist/adapters/*.whl
+          uv pip check --python /tmp/vuoro-swap-rehearsal/bin/python
+          VUORO_SWAP_REHEARSAL_PROOF=1 /tmp/vuoro-swap-rehearsal/bin/python \
+            -m pytest --import-mode=importlib \
+            packages/vuoro-service/tests/conformance/test_supplier_swap_rehearsal.py -q \
+            --lease-pg-url postgresql://m14:m14-ci-only@127.0.0.1:5432/lease_conformance_ci
       - name: Provider-neutral lease contract (reference and pinned owner)
         run: >-
           uv run --no-sync pytest packages/vuoro-service/tests/conformance -q
