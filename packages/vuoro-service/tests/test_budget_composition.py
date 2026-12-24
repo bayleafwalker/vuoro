@@ -31,6 +31,42 @@ DESCRIPTOR = {
 }
 
 
+def test_checked_in_budget_variant_extends_the_exact_default_composition():
+    default_path = ROOT / "composition/adapter-pins.json"
+    variant_path = ROOT / "composition/budget-adapter-pins.json"
+    default = json.loads(default_path.read_text())
+    variant = json.loads(variant_path.read_text())
+    assert variant["schema_version"] == default["schema_version"]
+    assert variant["release_locks"][:-1] == default["release_locks"]
+    assert variant["runtime_descriptors"][:-1] == default["runtime_descriptors"]
+    assert {row["domain"] for row in default["runtime_descriptors"]} == {"work", "audit", "knowledge"}
+    assert {row["domain"] for row in variant["runtime_descriptors"]} == {"work", "audit", "knowledge", "budget"}
+    assert variant["release_locks"][-1] == {
+        "lock_id": "budget-adapter", "lock_kind": "adapter",
+        "source_repository": "https://github.com/bayleafwalker/vuoro",
+        "source_revision": "798417ce579a87debaea648ad0a8b5ab5815729b",
+        "artifact_url": (
+            "https://github.com/bayleafwalker/vuoro/releases/download/"
+            "vuoro-budget-v0.1.0/vuoro_budget-0.1.0-py3-none-any.whl"
+        ),
+        "artifact_sha256": "caf50f1fa1d5517317df75afec904c6b0c08c40394aeff8415579a75dc8eca6e",
+        "distribution": "vuoro-budget", "distribution_version": "0.1.0",
+    }
+    assert variant["runtime_descriptors"][-1] == dict(DESCRIPTOR, lock_id="budget-adapter")
+    composition = CompositionManifest.load(variant_path)
+    pin = composition.pin("budget")
+    assert pin.distribution_version == "0.1.0"
+    assert tuple(dep.distribution for dep in pin.dependencies) == ("vuoro-schema-runtime",)
+    import runpy
+    scripts = ROOT.parents[1] / "scripts"
+    fetched = runpy.run_path(str(scripts / "fetch_pinned_adapters.py"))["artifact_pins"](variant)
+    installed = runpy.run_path(str(scripts / "attest_installed_composition.py"))["_pinned"](variant)
+    assert {row["distribution"] for _, row in fetched} == {
+        "sprintctl", "auditctl", "vuoro-workspace", "vuoro-adapter-kit", "vuoro-schema-runtime", "vuoro-budget",
+    }
+    assert {row["distribution"] for row in installed} == {row["distribution"] for _, row in fetched}
+
+
 def _source_pin(tmp_path: Path):
     raw = json.loads((ROOT / "composition/adapter-pins.json").read_text())
     # Explicit non-deployable source fixture. This fake identity is used only
