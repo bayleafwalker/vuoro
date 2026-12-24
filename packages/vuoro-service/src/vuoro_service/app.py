@@ -43,6 +43,9 @@ from vuoro_service.budget_dispatch_identity import (
     BudgetDispatchIdentity,
     CHECK_PATH as BUDGET_DISPATCH_CHECK_PATH,
     OPERATIONS as BUDGET_DISPATCH_OPERATIONS,
+    WORK_PROOF_OPERATION,
+    WORK_PROOF_PATH,
+    WORK_PROOF_REQUEST_SCHEMA,
 )
 from vuoro_service.schema_errors import first_failure
 from vuoro_service.identity import (
@@ -183,6 +186,7 @@ def create_app(
     metrics: RequestMetrics | None = None,
     repository_authorities: RepositoryAuthorities | None = None,
     budget_dispatch_authorizer=None,
+    budget_work_proof_authorizer=None,
 ) -> FastAPI:
     settings = settings or ServiceSettings()
     registry = registry or CatalogRegistry()
@@ -371,6 +375,65 @@ def create_app(
                 return JSONResponse(result, headers={"Cache-Control": "no-store"})
             except Exception:
                 # The check discloses neither missing owner records nor internal failures.
+                return denied
+
+    if budget_work_proof_authorizer is not None:
+        @app.post(WORK_PROOF_PATH, include_in_schema=False)
+        async def budget_work_proof(request: Request) -> JSONResponse:
+            denied = JSONResponse({"code": "budget-dispatch-unavailable"}, 403,
+                                  headers={"Cache-Control": "no-store"})
+            try:
+                import asyncio
+                import json
+                import re
+
+                if request.url.query or not _protocol_supported(settings, request):
+                    return denied
+                raw = bytearray()
+                async for chunk in request.stream():
+                    if len(raw) + len(chunk) > 32768:
+                        return denied
+                    raw.extend(chunk)
+
+                def unique(pairs):
+                    result = {}
+                    for key, value in pairs:
+                        if key in result:
+                            raise ValueError("duplicate member")
+                        result[key] = value
+                    return result
+
+                document = json.loads(raw, object_pairs_hook=unique)
+                if (type(document) is not dict or set(document) != {"schema_version", "scope", "request_id",
+                        "catalog_revision", "nonce"} or document["schema_version"] != WORK_PROOF_REQUEST_SCHEMA
+                        or not isinstance(document["request_id"], str) or not 1 <= len(document["request_id"]) <= 256
+                        or document["catalog_revision"] != registry.revision
+                        or type(document["nonce"]) is not str or not re.fullmatch(r"[0-9a-f]{64}", document["nonce"])):
+                    return denied
+                request.state.vuoro_invocation_request_id = document["request_id"]
+                request.state.vuoro_invocation_body = bytes(raw)
+                identity = identity_resolver(request)
+                if inspect.isawaitable(identity):
+                    identity = await identity
+                if (not isinstance(identity, BudgetDispatchIdentity) or identity.environment != settings.environment_name
+                        or identity.budget_dispatch_phase != "proof" or identity.budget_dispatch_operation != WORK_PROOF_OPERATION
+                        or identity.budget_dispatch_nonce != document["nonce"]
+                        or type(document["scope"]) is not dict
+                        or type(document["scope"].get("lease_generation")) is not int
+                        or identity.budget_dispatch_scope != document["scope"]):
+                    return denied
+                requested_repo = identity.budget_dispatch_scope["repo_id"]
+                binding = repository_authorities.route(requested_repo) if repository_authorities else None
+                repo_id = binding.owner_repo_id if binding else requested_repo
+                if repository_authorities and binding is None:
+                    return denied
+                context = InvocationContext(identity=identity, request_id=document["request_id"],
+                    basis_revision=None, catalog_revision=registry.revision, idempotency_requirement="not-allowed",
+                    idempotency_key=None, repo_id=repo_id,
+                    authority_repo_uuid=binding.authority_repo_uuid if binding else None)
+                proof = await asyncio.to_thread(budget_work_proof_authorizer, context)
+                return JSONResponse(proof, headers={"Cache-Control": "no-store"})
+            except Exception:
                 return denied
 
     async def _metered(

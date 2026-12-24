@@ -17,7 +17,8 @@ from vuoro_budget.dispatch_scope import (ASSERTION_SCHEMA, AUTHORITY, CHECK_PATH
     DispatchEnrollmentFile, ENROLLMENT_SCHEMA, SCHEMA, assert_identity_scope, scope_document, scope_digest)
 from vuoro_budget.vuoro_adapter import BudgetApplication, SprintctlOwnerResolver, register_budget_catalog
 from vuoro_service.app import ServiceSettings, create_app
-from vuoro_service.budget_dispatch_identity import BudgetDispatchScopeVerifier
+from vuoro_service.budget_dispatch_identity import (BudgetDispatchScopeVerifier, WORK_PROOF_PATH, WORK_PROOF_OPERATION,
+                                                    WORK_PROOF_REQUEST_SCHEMA)
 from vuoro_service.catalog import CatalogRegistry, OperationRejectedError
 from vuoro_service.contracts import OperationDefinition
 from vuoro_service.edge_proof import EdgeProofVerifier
@@ -81,13 +82,13 @@ def test_signed_dispatch_real_budget_and_lease_owner(bench, pg_dsn, tmp_path):
             registry = CatalogRegistry()
             register_budget_catalog(registry, owner, operation_definition_factory=OperationDefinition, operation_rejected_factory=OperationRejectedError)
             key = Ed25519PrivateKey.generate()
-            def resolver(enabled, configured=True):
+            def resolver(enabled, configured=True, proof_enabled=False):
                 return GatewayAssertionIdentityResolver(key.public_key(), issuer=ISSUER, audience="vuoro-service", environment="test",
                     expected_workspace_id=WORKSPACE, allowed_repo_ids=frozenset({REPO}), key_id="fixture",
                     edge_proofs=EdgeProofVerifier(b"x" * 32), allow_budget_dispatch=enabled,
-                    budget_dispatch_verifier=BudgetDispatchScopeVerifier(scope_document, assert_identity_scope) if enabled and configured else None)
-            api = create_app(settings=ServiceSettings(environment_name="test"), registry=registry, identity_resolver=resolver(True),
-                             budget_dispatch_authorizer=owner.authorize_dispatch)
+                    budget_dispatch_verifier=BudgetDispatchScopeVerifier(scope_document, assert_identity_scope, proof_enabled) if enabled and configured else None)
+            api = create_app(settings=ServiceSettings(environment_name="test"), registry=registry, identity_resolver=resolver(True, proof_enabled=True),
+                             budget_dispatch_authorizer=owner.authorize_dispatch, budget_work_proof_authorizer=owner.authorize_work_proof)
             default_api = create_app(settings=ServiceSettings(environment_name="test"), registry=registry, identity_resolver=resolver(False))
             unconfigured_api = create_app(settings=ServiceSettings(environment_name="test"), registry=registry,
                 identity_resolver=resolver(True, configured=False), budget_dispatch_authorizer=owner.authorize_dispatch)
@@ -98,7 +99,7 @@ def test_signed_dispatch_real_budget_and_lease_owner(bench, pg_dsn, tmp_path):
                 raw = json.dumps(envelope, separators=(",", ":"), sort_keys=True).encode()
                 now = time.time()
                 claim = {"schema_version": ASSERTION_SCHEMA, "scope": scoped, "phase": phase,
-                         "operation": envelope["operation"], "body_sha256": hashlib.sha256(raw).hexdigest(), "nonce": "a" * 64, **(claim_changes or {})}
+                         "operation": envelope.get("operation", WORK_PROOF_OPERATION), "body_sha256": hashlib.sha256(raw).hexdigest(), "nonce": "a" * 64, **(claim_changes or {})}
                 claims = {"iss": ISSUER, "aud": "vuoro-service", "sub": "fixture", "actor": "fixture", "subject": SUBJECT,
                     "principal_epoch": 0, "workspace_id": WORKSPACE, "repo_ids": [REPO], "authorities": [AUTHORITY],
                     "request_id": envelope["request_id"], "jti": str(uuid.uuid4()), "iat": now, "nbf": now-1, "exp": now+29,
@@ -109,13 +110,41 @@ def test_signed_dispatch_real_budget_and_lease_owner(bench, pg_dsn, tmp_path):
                 return {"content": raw if sent is None else sent, "headers": {"Content-Type": "application/json",
                     "X-Request-ID": envelope["request_id"], "X-Vuoro-Identity": token, "X-Vuoro-Client-Protocol": "1"}}
             reserve_env = envelope(PREFIX+"reserve-v1", {**args, "budget_id": budget, "provider": "anthropic", "route": "messages-api", "amount": "12"}, "scope-reserve-key")
+            proof_request = {"schema_version": WORK_PROOF_REQUEST_SCHEMA, "scope": scope,
+                "request_id": str(uuid.uuid4()), "catalog_revision": registry.revision, "nonce": "a" * 64}
             with TestClient(default_api) as default:
+                assert default.post(WORK_PROOF_PATH, **signed(proof_request, "proof")).status_code == 404
                 assert default.post(CHECK_PATH, **signed(reserve_env, "check")).status_code == 404
                 assert default.post("/api/invoke/v1", **signed(reserve_env)).status_code == 401
             with TestClient(unconfigured_api) as unconfigured:
                 assert unconfigured.post(CHECK_PATH, **signed(reserve_env, "check")).status_code == 403
                 assert unconfigured.post("/api/invoke/v1", **signed(reserve_env)).status_code == 401
             with TestClient(api) as client:
+                proof = client.post(WORK_PROOF_PATH, **signed(proof_request, "proof"))
+                assert proof.status_code == 200, proof.text
+                facts = proof.json()
+                assert set(facts) == {"schema_version", "scope_digest", "request_id", "body_sha256", "nonce",
+                                     "checked_at", "expires_at", "run", "receipt", "lease"}
+                assert facts["schema_version"] == "budget-dispatch-work-proof/v1"
+                assert facts["scope_digest"] == scope_digest(scope) and facts["nonce"] == proof_request["nonce"]
+                assert facts["request_id"] == proof_request["request_id"]
+                assert facts["receipt"] == registration["receipt"]
+                assert facts["run"]["run_id"] == run_id and facts["run"]["state"] == "active"
+                assert facts["lease"]["current_lease"]["lease_id"] == live["lease_id"]
+                assert set(facts["lease"]) == {"repo_id", "item_id", "current_lease", "evaluated_at"}
+                assert "outcome_reports" not in facts["lease"] and "heartbeat_at" not in facts["lease"]["current_lease"]
+                assert facts["checked_at"] <= facts["expires_at"] <= facts["checked_at"] + 5
+                for changes in ({"grant_id": "wrong-grant"}, {"principal_epoch": 1}, {"oauth_scopes": ["vuoro:work.read"]}):
+                    assert client.post(WORK_PROOF_PATH, **signed(proof_request, "proof", identity_changes=changes)).status_code == 403
+                assert client.post(WORK_PROOF_PATH, **signed(proof_request, "proof", claim_changes={"nonce": "b" * 64})).status_code == 403
+                assert client.post(WORK_PROOF_PATH, **signed(proof_request, "proof", scoped={**scope, "lease_generation": 2})).status_code == 403
+                assert client.post(WORK_PROOF_PATH, **signed(reserve_env, "check")).status_code == 403
+                assert client.post(CHECK_PATH, **signed(proof_request, "proof")).status_code == 403
+                proof_as_invocation = envelope(WORK_PROOF_OPERATION, args)
+                assert client.post("/api/invoke/v1", **signed(proof_as_invocation, "proof")).status_code in {401, 403, 404}
+                replay_proof = signed(proof_request, "proof")
+                assert client.post(WORK_PROOF_PATH, **replay_proof).status_code == 200
+                assert client.post(WORK_PROOF_PATH, **replay_proof).status_code == 403
                 check = client.post(CHECK_PATH, **signed(reserve_env, "check"))
                 assert check.status_code == 200, check.text
                 assert check.json()["schema_version"] == CHECK_SCHEMA and check.json()["scope_digest"] == scope_digest(scope)
@@ -162,11 +191,21 @@ def test_signed_dispatch_real_budget_and_lease_owner(bench, pg_dsn, tmp_path):
                 assert client.post(CHECK_PATH, **signed(receipt, "check")).status_code == 200
                 enroll(active=False)
                 assert client.post("/api/invoke/v1", **signed(receipt)).status_code == 403
+                assert client.post(WORK_PROOF_PATH, **signed(proof_request, "proof")).status_code == 403
                 enroll()
+                # Supersession is independent of the current lease and must still refuse both proofs and budget effects.
+                successor = work.invoke("work.run.register-v1", {"harness_id": "test-harness", "harness_build": "build-1",
+                    "model_id": "model-1", "recipe_id": "recipe-1", "observed_profile": {"instruction_digest": "sha256:" + "a" * 64,
+                    "skill_digests": []}, "predecessor_run_id": run_id, "idempotency_key": "work-run-successor-fixture"}, context("work-run-successor-fixture"))
+                assert successor["run"]["run_id"] != run_id
+                assert work.invoke("work.lease.read-v1", {"item_id": item}, context())["current_lease"]["lease_id"] == live["lease_id"]
+                assert client.post(WORK_PROOF_PATH, **signed(proof_request, "proof")).status_code == 403
+                assert client.post(CHECK_PATH, **signed(receipt, "check")).status_code == 403
                 work.invoke("work.lease.complete-v1", {"lease_id": live["lease_id"], "run_id": run_id, "outcome": "succeeded", "summary": "fixture complete",
                     "payload": {}, "checks": [{"name": "fixture", "status": "passed"}], "idempotency_key": "work-lease-dispatch-completed"}, context("work-lease-dispatch-completed"))
                 assert client.post(CHECK_PATH, **signed(receipt, "check")).status_code == 403
                 assert client.post("/api/invoke/v1", **signed(receipt)).status_code == 403
+                assert client.post(WORK_PROOF_PATH, **signed(proof_request, "proof")).status_code == 403
         finally:
             connection.rollback()
             connection.execute("SET search_path TO public")
