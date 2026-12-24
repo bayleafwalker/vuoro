@@ -6,7 +6,10 @@ import httpx
 import pytest
 
 from vuoro_service.app import ServiceSettings, create_app
-from vuoro_service.catalog import CatalogRegistry, InvocationInputValidationError, OperationRejectedError
+from vuoro_service.catalog import (
+    CatalogRegistry, InvocationInputValidationError, InvocationResultValidationError,
+    OperationRejectedError,
+)
 from vuoro_service.contracts import (
     DomainCompatibility, OperationDefinition, ResourceKindDefinition,
     ResourceObservationContract,
@@ -366,6 +369,12 @@ async def test_invalid_adapter_result_stays_in_envelope_without_leaking_details(
     assert response.json()["status"] == "error"
     assert response.json()["error"]["code"] == "adapter-result-invalid"
     assert "private_failure" not in response.text
+
+    operation = registry.get("work.pilot.transition")
+    with pytest.raises(InvocationResultValidationError) as refused:
+        await registry.invoke(operation, {"value": 7}, None)
+    assert "private_failure" not in str(refused.value) and "not the declared" not in str(refused.value)
+    assert refused.value.__cause__ is None and refused.value.__context__ is None
 
 
 @pytest.mark.anyio
