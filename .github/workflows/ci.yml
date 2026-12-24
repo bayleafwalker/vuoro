@@ -892,6 +892,39 @@ jobs:
           docker run -i --rm --entrypoint python vuoro-service:lane-ci - < scripts/validate_service_image_preview.py
           docker run --rm vuoro-service:lane-ci mcp-serve --help
 
+  budget-service-image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: docker/setup-buildx-action@v4
+      - name: Build the optional budget composition
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          platforms: linux/amd64
+          push: false
+          load: true
+          tags: vuoro-service:budget-ci
+          build-args: |
+            PYTHON_BASE_IMAGE=python:3.12-slim-bookworm@sha256:632b142d1919e68b62ff253ce73cec78dc0ea7ae7809f096f50e36311ac3d0b2
+            VUORO_COMPOSITION_FILE=packages/vuoro-service/composition/budget-adapter-pins.json
+          cache-from: type=gha,scope=budget-service-image
+          cache-to: type=gha,scope=budget-service-image,mode=max
+      - name: Check exact optional closure and existing image invariants
+        shell: bash
+        run: |
+          set -euo pipefail
+          manifest_sha=$(sha256sum packages/vuoro-service/composition/budget-adapter-pins.json | cut -d ' ' -f1)
+          service_version=$(python3 -c 'import tomllib; print(tomllib.load(open("packages/vuoro-service/pyproject.toml","rb"))["project"]["version"])')
+          docker run -i --rm --entrypoint python vuoro-service:budget-ci \
+            - "$manifest_sha" budget "$service_version" < scripts/validate_lane_service_image.py
+          mapfile -t names < <(python3 scripts/validate_service_image.py workspace-names)
+          docker run -i --rm --entrypoint python vuoro-service:budget-ci \
+            - check "${names[@]}" < scripts/validate_service_image.py
+          docker run --rm --entrypoint python vuoro-service:budget-ci -m pip check
+          docker run -i --rm --entrypoint python vuoro-service:budget-ci - < scripts/validate_service_image_preview.py
+          docker run --rm vuoro-service:budget-ci mcp-serve --help
+
   mcp-strict-client:
     # The resultType/cacheScope regression reached production because
     # claude.ai is a lenient MCP client and Claude Code a strict one.  Run a

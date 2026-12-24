@@ -170,7 +170,7 @@ def test_workflows_running_candidate_code_hold_no_write_authority() -> None:
     texts = {p.name: p.read_text(encoding="utf-8") for p in (ROOT / ".github/workflows").iterdir()}
     assert not {name: v for name, text in texts.items() if (v := workflow_violations(text))}
     assert {name for name, text in texts.items() if re.search(r"^\s+(contents|packages): write", text, re.M)} == {
-        "publish-contracts.yaml", "publish-lane-service-image.yaml",
+        "publish-contracts.yaml", "publish-lane-service-image.yaml", "publish-budget-service-image.yaml",
         "publish-python-packages.yaml", "publish-service-image.yaml",
     }
 

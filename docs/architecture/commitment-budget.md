@@ -392,3 +392,17 @@ use the dedicated authenticated Cloud adjunct with its exact enrollment rather
 than an ordinary bearer assigned generic budget authorities. The owner-private
 route and authenticated runtime routing need operational qualification before
 real spend.
+
+## Attested optional budget image publication
+
+`publish-budget-service-image.yaml` publishes a separate budget-enabled
+registry index after verifying the exact service release wheel and its
+GitHub publisher attestation. A manually selected existing service tag
+uses the clean canonical tagged source while the attestation identifies
+the reviewed publication workflow. The image embeds the selected optional
+composition and is checked by digest, including all installed owner wheels,
+service version, source labels, attached SBOM and provenance. Qualified
+`budget-vuoro-service-v*` and `budget-sha-*` aliases are distinct and an
+existing conflicting alias refuses publication. Use the qualified immutable
+digest in the reviewed owner deployment. The default and lane publishers
+continue to select their existing composition.
