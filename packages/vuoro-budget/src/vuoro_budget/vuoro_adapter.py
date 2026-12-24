@@ -377,14 +377,10 @@ def store_idempotency_key(context: Any) -> str | None:
     return "vk1:" + hashlib.sha256(key.encode("utf-8")).hexdigest()
 
 
-def _load_operation_definition(**values: Any) -> Any:
-    from vuoro_service.contracts import OperationDefinition
-    return OperationDefinition(**values)
-
-
 def register_budget_catalog(registry: Any, application: BudgetApplication,
-                            *, operation_definition_factory: OperationDefinitionFactory = _load_operation_definition) -> None:
-    """Register owner-source operations; service pinning is a later release step."""
+                            *, operation_definition_factory: OperationDefinitionFactory,
+                            operation_rejected_factory: Callable[..., Exception]) -> None:
+    """Register through composition-owned factories without importing the service shell."""
     for spec in catalog_operation_specs():
         name = spec["name"].removesuffix("-v1").rsplit(".", 1)[-1]
         projected = frozenset(spec["result_schema"]["properties"])
@@ -393,11 +389,9 @@ def register_budget_catalog(registry: Any, application: BudgetApplication,
             try:
                 result = await application.invoke(operation, arguments, context)
             except PermissionError as error:
-                from vuoro_service.catalog import OperationRejectedError
-                raise OperationRejectedError("authority-required", str(error), http_status=403) from error
+                raise operation_rejected_factory("authority-required", str(error), http_status=403) from error
             except BudgetError as error:
-                from vuoro_service.catalog import OperationRejectedError
                 status = 404 if error.code == "not-found" else 422 if error.code in {"invalid-argument", "unknown-route"} else 409
-                raise OperationRejectedError(error.code, error.message, http_status=status) from error
+                raise operation_rejected_factory(error.code, error.message, http_status=status) from error
             return {key: value for key, value in result.items() if key in allowed}
         registry.register(operation_definition_factory(**spec), handler)

@@ -159,7 +159,7 @@ authority. A caller-supplied run or attempt is only a selector; the receipt and
 the budget reservation's immutable run/attempt binding are the proof. A missing
 resolver fails closed.
 
-This source class is not yet wired into deployable service composition. The
+The budget package accepts injected operation-definition and rejection factories from the service composition root, preserving the acyclic owner dependency graph. Its wheel publication adds a required PostgreSQL release gate and validates the selected immutable artifact. This source class is not yet wired into deployable service composition. The
 service still has no released budget adapter pin; its current Sprintctl pin
 cannot be changed by adding a source-only catalog. The resolver was exercised
 against Sprintctl's real `WorkApplication` and disposable PostgreSQL 16.16;

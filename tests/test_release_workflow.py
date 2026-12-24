@@ -49,7 +49,14 @@ def _assert_python_release_order(workflow: str) -> None:
 
     assert preparation < sync < build < full_suite < release_gate < served_gate
     assert served_gate < selection < schema_assets < tag_gate < attestation < release_create < release_finalize
-    assert workflow.count("uv build --package") == 6
+    assert workflow.count("uv build --package") == 7
+    assert '"vuoro-budget-v*"' in workflow
+    assert "uv build --package vuoro-budget --wheel --out-dir dist/vuoro-budget" in workflow
+    budget_gate = workflow.index("name: Qualify the commitment budget owner against disposable PostgreSQL")
+    assert served_gate < budget_gate < selection
+    assert "scripts/validate_release_contract.py dist/vuoro-budget/*.whl --release" in workflow
+    assert "VUORO_BUDGET_REQUIRE_PG=1 VUORO_BUDGET_TEST_PG_BIN=/usr/lib/postgresql/16/bin" in workflow
+    assert "pytest packages/vuoro-budget/tests -ra" in workflow
     assert "uv build --package vuoro-contracts --wheel --out-dir dist/vuoro-contracts --no-create-gitignore" in workflow
     assert 'dist/vuoro-contracts/*.whl' in workflow
     assert 'wheels=(dist/vuoro-client/*.whl dist/vuoro-contracts/*.whl dist/vuoro-service/*.whl dist/vuoro-schema-runtime/*.whl dist/vuoro-adapter-kit/*.whl)' in workflow

@@ -163,13 +163,15 @@ def test_dsn_application_defaults_to_the_budget_migration_schema():
 def test_real_catalog_registration_and_invocation_validates_inputs_outputs_and_context_key(bench):
     from vuoro_service.catalog import CatalogRegistry, InvocationInputValidationError, OperationRejectedError
     from vuoro_service.identity import Identity, InvocationContext
+    from vuoro_service.contracts import OperationDefinition
 
     def owner(**claims):
         return OwnerScope(**{key: claims[key] for key in ("workspace_id", "principal_id", "repo_id", "work_item_id", "attempt_id")})
 
     app = BudgetApplication(lambda: bench.new_store(), owner)
     registry = CatalogRegistry()
-    register_budget_catalog(registry, app)
+    register_budget_catalog(registry, app, operation_definition_factory=OperationDefinition,
+                            operation_rejected_factory=OperationRejectedError)
     assert len(registry.catalog().operations) == 8
     create_name = "budget.commitment.create-v1"
     spec = next(row for row in registry.catalog().operations if row.name == create_name)
