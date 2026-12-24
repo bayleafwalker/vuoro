@@ -1,0 +1,258 @@
+{
+ "valid": [
+  {
+   "name": "map-order",
+   "domain": "example.item/v1",
+   "original": "{\"b\":1,\"a\":2}",
+   "canonical": "{\"a\":2,\"b\":1}",
+   "semantic_sha256": "e94bd05890a2c1c27a1e6589067ff07a11ed9e7f8ed9b4ad7cdb0905c293303e"
+  },
+  {
+   "name": "map-order-and-spacing",
+   "domain": "example.item/v1",
+   "original": " { \"a\" : 2 ,\n \"b\":1 } ",
+   "canonical": "{\"a\":2,\"b\":1}",
+   "semantic_sha256": "e94bd05890a2c1c27a1e6589067ff07a11ed9e7f8ed9b4ad7cdb0905c293303e"
+  },
+  {
+   "name": "utf16-name-order",
+   "domain": "example.item/v1",
+   "original": "{\"\ufb33\":1,\"\ud83d\ude00\":2}",
+   "canonical": "{\"\ud83d\ude00\":2,\"\ufb33\":1}",
+   "semantic_sha256": "79cf385ec35416f7b3b18229f1b66dc4e1de5eeff40d2f8ca3a3c4bca06d3f50"
+  },
+  {
+   "name": "escapes-are-spelling",
+   "domain": "example.item/v1",
+   "original": "{\"\\u0061\":\"\\u00e9\\/\\n\\u001f\"}",
+   "canonical": "{\"a\":\"\u00e9/\\n\\u001f\"}",
+   "semantic_sha256": "8162406b828503654d156c2fceb293dc4a0a57485a4f845d696c18881e39392f"
+  },
+  {
+   "name": "unicode-not-normalized",
+   "domain": "example.item/v1",
+   "original": "{\"a\":\"e\u0301\"}",
+   "canonical": "{\"a\":\"e\u0301\"}",
+   "semantic_sha256": "33c79f5acecff353727690620b07319da93b57fd8e1e71ee5eea5d2f12c3a6b6"
+  },
+  {
+   "name": "prototype-name",
+   "domain": "example.item/v1",
+   "original": "{\"__proto__\":{\"x\":1},\"a\":2}",
+   "canonical": "{\"__proto__\":{\"x\":1},\"a\":2}",
+   "semantic_sha256": "da3051d3f828647513f6114416935902fdc6c50a03240b81cbb6b6e279d09a40"
+  },
+  {
+   "name": "integer-like-names",
+   "domain": "example.item/v1",
+   "original": "{\"10\":1,\"9\":2}",
+   "canonical": "{\"10\":1,\"9\":2}",
+   "semantic_sha256": "66789230e65671e145eb1d232608c06a2b85816c6bf5bde383e6764c37e90dfc"
+  },
+  {
+   "name": "array-order-is-meaning",
+   "domain": "example.item/v1",
+   "original": "[2,1]",
+   "canonical": "[2,1]",
+   "semantic_sha256": "cdffc16ceeeee57a6ca72391b64a419c8ff1a078651146ec7194ea4348141306"
+  },
+  {
+   "name": "max-safe-integer",
+   "domain": "example.item/v1",
+   "original": "{\"n\":9007199254740991}",
+   "canonical": "{\"n\":9007199254740991}",
+   "semantic_sha256": "f0644536aabc0f7b4096c414e0e67e3093f0449c8efefaff39cb79db58cf089a"
+  },
+  {
+   "name": "min-safe-integer",
+   "domain": "example.item/v1",
+   "original": "{\"n\":-9007199254740991}",
+   "canonical": "{\"n\":-9007199254740991}",
+   "semantic_sha256": "9c34933680315b33328783e5e8af07bcf6d3c53be901d438d96d07c2718de840"
+  },
+  {
+   "name": "negative-zero-is-zero",
+   "domain": "example.item/v1",
+   "original": "{\"n\":-0}",
+   "canonical": "{\"n\":0}",
+   "semantic_sha256": "d6dd12cb6a965c031deeb8667070c24e31b84ab8659eedb6baa4e14d8d0faed0"
+  },
+  {
+   "name": "large-integer-as-text",
+   "domain": "example.item/v1",
+   "original": "{\"n\":\"9007199254740993\"}",
+   "canonical": "{\"n\":\"9007199254740993\"}",
+   "semantic_sha256": "1b3af7300cfaa7a076c0ed62a8ea8c3a6b0caf3780c47d32e2b8fee626e63eaf"
+  },
+  {
+   "name": "decimal-scale-is-meaning",
+   "domain": "example.item/v1",
+   "original": "{\"n\":\"1.50\"}",
+   "canonical": "{\"n\":\"1.50\"}",
+   "semantic_sha256": "cebaff7299d9d554692be819e539aa1d95fd76ceed4c671d95165b3c816695d1"
+  },
+  {
+   "name": "absent",
+   "domain": "example.item/v1",
+   "original": "{}",
+   "canonical": "{}",
+   "semantic_sha256": "4cb333f57b50bfcfe00a7c0d49ef1213f4a3c962e851b28793294bcfc63f19c6"
+  },
+  {
+   "name": "null",
+   "domain": "example.item/v1",
+   "original": "{\"a\":null}",
+   "canonical": "{\"a\":null}",
+   "semantic_sha256": "7b38d7e49efab15210bc7122da5fa1e084cd0071185f5de318434dabec872cc9"
+  },
+  {
+   "name": "zero",
+   "domain": "example.item/v1",
+   "original": "{\"a\":0}",
+   "canonical": "{\"a\":0}",
+   "semantic_sha256": "8f44d5a43e30dc89e6cee9d2cc9e1a3a1f04cce6796c51aad1f340aab251c97b"
+  },
+  {
+   "name": "empty-text",
+   "domain": "example.item/v1",
+   "original": "{\"a\":\"\"}",
+   "canonical": "{\"a\":\"\"}",
+   "semantic_sha256": "693c222997f1fa76d7a9699cbe4f49cd6c88d7531c4f57983565a830205fa452"
+  },
+  {
+   "name": "false",
+   "domain": "example.item/v1",
+   "original": "{\"a\":false}",
+   "canonical": "{\"a\":false}",
+   "semantic_sha256": "a2c461dc3cc7e66a9494840f6ed414ee8d5e644c992de01811ed37011c695fe9"
+  },
+  {
+   "name": "base",
+   "domain": "example.item/v1",
+   "original": "{\"action\":\"approve\",\"item\":7}",
+   "canonical": "{\"action\":\"approve\",\"item\":7}",
+   "semantic_sha256": "0619d46140fda100fde5fc42a29eee4c0bcbb498a8a39e5c814ef573dd3e2942"
+  },
+  {
+   "name": "unknown-field-is-covered",
+   "domain": "example.item/v1",
+   "original": "{\"action\":\"approve\",\"item\":7,\"future\":true}",
+   "canonical": "{\"action\":\"approve\",\"future\":true,\"item\":7}",
+   "semantic_sha256": "9ad748be286b2f1ddfec9ae418d39fa909b9154e9bf1cbab063368f4868b8767"
+  },
+  {
+   "name": "changed-value",
+   "domain": "example.item/v1",
+   "original": "{\"action\":\"decline\",\"item\":7}",
+   "canonical": "{\"action\":\"decline\",\"item\":7}",
+   "semantic_sha256": "44ed6c94f6ecfa6a6128fc29b90cdf97d6b06f813a995dbd3f2d6eb9f8f3bfe3"
+  },
+  {
+   "name": "changed-schema-version",
+   "domain": "example.item/v2",
+   "original": "{\"action\":\"approve\",\"item\":7}",
+   "canonical": "{\"action\":\"approve\",\"item\":7}",
+   "semantic_sha256": "e02b9276d8e0bc838f57a931f07acc7f82964a370372080955ffe48dbfadd6d0"
+  },
+  {
+   "name": "other-domain",
+   "domain": "example.other/v1",
+   "original": "{\"action\":\"approve\",\"item\":7}",
+   "canonical": "{\"action\":\"approve\",\"item\":7}",
+   "semantic_sha256": "2c7663537075ea23c64f45976fd94566a830318cd5577f4ace71409a041d19c1"
+  },
+  {
+   "name": "sprintctl-run-owner-record",
+   "domain": "sprintctl-run-owner-record/v1",
+   "original": "{\"run_id\":\"run_01ARZ3NDEKTSV4RRFFQ69G5FAV\",\"repo_id\":\"example\",\"principal_id\":\"p\"}",
+   "canonical": "{\"principal_id\":\"p\",\"repo_id\":\"example\",\"run_id\":\"run_01ARZ3NDEKTSV4RRFFQ69G5FAV\"}",
+   "semantic_sha256": "633001433d056356f14f095dbf1d8c362939def29866d00019385adb355411e4"
+  }
+ ],
+ "invalid": [
+  {
+   "name": "fraction",
+   "original_base64": "eyJuIjoxLjV9"
+  },
+  {
+   "name": "integral-fraction",
+   "original_base64": "eyJuIjoxLjB9"
+  },
+  {
+   "name": "exponent",
+   "original_base64": "eyJuIjoxZTJ9"
+  },
+  {
+   "name": "unsafe-integer",
+   "original_base64": "eyJuIjo5MDA3MTk5MjU0NzQwOTkyfQ=="
+  },
+  {
+   "name": "unsafe-negative",
+   "original_base64": "eyJuIjotOTAwNzE5OTI1NDc0MDk5Mn0="
+  },
+  {
+   "name": "duplicate-name",
+   "original_base64": "eyJhIjoxLCJhIjoxfQ=="
+  },
+  {
+   "name": "escaped-duplicate-name",
+   "original_base64": "eyJhIjoxLCJcdTAwNjEiOjF9"
+  },
+  {
+   "name": "lone-surrogate",
+   "original_base64": "eyJhIjoiXHVkODAwIn0="
+  },
+  {
+   "name": "trailing-data",
+   "original_base64": "e30ge30="
+  },
+  {
+   "name": "trailing-comma",
+   "original_base64": "WzEsXQ=="
+  },
+  {
+   "name": "leading-zero",
+   "original_base64": "MDE="
+  },
+  {
+   "name": "nan",
+   "original_base64": "TmFO"
+  },
+  {
+   "name": "empty",
+   "original_base64": ""
+  },
+  {
+   "name": "control-character",
+   "original_base64": "Igki"
+  },
+  {
+   "name": "byte-order-mark",
+   "original_base64": "77u/e30="
+  },
+  {
+   "name": "too-deep",
+   "original_base64": "W1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1d"
+  },
+  {
+   "name": "invalid-utf8",
+   "original_base64": "/w=="
+  }
+ ],
+ "invalid_domains": [
+  "",
+  "example",
+  "example/v0",
+  "Example/v1",
+  "example/v1\n",
+  "example/v01",
+  "a\u0000/v1",
+  "example//v1"
+ ],
+ "same_meaning": [
+  [
+   "map-order",
+   "map-order-and-spacing"
+  ]
+ ]
+}

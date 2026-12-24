@@ -3,6 +3,9 @@
     ".": {
       "typespec": "./main.tsp"
     },
+    "./domain": {
+      "typespec": "./domain/main.tsp"
+    },
     "./http": {
       "typespec": "./http/main.tsp"
     },
@@ -15,6 +18,7 @@
   },
   "files": [
     "main.tsp",
+    "domain",
     "primitives",
     "http",
     "operator-requests"
