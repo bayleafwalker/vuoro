@@ -93,16 +93,34 @@ recorded here.
   default composition and image still have no budget owner. The service does not
   migrate at startup.
 - **Upgrade order:**
-  1. Back up the database.
-  2. Pin Sprintctl 0.35.0 in every runtime that shares the database. It runs on
-     schemas 32 to 38; Sprintctl 0.34.0 refuses 36 and later.
-  3. Grant the runtime role `SELECT`, `INSERT` and `UPDATE` on new tables
-     (`project_dep`), either as default privileges before the migration or on
-     the table after it.
-  4. Migrate with the owner's `sprintctl remote-schema migrate`.
-  5. Check with a `work.read.next-work` call as the runtime role. A compatible
+  1. Send queued audit records with the old release if any use a form listed
+     under "New refusals".
+  2. Pin Sprintctl 0.35.0 in every runtime that shares the database and restart
+     it. It runs on schemas 32 to 38; Sprintctl 0.34.0 refuses 36 and later.
+  3. Give the runtime role rights on tables the migration will create, as the
+     role that migrates or for it: `ALTER DEFAULT PRIVILEGES FOR ROLE
+     <migration role> IN SCHEMA <work schema> GRANT SELECT, INSERT, UPDATE ON
+     TABLES TO <runtime role>`. Set for another role it has no effect.
+  4. Stop writers and back up the database.
+  5. Migrate with the owner's `sprintctl remote-schema migrate`, as the migration
+     role. If step 3 was left out, grant the same rights on `project_dep` now;
+     next-work reads fail until then.
+  6. Restart every service on the database. The three `work.project.dep.*`
+     operations are registered at start, and only from schema 37 on.
+  7. Check with a `work.read.next-work` call through the service. A compatible
      handshake is not enough: it passes without the grant and the read fails.
-  Rollback means restoring the backup and the old pin.
+- **Rollback:** before step 5 the old pin is enough. After it, restore the backup
+  and the old pin; everything written since the backup is lost. There is no
+  downgrade.
+- **New refusals.** Auditctl 0.3.1 refuses with 422 `audit-observation-invalid`
+  some records that 0.1.9 accepted: larger than 16,384 bytes, timestamps not in
+  the current form (such as `2026-01-01 00:00:00Z` or `2026-01-01T00:00Z`), and
+  payload numbers such as `1e16` and `-0.0`. A stream has no gaps, so a refused
+  record also holds up the later records of its stream. Sprintctl 0.35.0 refuses
+  a malformed `acceptance_contract.write_scope`, and submitted evidence of the
+  kind `historical-source/v1`.
+- **Do not declare a write scope on effect work yet.** vuoro-reconciler still
+  reads the older proposal and basis operations, and such effects stay blocked.
 - New operations: `work.project.dep.add-v1`, `.remove-v1` and `.list-v1`
   (dependencies between a project's repositories), `work.effect.basis-v2` and
   `work.effect.export-proposal-v4`.
@@ -127,8 +145,9 @@ recorded here.
   off unless `VUORO_BUDGET_DISPATCH_WORK_PROOF_ENABLED=true`, which also requires
   the budget dispatch identity to be enabled.
 - Database connection errors and command-line usage errors use fixed text.
-- The catalog revision changes and the catalog has 169 operations. A client that
-  holds the previous catalog gets `stale-catalog` once and must rediscover.
+- The catalog has 166 operations on schema 35 and 169 once the service has been
+  restarted on 38. Its revision changes both times. After each change a client
+  that holds the previous catalog gets `stale-catalog` and must rediscover.
 
 ## vuoro-workspace 0.1.4
 

@@ -5,14 +5,16 @@ adapters. Domain state machines and migrations remain in their owner packages.
 
 Service 0.1.120 includes Sprintctl 0.35.0, auditctl 0.3.1 and vuoro-workspace
 0.1.4, and moves Work from schema 35 to 38. The budget variant alone pins
-vuoro-budget 0.1.2. Upgrade in this order: back up the
-database; pin Sprintctl 0.35.0 in every runtime that shares it (it runs on
-schemas 32 to 38, and 0.34.0 refuses 36 and later); grant the runtime role
-`SELECT`, `INSERT` and `UPDATE` on new tables (`project_dep`); migrate with
-`sprintctl remote-schema migrate`; then check with a `work.read.next-work` read,
-because the compatibility check passes without the grant. Rollback means
-restoring the backup and the old pin. The changelog lists the new operations and
-changed payloads.
+vuoro-budget 0.1.2. Upgrade in this order: pin Sprintctl 0.35.0 in every
+runtime that shares the database (it runs on schemas 32 to 38, and 0.34.0
+refuses 36 and later); set default privileges for the migration role, so that
+the runtime role gets `SELECT`, `INSERT` and `UPDATE` on the new table
+`project_dep`; stop writers and back up; migrate with
+`sprintctl remote-schema migrate`; restart every service on the database; then
+check with a `work.read.next-work` read, because the compatibility check passes
+without the grant. After the migration, rollback means restoring the backup and
+the old pin. The changelog has the exact steps, the new refusals and the changed
+payloads.
 
 Service 0.1.119 stages the independently selected four-domain budget composition
 with the published, attested vuoro-budget 0.1.1 owner wheel. It supports the
