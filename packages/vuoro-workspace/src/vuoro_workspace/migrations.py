@@ -407,7 +407,7 @@ def startup_schema_handshake(
         migrate_schema(conn, schema)
     elif mode != READ_ONLY_STARTUP_MODE:
         raise SchemaCompatibilityError(
-            f"invalid {STARTUP_MODE_ENV}={mode!r}; expected "
+            f"invalid {STARTUP_MODE_ENV}; expected "
             f"{READ_ONLY_STARTUP_MODE!r} or {OPERATOR_MIGRATE_STARTUP_MODE!r}"
         )
     return require_compatible_schema(conn, schema, runtime_role)

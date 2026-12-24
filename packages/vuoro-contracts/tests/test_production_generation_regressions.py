@@ -8,6 +8,7 @@ import importlib.util
 import json
 import os
 from pathlib import Path
+import random
 import shutil
 import subprocess
 
@@ -145,6 +146,7 @@ def disposable_project(tmp_path_factory):
         shutil.copytree(ROOT / name, root / name, ignore=shutil.ignore_patterns("node_modules", ".venv", "__pycache__", "*.pyc"))
     for name in ("node_modules", ".venv"):
         (root / "tools/contracts" / name).symlink_to(TOOLS / name, target_is_directory=True)
+    shutil.copy2(ROOT / "uv.lock", root / "uv.lock")
     generator = load_generator(root)
     output = root / "baseline"
     assert invoke(generator, output, root / "tools/contracts/fixtures/probe") == 0
@@ -156,6 +158,34 @@ def copy_project(skeleton, tmp_path):
     root = tmp_path / "project"
     shutil.copytree(skeleton, root, symlinks=True, ignore=shutil.ignore_patterns("baseline"))
     return root, load_generator(root), root / "tools/contracts/fixtures/probe"
+
+
+def test_output_does_not_depend_on_the_machine(tmp_path, monkeypatch):
+    # A bundle retained on one machine must come out byte for byte the same on
+    # another, whatever order its filesystem lists files in and whatever formatter
+    # configuration or ignore file lies above the output.
+    generator = load_generator()
+    listings = {name: getattr(Path, name) for name in ("glob", "rglob", "iterdir")}
+    inventories = []
+    for seed in range(3):
+        output = tmp_path / str(seed) / "bundle"
+        output.parent.mkdir()
+        if seed:
+            (output.parent / "ruff.toml").write_text(f"line-length = {40 * seed}\n")
+            (output.parent / ".ignore").write_text("*\n")
+        shuffle = random.Random(seed).shuffle
+        def listed(name):
+            def method(self, *arguments, **options):
+                paths = sorted(listings[name](self, *arguments, **options))
+                shuffle(paths)
+                return iter(paths)
+            return method
+        with monkeypatch.context() as patch:
+            for name in listings:
+                patch.setattr(Path, name, listed(name))
+            assert invoke(generator, output) == 0
+        inventories.append(inventory(output))
+    assert inventories[0] == inventories[1] == inventories[2]
 
 
 def test_current_shared_semantics_and_provenance(disposable_project, tmp_path):

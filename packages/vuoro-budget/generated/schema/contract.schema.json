@@ -1,0 +1,1291 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "contract.schema.json",
+    "$defs": {
+        "ErrorResult": {
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "$id": "ErrorResult.json",
+            "type": "object",
+            "properties": {
+                "code": {
+                    "$ref": "NonemptyText.json"
+                },
+                "message": {
+                    "$ref": "NonemptyText.json"
+                }
+            },
+            "required": [
+                "code",
+                "message"
+            ],
+            "unevaluatedProperties": {
+                "not": {}
+            }
+        },
+        "NonemptyText": {
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "$id": "NonemptyText.json",
+            "type": "string",
+            "minLength": 1
+        },
+        "WriteResult": {
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "$id": "WriteResult.json",
+            "type": "object",
+            "properties": {
+                "budget_id": {
+                    "$ref": "NonemptyText.json"
+                },
+                "revision": {
+                    "$ref": "NonnegativeInt64Decimal.json"
+                },
+                "replayed": {
+                    "type": "boolean"
+                }
+            },
+            "required": [
+                "budget_id",
+                "revision",
+                "replayed"
+            ],
+            "unevaluatedProperties": {
+                "not": {}
+            }
+        },
+        "NonnegativeInt64Decimal": {
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "$id": "NonnegativeInt64Decimal.json",
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]{0,17}|[1-8][0-9]{18}|9[0-1][0-9]{17}|92[0-1][0-9]{16}|922[0-2][0-9]{15}|9223[0-2][0-9]{14}|92233[0-6][0-9]{13}|922337[0-1][0-9]{12}|92233720[0-2][0-9]{10}|922337203[0-5][0-9]{9}|9223372036[0-7][0-9]{8}|92233720368[0-4][0-9]{7}|922337203685[0-3][0-9]{6}|9223372036854[0-6][0-9]{5}|92233720368547[0-6][0-9]{4}|922337203685477[0-4][0-9]{3}|9223372036854775[0-7][0-9]{2}|922337203685477580[0-6]|9223372036854775807)$(?![\\s\\S])"
+        },
+        "ReserveResult": {
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "$id": "ReserveResult.json",
+            "type": "object",
+            "properties": {
+                "reservation_id": {
+                    "$ref": "NonemptyText.json"
+                },
+                "expires_at": {
+                    "$ref": "NonemptyText.json"
+                },
+                "available_after": {
+                    "$ref": "Amount.json"
+                },
+                "replayed": {
+                    "type": "boolean"
+                }
+            },
+            "required": [
+                "reservation_id",
+                "expires_at",
+                "available_after",
+                "replayed"
+            ],
+            "unevaluatedProperties": {
+                "not": {}
+            }
+        },
+        "Amount": {
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "$id": "Amount.json",
+            "type": "string",
+            "maxLength": 31,
+            "pattern": "^(?:0|[1-9][0-9]{0,17})(?:\\.[0-9]{1,12})?$(?![\\s\\S])"
+        },
+        "PhaseResult": {
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "$id": "PhaseResult.json",
+            "type": "object",
+            "properties": {
+                "phase": {
+                    "$ref": "NonemptyText.json"
+                },
+                "replayed": {
+                    "type": "boolean"
+                }
+            },
+            "required": [
+                "phase",
+                "replayed"
+            ],
+            "unevaluatedProperties": {
+                "not": {}
+            }
+        },
+        "CostResult": {
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "$id": "CostResult.json",
+            "type": "object",
+            "properties": {
+                "budget_id": {
+                    "$ref": "NonemptyText.json"
+                },
+                "report_ref": {
+                    "$ref": "NonemptyText.json"
+                },
+                "revision": {
+                    "type": "integer"
+                },
+                "duplicate": {
+                    "type": "boolean"
+                },
+                "replayed": {
+                    "type": "boolean"
+                }
+            },
+            "required": [
+                "budget_id",
+                "report_ref",
+                "revision",
+                "duplicate",
+                "replayed"
+            ],
+            "unevaluatedProperties": {
+                "not": {}
+            }
+        },
+        "Scope": {
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "$id": "Scope.json",
+            "type": "object",
+            "properties": {
+                "repo_id": {
+                    "$ref": "NonemptyText.json"
+                },
+                "work_item_id": {
+                    "$ref": "PositiveInt64Decimal.json"
+                }
+            },
+            "required": [
+                "repo_id",
+                "work_item_id"
+            ],
+            "unevaluatedProperties": {
+                "not": {}
+            }
+        },
+        "PositiveInt64Decimal": {
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "$id": "PositiveInt64Decimal.json",
+            "type": "string",
+            "maxLength": 19,
+            "pattern": "^(?:[1-9]|[1-9][0-9]{1,17}|[1-8][0-9]{18}|9[01][0-9]{17}|92[0-1][0-9]{16}|922[0-2][0-9]{15}|9223[0-2][0-9]{14}|92233[0-6][0-9]{13}|922337[0-1][0-9]{12}|92233720[0-2][0-9]{10}|922337203[0-5][0-9]{9}|9223372036[0-7][0-9]{8}|92233720368[0-4][0-9]{7}|922337203685[0-3][0-9]{6}|9223372036854[0-6][0-9]{5}|92233720368547[0-6][0-9]{4}|922337203685477[0-4][0-9]{3}|9223372036854775[0-7][0-9]{2}|922337203685477580[0-7])$(?![\\s\\S])"
+        },
+        "KnownTotals": {
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "$id": "KnownTotals.json",
+            "type": "object",
+            "properties": {},
+            "unevaluatedProperties": {
+                "$ref": "Money.json"
+            }
+        },
+        "Money": {
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "$id": "Money.json",
+            "type": "string",
+            "maxLength": 93,
+            "pattern": "^(?:0|[1-9][0-9]{0,79})(?:\\.[0-9]{1,12})?$(?![\\s\\S])"
+        },
+        "CreateInput": {
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "$id": "CreateInput.json",
+            "type": "object",
+            "properties": {
+                "repo_id": {
+                    "$ref": "NonemptyText.json"
+                },
+                "work_item_id": {
+                    "$ref": "PositiveInt64Decimal.json"
+                },
+                "currency": {
+                    "$ref": "Currency.json"
+                },
+                "limit": {
+                    "$ref": "Amount.json"
+                }
+            },
+            "required": [
+                "repo_id",
+                "work_item_id",
+                "currency",
+                "limit"
+            ],
+            "unevaluatedProperties": {
+                "not": {}
+            }
+        },
+        "Currency": {
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "$id": "Currency.json",
+            "type": "string",
+            "pattern": "^[A-Z]{3}$(?![\\s\\S])"
+        },
+        "SetLimitInput": {
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "$id": "SetLimitInput.json",
+            "type": "object",
+            "properties": {
+                "budget_id": {
+                    "$ref": "NonemptyText.json"
+                },
+                "repo_id": {
+                    "$ref": "NonemptyText.json"
+                },
+                "work_item_id": {
+                    "$ref": "PositiveInt64Decimal.json"
+                },
+                "limit": {
+                    "$ref": "Amount.json"
+                },
+                "expected_revision": {
+                    "$ref": "PositiveInt64Decimal.json"
+                }
+            },
+            "required": [
+                "budget_id",
+                "repo_id",
+                "work_item_id",
+                "limit",
+                "expected_revision"
+            ],
+            "unevaluatedProperties": {
+                "not": {}
+            }
+        },
+        "ReserveInput": {
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "$id": "ReserveInput.json",
+            "type": "object",
+            "properties": {
+                "budget_id": {
+                    "$ref": "NonemptyText.json"
+                },
+                "repo_id": {
+                    "$ref": "NonemptyText.json"
+                },
+                "work_item_id": {
+                    "$ref": "PositiveInt64Decimal.json"
+                },
+                "attempt_id": {
+                    "$ref": "AttemptId.json"
+                },
+                "run_id": {
+                    "$ref": "RunId.json"
+                },
+                "provider": {
+                    "$ref": "NonemptyText.json"
+                },
+                "route": {
+                    "$ref": "NonemptyText.json"
+                },
+                "amount": {
+                    "$ref": "Amount.json"
+                },
+                "hold_seconds": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 86400
+                }
+            },
+            "required": [
+                "budget_id",
+                "repo_id",
+                "work_item_id",
+                "attempt_id",
+                "run_id",
+                "provider",
+                "route",
+                "amount"
+            ],
+            "unevaluatedProperties": {
+                "not": {}
+            }
+        },
+        "AttemptId": {
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "$id": "AttemptId.json",
+            "type": "string",
+            "pattern": "^(?:att|attempt)_[0-9A-HJKMNP-TV-Z]{26}$(?![\\s\\S])"
+        },
+        "RunId": {
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "$id": "RunId.json",
+            "type": "string",
+            "pattern": "^run_[0-9A-HJKMNP-TV-Z]{26}$(?![\\s\\S])"
+        },
+        "ReservationInput": {
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "$id": "ReservationInput.json",
+            "type": "object",
+            "properties": {
+                "reservation_id": {
+                    "$ref": "NonemptyText.json"
+                },
+                "repo_id": {
+                    "$ref": "NonemptyText.json"
+                },
+                "work_item_id": {
+                    "$ref": "PositiveInt64Decimal.json"
+                },
+                "attempt_id": {
+                    "$ref": "AttemptId.json"
+                },
+                "run_id": {
+                    "$ref": "RunId.json"
+                }
+            },
+            "required": [
+                "reservation_id",
+                "repo_id",
+                "work_item_id",
+                "attempt_id",
+                "run_id"
+            ],
+            "unevaluatedProperties": {
+                "not": {}
+            }
+        },
+        "FinishInput": {
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "$id": "FinishInput.json",
+            "type": "object",
+            "properties": {
+                "reservation_id": {
+                    "$ref": "NonemptyText.json"
+                },
+                "repo_id": {
+                    "$ref": "NonemptyText.json"
+                },
+                "work_item_id": {
+                    "$ref": "PositiveInt64Decimal.json"
+                },
+                "attempt_id": {
+                    "$ref": "AttemptId.json"
+                },
+                "run_id": {
+                    "$ref": "RunId.json"
+                },
+                "provider_end": {
+                    "anyOf": [
+                        {
+                            "type": "string",
+                            "const": "completed"
+                        },
+                        {
+                            "type": "string",
+                            "const": "failed"
+                        },
+                        {
+                            "type": "string",
+                            "const": "cancelled"
+                        }
+                    ]
+                }
+            },
+            "required": [
+                "reservation_id",
+                "repo_id",
+                "work_item_id",
+                "attempt_id",
+                "run_id",
+                "provider_end"
+            ],
+            "unevaluatedProperties": {
+                "not": {}
+            }
+        },
+        "CostInput": {
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "$id": "CostInput.json",
+            "type": "object",
+            "properties": {
+                "budget_id": {
+                    "$ref": "NonemptyText.json"
+                },
+                "repo_id": {
+                    "$ref": "NonemptyText.json"
+                },
+                "work_item_id": {
+                    "$ref": "PositiveInt64Decimal.json"
+                },
+                "attempt_id": {
+                    "anyOf": [
+                        {
+                            "$ref": "AttemptId.json"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "provider": {
+                    "$ref": "NonemptyText.json"
+                },
+                "report_ref": {
+                    "$ref": "NonemptyText.json"
+                },
+                "basis": {
+                    "$ref": "NonemptyText.json"
+                },
+                "amount": {
+                    "anyOf": [
+                        {
+                            "$ref": "Amount.json"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "currency": {
+                    "anyOf": [
+                        {
+                            "$ref": "Currency.json"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "final": {
+                    "type": "boolean"
+                },
+                "evidence_ref": {
+                    "$ref": "NonemptyText.json"
+                },
+                "revision": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 2147483647
+                },
+                "reservation_id": {
+                    "anyOf": [
+                        {
+                            "$ref": "NonemptyText.json"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                }
+            },
+            "required": [
+                "budget_id",
+                "repo_id",
+                "work_item_id",
+                "provider",
+                "report_ref",
+                "basis",
+                "final",
+                "evidence_ref",
+                "revision"
+            ],
+            "unevaluatedProperties": {
+                "not": {}
+            }
+        },
+        "StatusInput": {
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "$id": "StatusInput.json",
+            "type": "object",
+            "properties": {
+                "budget_id": {
+                    "$ref": "NonemptyText.json"
+                },
+                "repo_id": {
+                    "$ref": "NonemptyText.json"
+                },
+                "work_item_id": {
+                    "$ref": "PositiveInt64Decimal.json"
+                }
+            },
+            "required": [
+                "budget_id",
+                "repo_id",
+                "work_item_id"
+            ],
+            "unevaluatedProperties": {
+                "not": {}
+            }
+        },
+        "OperationReceiptInput": {
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "$id": "OperationReceiptInput.json",
+            "type": "object",
+            "properties": {
+                "operation": {
+                    "anyOf": [
+                        {
+                            "type": "string",
+                            "const": "reserve"
+                        },
+                        {
+                            "type": "string",
+                            "const": "mark-dispatched"
+                        }
+                    ]
+                },
+                "operation_key": {
+                    "$ref": "DirectOperationKey.json"
+                },
+                "budget_id": {
+                    "$ref": "NonemptyText.json"
+                },
+                "repo_id": {
+                    "$ref": "NonemptyText.json"
+                },
+                "work_item_id": {
+                    "$ref": "PositiveInt64Decimal.json"
+                },
+                "attempt_id": {
+                    "$ref": "AttemptId.json"
+                },
+                "run_id": {
+                    "$ref": "RunId.json"
+                },
+                "reservation_id": {
+                    "$ref": "NonemptyText.json"
+                }
+            },
+            "required": [
+                "operation",
+                "operation_key",
+                "budget_id",
+                "repo_id",
+                "work_item_id",
+                "attempt_id",
+                "run_id"
+            ],
+            "unevaluatedProperties": {
+                "not": {}
+            }
+        },
+        "DirectOperationKey": {
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "$id": "DirectOperationKey.json",
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 128,
+            "pattern": "^(?!vk1:)[A-Za-z0-9._:-]{8,128}$(?![\\s\\S])"
+        },
+        "OperationReceiptResult": {
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "$id": "OperationReceiptResult.json",
+            "type": "object",
+            "properties": {
+                "state": {
+                    "type": "string",
+                    "const": "confirmed"
+                },
+                "operation": {
+                    "anyOf": [
+                        {
+                            "type": "string",
+                            "const": "reserve"
+                        },
+                        {
+                            "type": "string",
+                            "const": "mark-dispatched"
+                        }
+                    ]
+                },
+                "reservation_id": {
+                    "$ref": "NonemptyText.json"
+                },
+                "current_phase": {
+                    "anyOf": [
+                        {
+                            "type": "string",
+                            "const": "held"
+                        },
+                        {
+                            "type": "string",
+                            "const": "dispatched"
+                        },
+                        {
+                            "type": "string",
+                            "const": "finished"
+                        },
+                        {
+                            "type": "string",
+                            "const": "released"
+                        },
+                        {
+                            "type": "string",
+                            "const": "expired"
+                        }
+                    ]
+                },
+                "cancel_requested": {
+                    "type": "boolean"
+                }
+            },
+            "required": [
+                "state",
+                "operation",
+                "reservation_id",
+                "current_phase",
+                "cancel_requested"
+            ],
+            "unevaluatedProperties": {
+                "not": {}
+            }
+        },
+        "Commitment": {
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "$id": "Commitment.json",
+            "type": "object",
+            "properties": {
+                "repo_id": {
+                    "$ref": "NonemptyText.json"
+                },
+                "work_item_id": {
+                    "$ref": "PositiveInt64Decimal.json"
+                }
+            },
+            "required": [
+                "repo_id",
+                "work_item_id"
+            ],
+            "unevaluatedProperties": {
+                "not": {}
+            }
+        },
+        "BilledCost": {
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "$id": "BilledCost.json",
+            "type": "object",
+            "properties": {
+                "known_totals": {
+                    "$ref": "KnownTotals.json"
+                },
+                "known_reservations": {
+                    "type": "integer",
+                    "minimum": 0
+                },
+                "unknown_reservations": {
+                    "type": "integer",
+                    "minimum": 0
+                },
+                "not_incurred_reservations": {
+                    "type": "integer",
+                    "minimum": 0
+                },
+                "unknown_unreserved_reports": {
+                    "type": "integer",
+                    "minimum": 0
+                },
+                "unsettled_unreserved_reports": {
+                    "type": "integer",
+                    "minimum": 0
+                }
+            },
+            "required": [
+                "known_totals",
+                "known_reservations",
+                "unknown_reservations",
+                "not_incurred_reservations",
+                "unknown_unreserved_reports",
+                "unsettled_unreserved_reports"
+            ],
+            "unevaluatedProperties": {
+                "not": {}
+            }
+        },
+        "ResidualSummary": {
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "$id": "ResidualSummary.json",
+            "type": "object",
+            "properties": {
+                "unbilled_holds": {
+                    "$ref": "Money.json"
+                },
+                "beyond_reservations_known": {
+                    "$ref": "Money.json"
+                },
+                "beyond_reservations_unknown": {
+                    "type": "integer",
+                    "minimum": 0
+                },
+                "overdue_bills": {
+                    "type": "integer",
+                    "minimum": 0
+                }
+            },
+            "required": [
+                "unbilled_holds",
+                "beyond_reservations_known",
+                "beyond_reservations_unknown",
+                "overdue_bills"
+            ],
+            "unevaluatedProperties": {
+                "not": {}
+            }
+        },
+        "AttemptSummary": {
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "$id": "AttemptSummary.json",
+            "type": "object",
+            "properties": {
+                "attempt_id": {
+                    "$ref": "AttemptId.json"
+                },
+                "committed": {
+                    "$ref": "Money.json"
+                },
+                "known_cost": {
+                    "anyOf": [
+                        {
+                            "$ref": "Money.json"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "currency": {
+                    "anyOf": [
+                        {
+                            "$ref": "NonemptyText.json"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                }
+            },
+            "required": [
+                "attempt_id",
+                "committed",
+                "known_cost",
+                "currency"
+            ],
+            "unevaluatedProperties": {
+                "not": {}
+            }
+        },
+        "Control": {
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "$id": "Control.json",
+            "type": "object",
+            "properties": {
+                "type": {
+                    "$ref": "NonemptyText.json"
+                },
+                "scope": {
+                    "$ref": "NonemptyText.json"
+                },
+                "label": {
+                    "$ref": "NonemptyText.json"
+                },
+                "enforced_limit": {
+                    "anyOf": [
+                        {
+                            "$ref": "Money.json"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "enforcement_delay_seconds": {
+                    "anyOf": [
+                        {
+                            "type": "integer"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "reporting_delay_seconds": {
+                    "anyOf": [
+                        {
+                            "type": "integer"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                }
+            },
+            "required": [
+                "type",
+                "scope",
+                "label",
+                "enforced_limit",
+                "enforcement_delay_seconds",
+                "reporting_delay_seconds"
+            ],
+            "unevaluatedProperties": {
+                "not": {}
+            }
+        },
+        "BeyondReservation": {
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "$id": "BeyondReservation.json",
+            "type": "object",
+            "properties": {
+                "status": {
+                    "anyOf": [
+                        {
+                            "type": "string",
+                            "const": "none"
+                        },
+                        {
+                            "type": "string",
+                            "const": "unknown"
+                        },
+                        {
+                            "type": "string",
+                            "const": "bounded"
+                        }
+                    ]
+                },
+                "amount": {
+                    "anyOf": [
+                        {
+                            "$ref": "Money.json"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "reason": {
+                    "$ref": "NonemptyText.json"
+                }
+            },
+            "required": [
+                "status",
+                "amount",
+                "reason"
+            ],
+            "unevaluatedProperties": {
+                "not": {}
+            }
+        },
+        "ReservationResidual": {
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "$id": "ReservationResidual.json",
+            "type": "object",
+            "properties": {
+                "unbilled_hold": {
+                    "$ref": "Money.json"
+                },
+                "beyond_reservation": {
+                    "$ref": "BeyondReservation.json"
+                }
+            },
+            "required": [
+                "unbilled_hold",
+                "beyond_reservation"
+            ],
+            "unevaluatedProperties": {
+                "not": {}
+            }
+        },
+        "Cancellation": {
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "$id": "Cancellation.json",
+            "type": "object",
+            "properties": {
+                "state": {
+                    "anyOf": [
+                        {
+                            "type": "string",
+                            "const": "none"
+                        },
+                        {
+                            "type": "string",
+                            "const": "before_dispatch"
+                        },
+                        {
+                            "type": "string",
+                            "const": "in_flight"
+                        },
+                        {
+                            "type": "string",
+                            "const": "in_flight_ended"
+                        },
+                        {
+                            "type": "string",
+                            "const": "after_completion"
+                        },
+                        {
+                            "type": "string",
+                            "const": "contradicted"
+                        },
+                        {
+                            "type": "string",
+                            "const": "settled"
+                        }
+                    ]
+                },
+                "work_in_flight": {
+                    "anyOf": [
+                        {
+                            "type": "string",
+                            "const": "possible"
+                        },
+                        {
+                            "type": "string",
+                            "const": "no"
+                        }
+                    ]
+                },
+                "hold_retained": {
+                    "type": "boolean"
+                },
+                "explanation": {
+                    "type": "string"
+                }
+            },
+            "required": [
+                "state",
+                "work_in_flight",
+                "hold_retained",
+                "explanation"
+            ],
+            "unevaluatedProperties": {
+                "not": {}
+            }
+        },
+        "ReservationSummary": {
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "$id": "ReservationSummary.json",
+            "type": "object",
+            "properties": {
+                "reservation_id": {
+                    "$ref": "NonemptyText.json"
+                },
+                "attempt_id": {
+                    "$ref": "AttemptId.json"
+                },
+                "run_id": {
+                    "anyOf": [
+                        {
+                            "$ref": "RunId.json"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "provider": {
+                    "$ref": "NonemptyText.json"
+                },
+                "route": {
+                    "$ref": "NonemptyText.json"
+                },
+                "phase": {
+                    "anyOf": [
+                        {
+                            "type": "string",
+                            "const": "held"
+                        },
+                        {
+                            "type": "string",
+                            "const": "dispatched"
+                        },
+                        {
+                            "type": "string",
+                            "const": "finished"
+                        },
+                        {
+                            "type": "string",
+                            "const": "released"
+                        },
+                        {
+                            "type": "string",
+                            "const": "expired"
+                        }
+                    ]
+                },
+                "reserved": {
+                    "$ref": "Money.json"
+                },
+                "committed": {
+                    "$ref": "Money.json"
+                },
+                "billed": {
+                    "anyOf": [
+                        {
+                            "$ref": "Money.json"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "estimated": {
+                    "anyOf": [
+                        {
+                            "$ref": "Money.json"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "cost_state": {
+                    "anyOf": [
+                        {
+                            "type": "string",
+                            "const": "known"
+                        },
+                        {
+                            "type": "string",
+                            "const": "not-incurred"
+                        },
+                        {
+                            "type": "string",
+                            "const": "partial"
+                        },
+                        {
+                            "type": "string",
+                            "const": "estimated"
+                        },
+                        {
+                            "type": "string",
+                            "const": "unknown"
+                        }
+                    ]
+                },
+                "bill_overdue": {
+                    "anyOf": [
+                        {
+                            "type": "boolean"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "control": {
+                    "$ref": "Control.json"
+                },
+                "residual_exposure": {
+                    "$ref": "ReservationResidual.json"
+                },
+                "cancellation": {
+                    "$ref": "Cancellation.json"
+                },
+                "expires_at": {
+                    "type": "string"
+                }
+            },
+            "required": [
+                "reservation_id",
+                "attempt_id",
+                "run_id",
+                "provider",
+                "route",
+                "phase",
+                "reserved",
+                "committed",
+                "billed",
+                "estimated",
+                "cost_state",
+                "bill_overdue",
+                "control",
+                "residual_exposure",
+                "cancellation",
+                "expires_at"
+            ],
+            "unevaluatedProperties": {
+                "not": {}
+            }
+        },
+        "StatusResult": {
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "$id": "StatusResult.json",
+            "type": "object",
+            "properties": {
+                "budget_id": {
+                    "$ref": "NonemptyText.json"
+                },
+                "commitment": {
+                    "$ref": "Commitment.json"
+                },
+                "admission": {
+                    "$ref": "NonemptyText.json"
+                },
+                "currency": {
+                    "$ref": "Currency.json"
+                },
+                "limit": {
+                    "$ref": "Amount.json"
+                },
+                "revision": {
+                    "$ref": "NonnegativeInt64Decimal.json"
+                },
+                "available": {
+                    "$ref": "SignedMoney.json"
+                },
+                "over_limit": {
+                    "$ref": "Money.json"
+                },
+                "committed": {
+                    "$ref": "Money.json"
+                },
+                "billed_cost": {
+                    "$ref": "BilledCost.json"
+                },
+                "residual_exposure": {
+                    "$ref": "ResidualSummary.json"
+                },
+                "attempts": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "AttemptSummary.json"
+                    }
+                },
+                "reservations": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "ReservationSummary.json"
+                    }
+                }
+            },
+            "required": [
+                "budget_id",
+                "commitment",
+                "admission",
+                "currency",
+                "limit",
+                "revision",
+                "available",
+                "over_limit",
+                "committed",
+                "billed_cost",
+                "residual_exposure",
+                "attempts",
+                "reservations"
+            ],
+            "unevaluatedProperties": {
+                "not": {}
+            }
+        },
+        "SignedMoney": {
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "$id": "SignedMoney.json",
+            "type": "string",
+            "maxLength": 94,
+            "pattern": "^-?(?:0|[1-9][0-9]{0,79})(?:\\.[0-9]{1,12})?$(?![\\s\\S])"
+        },
+        "BadRequest": {
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "$id": "BadRequest.json",
+            "type": "object",
+            "properties": {
+                "statusCode": {
+                    "type": "number",
+                    "const": 400
+                },
+                "body": {
+                    "$ref": "ErrorResult.json"
+                }
+            },
+            "required": [
+                "statusCode",
+                "body"
+            ],
+            "unevaluatedProperties": {
+                "not": {}
+            }
+        },
+        "Forbidden": {
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "$id": "Forbidden.json",
+            "type": "object",
+            "properties": {
+                "statusCode": {
+                    "type": "number",
+                    "const": 403
+                },
+                "body": {
+                    "$ref": "ErrorResult.json"
+                }
+            },
+            "required": [
+                "statusCode",
+                "body"
+            ],
+            "unevaluatedProperties": {
+                "not": {}
+            }
+        },
+        "NotFound": {
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "$id": "NotFound.json",
+            "type": "object",
+            "properties": {
+                "statusCode": {
+                    "type": "number",
+                    "const": 404
+                },
+                "body": {
+                    "$ref": "ErrorResult.json"
+                }
+            },
+            "required": [
+                "statusCode",
+                "body"
+            ],
+            "unevaluatedProperties": {
+                "not": {}
+            }
+        },
+        "Unprocessable": {
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "$id": "Unprocessable.json",
+            "type": "object",
+            "properties": {
+                "statusCode": {
+                    "type": "number",
+                    "const": 422
+                },
+                "body": {
+                    "$ref": "ErrorResult.json"
+                }
+            },
+            "required": [
+                "statusCode",
+                "body"
+            ],
+            "unevaluatedProperties": {
+                "not": {}
+            }
+        },
+        "Conflict": {
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "$id": "Conflict.json",
+            "type": "object",
+            "properties": {
+                "statusCode": {
+                    "type": "number",
+                    "const": 409
+                },
+                "body": {
+                    "$ref": "ErrorResult.json"
+                }
+            },
+            "required": [
+                "statusCode",
+                "body"
+            ],
+            "unevaluatedProperties": {
+                "not": {}
+            }
+        },
+        "SignedInt64Decimal": {
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "$id": "SignedInt64Decimal.json",
+            "type": "string",
+            "pattern": "^(?:0|(?:[1-9][0-9]{0,17}|[1-8][0-9]{18}|9[0-1][0-9]{17}|92[0-1][0-9]{16}|922[0-2][0-9]{15}|9223[0-2][0-9]{14}|92233[0-6][0-9]{13}|922337[0-1][0-9]{12}|92233720[0-2][0-9]{10}|922337203[0-5][0-9]{9}|9223372036[0-7][0-9]{8}|92233720368[0-4][0-9]{7}|922337203685[0-3][0-9]{6}|9223372036854[0-6][0-9]{5}|92233720368547[0-6][0-9]{4}|922337203685477[0-4][0-9]{3}|9223372036854775[0-7][0-9]{2}|922337203685477580[0-7])|-(?:[1-9][0-9]{0,17}|[1-8][0-9]{18}|9[0-1][0-9]{17}|92[0-1][0-9]{16}|922[0-2][0-9]{15}|9223[0-2][0-9]{14}|92233[0-6][0-9]{13}|922337[0-1][0-9]{12}|92233720[0-2][0-9]{10}|922337203[0-5][0-9]{9}|9223372036[0-7][0-9]{8}|92233720368[0-4][0-9]{7}|922337203685[0-3][0-9]{6}|9223372036854[0-6][0-9]{5}|92233720368547[0-6][0-9]{4}|922337203685477[0-4][0-9]{3}|9223372036854775[0-7][0-9]{2}|922337203685477580[0-7]|9223372036854775808))$(?![\\s\\S])"
+        }
+    }
+}

@@ -177,9 +177,25 @@ def compatibility(conn: Any, schema: str = DEFAULT_SCHEMA, runtime_role: str | N
     check is satisfied by the current role (single-role development use).
     """
     with conn.cursor() as cur:
-        cur.execute("SELECT current_user")
-        current_role = _first(cur.fetchone())
+        cur.execute(
+            "SELECT current_user, role.rolsuper, role.rolcreatedb, role.rolcreaterole, "
+            "CASE WHEN to_regnamespace(%s) IS NOT NULL "
+            "THEN (has_schema_privilege(current_user, %s, 'CREATE') OR EXISTS ("
+            "SELECT 1 FROM pg_class AS relation JOIN pg_namespace AS namespace "
+            "ON namespace.oid = relation.relnamespace "
+            "WHERE namespace.nspname = %s AND relation.relowner = ("
+            "SELECT oid FROM pg_roles WHERE rolname = current_user))) ELSE false END "
+            "FROM pg_roles AS role WHERE role.rolname = current_user",
+            (schema, schema, schema),
+        )
+        role_row = cur.fetchone()
+        values = list(role_row.values()) if isinstance(role_row, Mapping) else list(role_row)
+        current_role, is_superuser, can_create_database, can_create_role, can_create_schema = values
         extra: list[str] = []
+        if runtime_role is not None and any(
+            (is_superuser, can_create_database, can_create_role, can_create_schema)
+        ):
+            extra.append("runtime_role_has_ddl_capability")
         try:
             version, ledger = read_schema_state(cur, schema)
         except SchemaMigrationError:

@@ -16,10 +16,12 @@ import sys
 import textwrap
 from typing import Sequence
 
+from ._usage import Parser
+
 DSN_ENV = "VUORO_WORKSPACE_DSN"
 
 
-class _Parser(argparse.ArgumentParser):
+class _Parser(Parser):
     def error(self, message: str) -> None:
         match = re.search(r"invalid choice: '([^']+)'", message)
         if match:
@@ -83,11 +85,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     if not args.dsn:
         parser.error(f"--dsn or ${DSN_ENV} is required")
     import psycopg
+    from ._connect import connect
     from .migrations import DEFAULT_SCHEMA, SchemaMigrationError, compatibility, migrate_schema
     if args.schema is None:
         args.schema = DEFAULT_SCHEMA
 
-    with psycopg.connect(args.dsn, autocommit=True) as conn:
+    with connect(psycopg.connect, args.dsn, autocommit=True) as conn:
         try:
             if args.command == "migrate":
                 result = migrate_schema(conn, args.schema)

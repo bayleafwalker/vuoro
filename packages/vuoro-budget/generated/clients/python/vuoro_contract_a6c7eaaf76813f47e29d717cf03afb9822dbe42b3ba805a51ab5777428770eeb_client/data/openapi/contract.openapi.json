@@ -1,0 +1,1708 @@
+{
+  "openapi": "3.0.0",
+  "info": {
+    "title": "Commitment budget owner operations",
+    "version": "0.0.0"
+  },
+  "tags": [],
+  "paths": {
+    "/budget/commitment/create": {
+      "post": {
+        "operationId": "create",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "The request has succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WriteResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The server could not understand the request due to invalid syntax.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResult"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Access is forbidden.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResult"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The server cannot find the requested resource.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResult"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The request conflicts with the current state of the server.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResult"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Client error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResult"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateInput"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/budget/commitment/set-limit": {
+      "post": {
+        "operationId": "setLimit",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "The request has succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WriteResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The server could not understand the request due to invalid syntax.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResult"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Access is forbidden.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResult"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The server cannot find the requested resource.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResult"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The request conflicts with the current state of the server.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResult"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Client error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResult"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetLimitInput"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/budget/commitment/status": {
+      "post": {
+        "operationId": "status",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "The request has succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatusResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The server could not understand the request due to invalid syntax.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResult"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Access is forbidden.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResult"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The server cannot find the requested resource.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResult"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The request conflicts with the current state of the server.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResult"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Client error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResult"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StatusInput"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/budget/cost/record-cost": {
+      "post": {
+        "operationId": "recordCost",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "The request has succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CostResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The server could not understand the request due to invalid syntax.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResult"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Access is forbidden.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResult"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The server cannot find the requested resource.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResult"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The request conflicts with the current state of the server.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResult"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Client error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResult"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CostInput"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/budget/reservation/cancel": {
+      "post": {
+        "operationId": "cancel",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "The request has succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhaseResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The server could not understand the request due to invalid syntax.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResult"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Access is forbidden.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResult"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The server cannot find the requested resource.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResult"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The request conflicts with the current state of the server.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResult"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Client error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResult"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReservationInput"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/budget/reservation/mark-dispatched": {
+      "post": {
+        "operationId": "markDispatched",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "The request has succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhaseResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The server could not understand the request due to invalid syntax.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResult"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Access is forbidden.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResult"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The server cannot find the requested resource.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResult"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The request conflicts with the current state of the server.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResult"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Client error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResult"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReservationInput"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/budget/reservation/mark-finished": {
+      "post": {
+        "operationId": "markFinished",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "The request has succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhaseResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The server could not understand the request due to invalid syntax.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResult"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Access is forbidden.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResult"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The server cannot find the requested resource.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResult"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The request conflicts with the current state of the server.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResult"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Client error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResult"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FinishInput"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/budget/reservation/operation-receipt": {
+      "post": {
+        "operationId": "operationReceipt",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "The request has succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OperationReceiptResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The server could not understand the request due to invalid syntax.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResult"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Access is forbidden.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResult"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The server cannot find the requested resource.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResult"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The request conflicts with the current state of the server.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResult"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Client error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResult"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OperationReceiptInput"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/budget/reservation/reserve": {
+      "post": {
+        "operationId": "reserve",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "The request has succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReserveResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The server could not understand the request due to invalid syntax.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResult"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Access is forbidden.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResult"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The server cannot find the requested resource.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResult"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The request conflicts with the current state of the server.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResult"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Client error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResult"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReserveInput"
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Amount": {
+        "type": "string",
+        "maxLength": 31,
+        "pattern": "^(?:0|[1-9][0-9]{0,17})(?:\\.[0-9]{1,12})?$(?![\\s\\S])"
+      },
+      "AttemptId": {
+        "type": "string",
+        "pattern": "^(?:att|attempt)_[0-9A-HJKMNP-TV-Z]{26}$(?![\\s\\S])"
+      },
+      "AttemptSummary": {
+        "type": "object",
+        "required": [
+          "attempt_id",
+          "committed",
+          "known_cost",
+          "currency"
+        ],
+        "properties": {
+          "attempt_id": {
+            "$ref": "#/components/schemas/AttemptId"
+          },
+          "committed": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "known_cost": {
+            "type": "string",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Money"
+              }
+            ],
+            "nullable": true
+          },
+          "currency": {
+            "type": "string",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/NonemptyText"
+              }
+            ],
+            "nullable": true
+          }
+        },
+        "additionalProperties": {
+          "not": {}
+        }
+      },
+      "BeyondReservation": {
+        "type": "object",
+        "required": [
+          "status",
+          "amount",
+          "reason"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "none",
+              "unknown",
+              "bounded"
+            ]
+          },
+          "amount": {
+            "type": "string",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Money"
+              }
+            ],
+            "nullable": true
+          },
+          "reason": {
+            "$ref": "#/components/schemas/NonemptyText"
+          }
+        },
+        "additionalProperties": {
+          "not": {}
+        }
+      },
+      "BilledCost": {
+        "type": "object",
+        "required": [
+          "known_totals",
+          "known_reservations",
+          "unknown_reservations",
+          "not_incurred_reservations",
+          "unknown_unreserved_reports",
+          "unsettled_unreserved_reports"
+        ],
+        "properties": {
+          "known_totals": {
+            "$ref": "#/components/schemas/KnownTotals"
+          },
+          "known_reservations": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "unknown_reservations": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "not_incurred_reservations": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "unknown_unreserved_reports": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "unsettled_unreserved_reports": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          }
+        },
+        "additionalProperties": {
+          "not": {}
+        }
+      },
+      "Cancellation": {
+        "type": "object",
+        "required": [
+          "state",
+          "work_in_flight",
+          "hold_retained",
+          "explanation"
+        ],
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": [
+              "none",
+              "before_dispatch",
+              "in_flight",
+              "in_flight_ended",
+              "after_completion",
+              "contradicted",
+              "settled"
+            ]
+          },
+          "work_in_flight": {
+            "type": "string",
+            "enum": [
+              "possible",
+              "no"
+            ]
+          },
+          "hold_retained": {
+            "type": "boolean"
+          },
+          "explanation": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": {
+          "not": {}
+        }
+      },
+      "Commitment": {
+        "type": "object",
+        "required": [
+          "repo_id",
+          "work_item_id"
+        ],
+        "properties": {
+          "repo_id": {
+            "$ref": "#/components/schemas/NonemptyText"
+          },
+          "work_item_id": {
+            "$ref": "#/components/schemas/PositiveInt64Decimal"
+          }
+        },
+        "additionalProperties": {
+          "not": {}
+        }
+      },
+      "Control": {
+        "type": "object",
+        "required": [
+          "type",
+          "scope",
+          "label",
+          "enforced_limit",
+          "enforcement_delay_seconds",
+          "reporting_delay_seconds"
+        ],
+        "properties": {
+          "type": {
+            "$ref": "#/components/schemas/NonemptyText"
+          },
+          "scope": {
+            "$ref": "#/components/schemas/NonemptyText"
+          },
+          "label": {
+            "$ref": "#/components/schemas/NonemptyText"
+          },
+          "enforced_limit": {
+            "type": "string",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Money"
+              }
+            ],
+            "nullable": true
+          },
+          "enforcement_delay_seconds": {
+            "type": "integer",
+            "format": "int64",
+            "nullable": true
+          },
+          "reporting_delay_seconds": {
+            "type": "integer",
+            "format": "int64",
+            "nullable": true
+          }
+        },
+        "additionalProperties": {
+          "not": {}
+        }
+      },
+      "CostInput": {
+        "type": "object",
+        "required": [
+          "budget_id",
+          "repo_id",
+          "work_item_id",
+          "provider",
+          "report_ref",
+          "basis",
+          "final",
+          "evidence_ref",
+          "revision"
+        ],
+        "properties": {
+          "budget_id": {
+            "$ref": "#/components/schemas/NonemptyText"
+          },
+          "repo_id": {
+            "$ref": "#/components/schemas/NonemptyText"
+          },
+          "work_item_id": {
+            "$ref": "#/components/schemas/PositiveInt64Decimal"
+          },
+          "attempt_id": {
+            "type": "string",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AttemptId"
+              }
+            ],
+            "nullable": true
+          },
+          "provider": {
+            "$ref": "#/components/schemas/NonemptyText"
+          },
+          "report_ref": {
+            "$ref": "#/components/schemas/NonemptyText"
+          },
+          "basis": {
+            "$ref": "#/components/schemas/NonemptyText"
+          },
+          "amount": {
+            "type": "string",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Amount"
+              }
+            ],
+            "nullable": true
+          },
+          "currency": {
+            "type": "string",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Currency"
+              }
+            ],
+            "nullable": true
+          },
+          "final": {
+            "type": "boolean"
+          },
+          "evidence_ref": {
+            "$ref": "#/components/schemas/NonemptyText"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 1
+          },
+          "reservation_id": {
+            "type": "string",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/NonemptyText"
+              }
+            ],
+            "nullable": true
+          }
+        },
+        "additionalProperties": {
+          "not": {}
+        }
+      },
+      "CostResult": {
+        "type": "object",
+        "required": [
+          "budget_id",
+          "report_ref",
+          "revision",
+          "duplicate",
+          "replayed"
+        ],
+        "properties": {
+          "budget_id": {
+            "$ref": "#/components/schemas/NonemptyText"
+          },
+          "report_ref": {
+            "$ref": "#/components/schemas/NonemptyText"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "duplicate": {
+            "type": "boolean"
+          },
+          "replayed": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": {
+          "not": {}
+        }
+      },
+      "CreateInput": {
+        "type": "object",
+        "required": [
+          "repo_id",
+          "work_item_id",
+          "currency",
+          "limit"
+        ],
+        "properties": {
+          "repo_id": {
+            "$ref": "#/components/schemas/NonemptyText"
+          },
+          "work_item_id": {
+            "$ref": "#/components/schemas/PositiveInt64Decimal"
+          },
+          "currency": {
+            "$ref": "#/components/schemas/Currency"
+          },
+          "limit": {
+            "$ref": "#/components/schemas/Amount"
+          }
+        },
+        "additionalProperties": {
+          "not": {}
+        }
+      },
+      "Currency": {
+        "type": "string",
+        "pattern": "^[A-Z]{3}$(?![\\s\\S])"
+      },
+      "DirectOperationKey": {
+        "type": "string",
+        "minLength": 8,
+        "maxLength": 128,
+        "pattern": "^(?!vk1:)[A-Za-z0-9._:-]{8,128}$(?![\\s\\S])"
+      },
+      "ErrorResult": {
+        "type": "object",
+        "required": [
+          "code",
+          "message"
+        ],
+        "properties": {
+          "code": {
+            "$ref": "#/components/schemas/NonemptyText"
+          },
+          "message": {
+            "$ref": "#/components/schemas/NonemptyText"
+          }
+        },
+        "additionalProperties": {
+          "not": {}
+        }
+      },
+      "FinishInput": {
+        "type": "object",
+        "required": [
+          "reservation_id",
+          "repo_id",
+          "work_item_id",
+          "attempt_id",
+          "run_id",
+          "provider_end"
+        ],
+        "properties": {
+          "reservation_id": {
+            "$ref": "#/components/schemas/NonemptyText"
+          },
+          "repo_id": {
+            "$ref": "#/components/schemas/NonemptyText"
+          },
+          "work_item_id": {
+            "$ref": "#/components/schemas/PositiveInt64Decimal"
+          },
+          "attempt_id": {
+            "$ref": "#/components/schemas/AttemptId"
+          },
+          "run_id": {
+            "$ref": "#/components/schemas/RunId"
+          },
+          "provider_end": {
+            "type": "string",
+            "enum": [
+              "completed",
+              "failed",
+              "cancelled"
+            ]
+          }
+        },
+        "additionalProperties": {
+          "not": {}
+        }
+      },
+      "KnownTotals": {
+        "type": "object",
+        "additionalProperties": {
+          "$ref": "#/components/schemas/Money"
+        }
+      },
+      "Money": {
+        "type": "string",
+        "maxLength": 93,
+        "pattern": "^(?:0|[1-9][0-9]{0,79})(?:\\.[0-9]{1,12})?$(?![\\s\\S])"
+      },
+      "NonemptyText": {
+        "type": "string",
+        "minLength": 1
+      },
+      "OperationReceiptInput": {
+        "type": "object",
+        "required": [
+          "operation",
+          "operation_key",
+          "budget_id",
+          "repo_id",
+          "work_item_id",
+          "attempt_id",
+          "run_id"
+        ],
+        "properties": {
+          "operation": {
+            "type": "string",
+            "enum": [
+              "reserve",
+              "mark-dispatched"
+            ]
+          },
+          "operation_key": {
+            "$ref": "#/components/schemas/DirectOperationKey"
+          },
+          "budget_id": {
+            "$ref": "#/components/schemas/NonemptyText"
+          },
+          "repo_id": {
+            "$ref": "#/components/schemas/NonemptyText"
+          },
+          "work_item_id": {
+            "$ref": "#/components/schemas/PositiveInt64Decimal"
+          },
+          "attempt_id": {
+            "$ref": "#/components/schemas/AttemptId"
+          },
+          "run_id": {
+            "$ref": "#/components/schemas/RunId"
+          },
+          "reservation_id": {
+            "$ref": "#/components/schemas/NonemptyText"
+          }
+        },
+        "additionalProperties": {
+          "not": {}
+        }
+      },
+      "OperationReceiptResult": {
+        "type": "object",
+        "required": [
+          "state",
+          "operation",
+          "reservation_id",
+          "current_phase",
+          "cancel_requested"
+        ],
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": [
+              "confirmed"
+            ]
+          },
+          "operation": {
+            "type": "string",
+            "enum": [
+              "reserve",
+              "mark-dispatched"
+            ]
+          },
+          "reservation_id": {
+            "$ref": "#/components/schemas/NonemptyText"
+          },
+          "current_phase": {
+            "type": "string",
+            "enum": [
+              "held",
+              "dispatched",
+              "finished",
+              "released",
+              "expired"
+            ]
+          },
+          "cancel_requested": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": {
+          "not": {}
+        }
+      },
+      "PhaseResult": {
+        "type": "object",
+        "required": [
+          "phase",
+          "replayed"
+        ],
+        "properties": {
+          "phase": {
+            "$ref": "#/components/schemas/NonemptyText"
+          },
+          "replayed": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": {
+          "not": {}
+        }
+      },
+      "PositiveInt64Decimal": {
+        "type": "string",
+        "maxLength": 19,
+        "pattern": "^(?:[1-9]|[1-9][0-9]{1,17}|[1-8][0-9]{18}|9[01][0-9]{17}|92[0-1][0-9]{16}|922[0-2][0-9]{15}|9223[0-2][0-9]{14}|92233[0-6][0-9]{13}|922337[0-1][0-9]{12}|92233720[0-2][0-9]{10}|922337203[0-5][0-9]{9}|9223372036[0-7][0-9]{8}|92233720368[0-4][0-9]{7}|922337203685[0-3][0-9]{6}|9223372036854[0-6][0-9]{5}|92233720368547[0-6][0-9]{4}|922337203685477[0-4][0-9]{3}|9223372036854775[0-7][0-9]{2}|922337203685477580[0-7])$(?![\\s\\S])"
+      },
+      "ReservationInput": {
+        "type": "object",
+        "required": [
+          "reservation_id",
+          "repo_id",
+          "work_item_id",
+          "attempt_id",
+          "run_id"
+        ],
+        "properties": {
+          "reservation_id": {
+            "$ref": "#/components/schemas/NonemptyText"
+          },
+          "repo_id": {
+            "$ref": "#/components/schemas/NonemptyText"
+          },
+          "work_item_id": {
+            "$ref": "#/components/schemas/PositiveInt64Decimal"
+          },
+          "attempt_id": {
+            "$ref": "#/components/schemas/AttemptId"
+          },
+          "run_id": {
+            "$ref": "#/components/schemas/RunId"
+          }
+        },
+        "additionalProperties": {
+          "not": {}
+        }
+      },
+      "ReservationResidual": {
+        "type": "object",
+        "required": [
+          "unbilled_hold",
+          "beyond_reservation"
+        ],
+        "properties": {
+          "unbilled_hold": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "beyond_reservation": {
+            "$ref": "#/components/schemas/BeyondReservation"
+          }
+        },
+        "additionalProperties": {
+          "not": {}
+        }
+      },
+      "ReservationSummary": {
+        "type": "object",
+        "required": [
+          "reservation_id",
+          "attempt_id",
+          "run_id",
+          "provider",
+          "route",
+          "phase",
+          "reserved",
+          "committed",
+          "billed",
+          "estimated",
+          "cost_state",
+          "bill_overdue",
+          "control",
+          "residual_exposure",
+          "cancellation",
+          "expires_at"
+        ],
+        "properties": {
+          "reservation_id": {
+            "$ref": "#/components/schemas/NonemptyText"
+          },
+          "attempt_id": {
+            "$ref": "#/components/schemas/AttemptId"
+          },
+          "run_id": {
+            "type": "string",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RunId"
+              }
+            ],
+            "nullable": true
+          },
+          "provider": {
+            "$ref": "#/components/schemas/NonemptyText"
+          },
+          "route": {
+            "$ref": "#/components/schemas/NonemptyText"
+          },
+          "phase": {
+            "type": "string",
+            "enum": [
+              "held",
+              "dispatched",
+              "finished",
+              "released",
+              "expired"
+            ]
+          },
+          "reserved": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "committed": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "billed": {
+            "type": "string",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Money"
+              }
+            ],
+            "nullable": true
+          },
+          "estimated": {
+            "type": "string",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Money"
+              }
+            ],
+            "nullable": true
+          },
+          "cost_state": {
+            "type": "string",
+            "enum": [
+              "known",
+              "not-incurred",
+              "partial",
+              "estimated",
+              "unknown"
+            ]
+          },
+          "bill_overdue": {
+            "type": "boolean",
+            "nullable": true
+          },
+          "control": {
+            "$ref": "#/components/schemas/Control"
+          },
+          "residual_exposure": {
+            "$ref": "#/components/schemas/ReservationResidual"
+          },
+          "cancellation": {
+            "$ref": "#/components/schemas/Cancellation"
+          },
+          "expires_at": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": {
+          "not": {}
+        }
+      },
+      "ReserveInput": {
+        "type": "object",
+        "required": [
+          "budget_id",
+          "repo_id",
+          "work_item_id",
+          "attempt_id",
+          "run_id",
+          "provider",
+          "route",
+          "amount"
+        ],
+        "properties": {
+          "budget_id": {
+            "$ref": "#/components/schemas/NonemptyText"
+          },
+          "repo_id": {
+            "$ref": "#/components/schemas/NonemptyText"
+          },
+          "work_item_id": {
+            "$ref": "#/components/schemas/PositiveInt64Decimal"
+          },
+          "attempt_id": {
+            "$ref": "#/components/schemas/AttemptId"
+          },
+          "run_id": {
+            "$ref": "#/components/schemas/RunId"
+          },
+          "provider": {
+            "$ref": "#/components/schemas/NonemptyText"
+          },
+          "route": {
+            "$ref": "#/components/schemas/NonemptyText"
+          },
+          "amount": {
+            "$ref": "#/components/schemas/Amount"
+          },
+          "hold_seconds": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 1,
+            "maximum": 86400
+          }
+        },
+        "additionalProperties": {
+          "not": {}
+        }
+      },
+      "ReserveResult": {
+        "type": "object",
+        "required": [
+          "reservation_id",
+          "expires_at",
+          "available_after",
+          "replayed"
+        ],
+        "properties": {
+          "reservation_id": {
+            "$ref": "#/components/schemas/NonemptyText"
+          },
+          "expires_at": {
+            "$ref": "#/components/schemas/NonemptyText"
+          },
+          "available_after": {
+            "$ref": "#/components/schemas/Amount"
+          },
+          "replayed": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": {
+          "not": {}
+        }
+      },
+      "ResidualSummary": {
+        "type": "object",
+        "required": [
+          "unbilled_holds",
+          "beyond_reservations_known",
+          "beyond_reservations_unknown",
+          "overdue_bills"
+        ],
+        "properties": {
+          "unbilled_holds": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "beyond_reservations_known": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "beyond_reservations_unknown": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "overdue_bills": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          }
+        },
+        "additionalProperties": {
+          "not": {}
+        }
+      },
+      "RunId": {
+        "type": "string",
+        "pattern": "^run_[0-9A-HJKMNP-TV-Z]{26}$(?![\\s\\S])"
+      },
+      "Scope": {
+        "type": "object",
+        "required": [
+          "repo_id",
+          "work_item_id"
+        ],
+        "properties": {
+          "repo_id": {
+            "$ref": "#/components/schemas/NonemptyText"
+          },
+          "work_item_id": {
+            "$ref": "#/components/schemas/PositiveInt64Decimal"
+          }
+        },
+        "additionalProperties": {
+          "not": {}
+        }
+      },
+      "SetLimitInput": {
+        "type": "object",
+        "required": [
+          "budget_id",
+          "repo_id",
+          "work_item_id",
+          "limit",
+          "expected_revision"
+        ],
+        "properties": {
+          "budget_id": {
+            "$ref": "#/components/schemas/NonemptyText"
+          },
+          "repo_id": {
+            "$ref": "#/components/schemas/NonemptyText"
+          },
+          "work_item_id": {
+            "$ref": "#/components/schemas/PositiveInt64Decimal"
+          },
+          "limit": {
+            "$ref": "#/components/schemas/Amount"
+          },
+          "expected_revision": {
+            "$ref": "#/components/schemas/PositiveInt64Decimal"
+          }
+        },
+        "additionalProperties": {
+          "not": {}
+        }
+      },
+      "SignedMoney": {
+        "type": "string",
+        "maxLength": 94,
+        "pattern": "^-?(?:0|[1-9][0-9]{0,79})(?:\\.[0-9]{1,12})?$(?![\\s\\S])"
+      },
+      "StatusInput": {
+        "type": "object",
+        "required": [
+          "budget_id",
+          "repo_id",
+          "work_item_id"
+        ],
+        "properties": {
+          "budget_id": {
+            "$ref": "#/components/schemas/NonemptyText"
+          },
+          "repo_id": {
+            "$ref": "#/components/schemas/NonemptyText"
+          },
+          "work_item_id": {
+            "$ref": "#/components/schemas/PositiveInt64Decimal"
+          }
+        },
+        "additionalProperties": {
+          "not": {}
+        }
+      },
+      "StatusResult": {
+        "type": "object",
+        "required": [
+          "budget_id",
+          "commitment",
+          "admission",
+          "currency",
+          "limit",
+          "revision",
+          "available",
+          "over_limit",
+          "committed",
+          "billed_cost",
+          "residual_exposure",
+          "attempts",
+          "reservations"
+        ],
+        "properties": {
+          "budget_id": {
+            "$ref": "#/components/schemas/NonemptyText"
+          },
+          "commitment": {
+            "$ref": "#/components/schemas/Commitment"
+          },
+          "admission": {
+            "$ref": "#/components/schemas/NonemptyText"
+          },
+          "currency": {
+            "$ref": "#/components/schemas/Currency"
+          },
+          "limit": {
+            "$ref": "#/components/schemas/Amount"
+          },
+          "revision": {
+            "$ref": "#/components/schemas/Vuoro.Contracts.NonnegativeInt64Decimal"
+          },
+          "available": {
+            "$ref": "#/components/schemas/SignedMoney"
+          },
+          "over_limit": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "committed": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "billed_cost": {
+            "$ref": "#/components/schemas/BilledCost"
+          },
+          "residual_exposure": {
+            "$ref": "#/components/schemas/ResidualSummary"
+          },
+          "attempts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AttemptSummary"
+            }
+          },
+          "reservations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReservationSummary"
+            }
+          }
+        },
+        "additionalProperties": {
+          "not": {}
+        }
+      },
+      "Vuoro.Contracts.NonnegativeInt64Decimal": {
+        "type": "string",
+        "pattern": "^(0|[1-9][0-9]{0,17}|[1-8][0-9]{18}|9[0-1][0-9]{17}|92[0-1][0-9]{16}|922[0-2][0-9]{15}|9223[0-2][0-9]{14}|92233[0-6][0-9]{13}|922337[0-1][0-9]{12}|92233720[0-2][0-9]{10}|922337203[0-5][0-9]{9}|9223372036[0-7][0-9]{8}|92233720368[0-4][0-9]{7}|922337203685[0-3][0-9]{6}|9223372036854[0-6][0-9]{5}|92233720368547[0-6][0-9]{4}|922337203685477[0-4][0-9]{3}|9223372036854775[0-7][0-9]{2}|922337203685477580[0-6]|9223372036854775807)$(?![\\s\\S])"
+      },
+      "WriteResult": {
+        "type": "object",
+        "required": [
+          "budget_id",
+          "revision",
+          "replayed"
+        ],
+        "properties": {
+          "budget_id": {
+            "$ref": "#/components/schemas/NonemptyText"
+          },
+          "revision": {
+            "$ref": "#/components/schemas/Vuoro.Contracts.NonnegativeInt64Decimal"
+          },
+          "replayed": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": {
+          "not": {}
+        }
+      }
+    }
+  }
+}

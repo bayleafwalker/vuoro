@@ -14,21 +14,28 @@ MANIFEST = Path('/opt/vuoro/composition/adapter-pins.json')
 ATTESTATION = Path('/opt/vuoro/composition/installed-composition.json')
 
 
-def validate(raw, expected_hash, attestation, fresh, installed, python_version):
+def validate(raw, expected_hash, attestation, fresh, installed, python_version, *, variant="lane", service_version=None):
+    if variant not in {"lane", "budget"}:
+        raise ValueError("unsupported optional owner image")
+    domain = variant
+    distribution = "lanectl" if variant == "lane" else "vuoro-budget"
     if not re.fullmatch(r'[0-9a-f]{64}', expected_hash):
         raise ValueError('invalid expected manifest SHA-256')
     if hashlib.sha256(raw).hexdigest() != expected_hash:
         raise ValueError('selected manifest hash differs')
-    if tuple(python_version[:2]) < (3, 13):
-        raise ValueError('lane image requires Python >=3.13')
+    minimum = (3, 13) if variant == "lane" else (3, 12)
+    if tuple(python_version[:2]) < minimum:
+        raise ValueError("optional image Python version is unsupported")
+    if variant == "budget" and (not service_version or installed.get("vuoro-service") != service_version):
+        raise ValueError("budget image service version differs from released tag")
     manifest = json.loads(raw)
     domains = [item['domain'] for item in manifest['runtime_descriptors']]
-    if sorted(domains) != ['audit', 'knowledge', 'lane', 'work']:
+    if sorted(domains) != sorted(('audit', 'knowledge', domain, 'work')):
         raise ValueError('optional four-owner composition required')
     locks = manifest['release_locks']
     pins = {item['distribution']: item for item in locks}
-    if len(pins) != len(locks) or 'lanectl' not in pins:
-        raise ValueError('duplicate or missing lane distribution pin')
+    if len(pins) != len(locks) or distribution not in pins:
+        raise ValueError('duplicate or missing optional distribution pin')
     if (attestation.get('schema_version') != 'vuoro-installed-composition/v1'
             or attestation.get('verified') is not True
             or attestation.get('manifest_sha256') != expected_hash):
@@ -57,8 +64,9 @@ def validate(raw, expected_hash, attestation, fresh, installed, python_version):
 
 
 def main(argv):
-    if len(argv) != 1:
-        raise ValueError('usage: validate_lane_service_image.py MANIFEST_SHA256')
+    if len(argv) not in {1, 3} or (len(argv) == 3 and argv[1] != "budget"):
+        raise ValueError("usage: validate_lane_service_image.py MANIFEST_SHA256 [budget SERVICE_VERSION]")
+    variant = "budget" if len(argv) == 3 else "lane"
     raw = MANIFEST.read_bytes()
     manifest = json.loads(raw)
     attestation = json.loads(ATTESTATION.read_text())
@@ -70,7 +78,13 @@ def main(argv):
         fresh = json.loads(target.read_text())
     installed = {item['distribution']: version(item['distribution'])
                  for item in manifest['release_locks']}
-    print(json.dumps(validate(raw, argv[0], attestation, fresh, installed, sys.version_info)))
+    if variant == "budget":
+        installed["vuoro-service"] = version("vuoro-service")
+        from vuoro_budget.vuoro_adapter import scope_document, assert_identity_scope
+        if not callable(scope_document) or not callable(assert_identity_scope):
+            raise ValueError("budget owner dispatch verifier unavailable")
+    print(json.dumps(validate(raw, argv[0], attestation, fresh, installed, sys.version_info,
+                              variant=variant, service_version=argv[2] if variant == "budget" else None)))
     return 0
 
 

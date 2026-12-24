@@ -1,0 +1,36 @@
+{
+  "contractVersion": "1.1.0",
+  "exposures": {
+    "create": "public",
+    "setLimit": "public",
+    "reserve": "public",
+    "markDispatched": "public",
+    "markFinished": "public",
+    "cancel": "public",
+    "recordCost": "public",
+    "status": "public",
+    "operationReceipt": "public"
+  },
+  "byteBounds": {
+    "create": { "requestMaxBytes": 4096, "responseMaxBytes": { "200": 1024, "400": 2048, "403": 2048, "404": 2048, "409": 2048, "422": 2048 } },
+    "setLimit": { "requestMaxBytes": 4096, "responseMaxBytes": { "200": 1024, "400": 2048, "403": 2048, "404": 2048, "409": 2048, "422": 2048 } },
+    "reserve": { "requestMaxBytes": 4096, "responseMaxBytes": { "200": 2048, "400": 2048, "403": 2048, "404": 2048, "409": 2048, "422": 2048 } },
+    "markDispatched": { "requestMaxBytes": 4096, "responseMaxBytes": { "200": 1024, "400": 2048, "403": 2048, "404": 2048, "409": 2048, "422": 2048 } },
+    "markFinished": { "requestMaxBytes": 4096, "responseMaxBytes": { "200": 1024, "400": 2048, "403": 2048, "404": 2048, "409": 2048, "422": 2048 } },
+    "cancel": { "requestMaxBytes": 4096, "responseMaxBytes": { "200": 1024, "400": 2048, "403": 2048, "404": 2048, "409": 2048, "422": 2048 } },
+    "recordCost": { "requestMaxBytes": 4096, "responseMaxBytes": { "200": 2048, "400": 2048, "403": 2048, "404": 2048, "409": 2048, "422": 2048 } },
+    "status": { "requestMaxBytes": 4096, "responseMaxBytes": { "200": 1048576, "400": 2048, "403": 2048, "404": 2048, "409": 2048, "422": 2048 } },
+    "operationReceipt": { "requestMaxBytes": 4096, "responseMaxBytes": { "200": 1024, "400": 2048, "403": 2048, "404": 2048, "409": 2048, "422": 2048 } }
+  },
+  "mcpTools": {
+    "create": { "name": "budget_commitment_create", "title": "Create a commitment budget", "description": "Create a repository and work item scoped budget commitment.", "intent": "proposal" },
+    "setLimit": { "name": "budget_commitment_set_limit", "title": "Set a commitment budget limit", "description": "Set a budget limit with an expected revision.", "intent": "proposal" },
+    "reserve": { "name": "budget_reservation_reserve", "title": "Reserve budget headroom", "description": "Reserve budget headroom for a verified work attempt.", "intent": "proposal" },
+    "markDispatched": { "name": "budget_reservation_mark_dispatched", "title": "Mark a reservation dispatched", "description": "Record that a reserved provider operation was dispatched.", "intent": "proposal" },
+    "markFinished": { "name": "budget_reservation_mark_finished", "title": "Mark a reservation finished", "description": "Record the provider terminal outcome for a reservation.", "intent": "proposal" },
+    "cancel": { "name": "budget_reservation_cancel", "title": "Cancel a reservation", "description": "Cancel a reservation while retaining any required hold.", "intent": "proposal" },
+    "recordCost": { "name": "budget_cost_record", "title": "Record reported cost", "description": "Record a versioned cost report with evidence.", "intent": "proposal" },
+    "status": { "name": "budget_commitment_status", "title": "Read budget status", "description": "Read commitment, reservation and residual exposure state.", "intent": "read" },
+    "operationReceipt": { "name": "budget_reservation_operation_receipt", "title": "Read budget operation receipt", "description": "Read an exact committed reserve or dispatch-mark receipt for a verified current work attempt. Absence is an unknown outcome.", "intent": "read" }
+  }
+}

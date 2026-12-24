@@ -16,3 +16,14 @@ paths = [
   '^tools/contracts/toolchain/tool-artifacts\.json$',
 ]
 regexes = ['^\s*"[^"]+": "[a-f0-9]{64}",?\s*$']
+
+# The generated integrity inventory is one canonical JSON line. Scope the
+# exception to that exact file and its hash-map document shape.
+[[rules.allowlists]]
+condition = "AND"
+regexTarget = "line"
+paths = [
+  '^packages/vuoro-budget/generated/integrity\.json$',
+  '^packages/vuoro-budget/generated/clients/python/[^/]+/data/integrity\.json$',
+]
+regexes = ['^\{"files":\{(?:"[^"]+":"[a-f0-9]{64}",)*"[^"]+":"[a-f0-9]{64}"\},"schemaVersion":"vuoro-contract-integrity/v1"\}$']

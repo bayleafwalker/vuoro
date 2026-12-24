@@ -5,11 +5,13 @@ recorded here.
 
 ## Unreleased
 
-- vuoro-budget (new, unreleased, not served): one shared spending budget per
-  commitment. Concurrent attempts reserve against it atomically on PostgreSQL,
-  missing bills stay unknown and keep their hold, and cancellation states
-  explain in-flight work. Includes a spend-control inventory by provider and
-  execution route.
+- vuoro-workspace, vuoro-budget, vuoro-service and vuoro-adapter-kit:
+  database connection errors use a fixed message. psycopg errors keep their
+  class; a text encoding error is now a plain `ValueError`.
+- vuoro-workspace, vuoro-budget and vuoro-service: command-line usage errors
+  use fixed text, as do an invalid schema mode in vuoro-workspace and an
+  invalid `DOMAIN=VALUE` argument in vuoro-service. Their options refuse a
+  PostgreSQL connection string, except `--dsn`.
 - vuoro-contracts adds shared scoped references, error classification with
   effect certainty and retry guidance, and versioned digests of JSON meaning,
   each with Python and TypeScript vectors. Existing types and digests are
@@ -19,6 +21,10 @@ recorded here.
   the title's section, matches a hyphenated identifier by its words, and
   reports `coverage`: the files read and left out per root. `validate` and
   `build` report it too.
+
+- vuoro-service describes arguments that fail an operation's schema by field and
+  rule, for example `arguments.value does not satisfy the schema rule type:
+  "integer"`. The code `schema-validation-failed` and status 422 are unchanged.
 
 - vuoro-service can bind repository grants to issued authority UUIDs. Set
   `VUORO_REPOSITORY_AUTHORITIES_FILE` to a `vuoro-repository-authorities/v1`
@@ -66,6 +72,32 @@ recorded here.
 - vuoro-client 0.1.8 sends each invocation's request ID in both the v1 JSON
   envelope and `X-Request-ID`, fixing gateway identity correlation for
   generated and caller-supplied IDs.
+
+## vuoro-service 0.1.119
+
+- Pins the published, repository-attested vuoro-budget 0.1.1 wheel in the
+  optional four-domain service composition. Enables the dedicated dispatch
+  identity and private owner preflight only for explicitly selected hosted
+  budget deployments with current enrollment.
+- Retains the default and Lane adapter pins. Work schema 35 and accepted
+  Work schemas 32–35 are unchanged. Budget schema 1 remains current, with
+  explicit owner migration required for a first budget installation.
+- Uses the locked security dependency updates for PyJWT 2.15.1 and certifi
+  2026.11.20.
+
+## vuoro-budget 0.1.1
+
+- Adds the closed, operation-bound signed dispatch identity and owner preflight
+  against current Sprintctl run, attempt and active lease scope.
+- Retains the nine public operations, operation receipt contract and Budget
+  schema 1.
+
+## vuoro-budget 0.1.0
+
+- Adds a shared spending budget per commitment. Concurrent attempts reserve
+  against it atomically on PostgreSQL, missing bills retain their hold, and
+  cancellation states explain in-flight work. Includes a spend-control
+  inventory by provider and execution route.
 
 ## vuoro-service 0.1.118
 

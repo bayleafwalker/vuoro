@@ -28,7 +28,9 @@ from urllib.parse import urlsplit
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
+from vuoro_service._connect import connect as guarded_connect, open_work_store
 from vuoro_service.app import ServiceSettings, create_app
+from vuoro_service.budget_dispatch_identity import BudgetDispatchScopeVerifier
 from vuoro_service.catalog import CatalogRegistry
 from vuoro_service.cloud_service_identity import load_cloud_service_assertion_verifier
 from vuoro_service.contracts import DomainCompatibility
@@ -63,7 +65,7 @@ from vuoro_service.project_binding import (
 #: the released vuoro-workspace owner adapter
 #: (docs/architecture/knowledge-workspace-composition.md).
 _REQUIRED_DOMAINS = frozenset({"work", "audit", "knowledge"})
-_ADMITTED_DOMAINS = _REQUIRED_DOMAINS | {"lane"}
+_ADMITTED_DOMAINS = _REQUIRED_DOMAINS | {"lane", "budget"}
 _KNOWLEDGE_ADAPTER_MODULE = "vuoro_workspace.vuoro_adapter"
 _KNOWLEDGE_REGISTER = "register_knowledge_catalog"
 _DEPLOYABLE_ENVIRONMENT_CLASSES = frozenset({"development", "production"})
@@ -387,7 +389,7 @@ class CompositionManifest:
         domains = {descriptor.domain for descriptor in descriptors}
         if not _REQUIRED_DOMAINS <= domains <= _ADMITTED_DOMAINS:
             raise CompositionError(
-                "composition must pin work, audit and knowledge; only the lane adapter is additionally admitted"
+                "composition must pin work, audit and knowledge; only immutable lane or budget adapters are additionally admitted"
             )
         if len(descriptors) != len(domains):
             raise CompositionError("composition contains duplicate runtime domains")
@@ -904,6 +906,8 @@ def _gateway_assertion_resolver(
     environment_name: str,
     project_binding: ProjectBinding,
     edge: bool = False,
+    allow_budget_dispatch: bool = False,
+    budget_dispatch_verifier: BudgetDispatchScopeVerifier | None = None,
 ) -> GatewayAssertionIdentityResolver:
     started_at = time.time()
     shell_audience = environ.get("VUORO_GATEWAY_ASSERTION_AUDIENCE", "vuoro-service")
@@ -947,6 +951,8 @@ def _gateway_assertion_resolver(
             edge_proofs=edge_proofs,
             edge_audience=None if edge else edge_audience,
             require_oauth_grant=require_oauth_grant,
+            allow_budget_dispatch=allow_budget_dispatch and not edge,
+            budget_dispatch_verifier=None if edge else budget_dispatch_verifier,
         )
     except GatewayAssertionConfigurationError as error:
         raise CompositionError("cannot configure gateway assertion identity") from error
@@ -1015,7 +1021,7 @@ def _pg_connection_factory(dsn: str) -> Callable[[], Any]:
         from psycopg.rows import dict_row
     except ImportError as error:  # pragma: no cover - dependency contract
         raise CompositionError("pinned adapter extras must provide psycopg") from error
-    return lambda: psycopg.connect(dsn, row_factory=dict_row)
+    return lambda: guarded_connect(psycopg.connect, dsn, row_factory=dict_row)
 
 
 def _compatibility(domain: str, record: Mapping[str, Any], pin: AdapterPin) -> DomainCompatibility:
@@ -1168,7 +1174,7 @@ def _bounded_store_lease_factory(
         if repo_id not in repository_ids:
             raise ValueError("private delivery repo is outside the hosted binding")
         with budget.slot():
-            store = work_pg.get_connection(work_dsn)
+            store = open_work_store(work_pg, work_dsn)
             try:
                 store.repo_id = repo_id
                 budget.bind(store)
@@ -1389,13 +1395,75 @@ def _compose_lane(pin: AdapterPin, registry: CatalogRegistry, environ: Mapping[s
                 from psycopg.rows import tuple_row
             except ImportError as error:
                 raise CompositionError("lane: the pinned adapter does not provide PostgreSQL storage") from error
-            store = PostgresStreamStore(lambda: connect(dsn, row_factory=tuple_row))
+            store = PostgresStreamStore(lambda: guarded_connect(connect, dsn, row_factory=tuple_row))
         else:
             store = StreamStore(Path(database))
     except StreamError as error:
         raise CompositionError("lane: owner database is unavailable or incompatible; run owner migration separately") from error
     _load_function(pin)(registry, store)
     return DomainCompatibility(api_version=pin.api_version, schema_version=pin.schema_version, state="compatible")
+
+
+def _load_budget_adapter(pin: AdapterPin):
+    """Resolve only the manifest-selected optional owner after version checks."""
+    if (pin.adapter_module != "vuoro_budget.vuoro_adapter"
+            or pin.register != "register_budget_catalog"
+            or pin.distribution != "vuoro-budget"
+            or pin.api_version != "vuoro-budget/v1"
+            or pin.schema_version != "commitment-budget-schema/v1"):
+        raise CompositionError("budget: manifest does not select the supported owner adapter contract")
+    if tuple(dependency.distribution for dependency in pin.dependencies) != ("vuoro-schema-runtime",):
+        raise CompositionError("budget: manifest must lock the exact vuoro-schema-runtime dependency")
+    register = _load_function(pin)
+    return importlib.import_module(pin.adapter_module), register
+
+
+def _budget_dispatch_scope_verifier(pin: AdapterPin) -> BudgetDispatchScopeVerifier:
+    adapter, _ = _load_budget_adapter(pin)
+    try:
+        return BudgetDispatchScopeVerifier(adapter.scope_document, adapter.assert_identity_scope)
+    except (AttributeError, TypeError) as error:
+        raise CompositionError("budget dispatch owner scope verifier is unavailable") from error
+
+
+def _compose_budget(pin: AdapterPin, registry: CatalogRegistry, environ: Mapping[str, str],
+                    work_application: Any, *, dispatch_owner_sink=None) -> DomainCompatibility:
+    """Compose the released budget owner with explicit runtime role and schema."""
+    adapter, register = _load_budget_adapter(pin)
+    dsn = _runtime_env("VUORO_BUDGET_RUNTIME_DSN", environ)
+    runtime_role = _runtime_env("VUORO_BUDGET_RUNTIME_ROLE", environ)
+    schema = _runtime_env("VUORO_BUDGET_SCHEMA", environ)
+    dispatch_config = environ.get("VUORO_BUDGET_DISPATCH_ENROLLMENTS_FILE")
+    dispatch_options = {}
+    if dispatch_config:
+        if dispatch_owner_sink is None:
+            raise CompositionError("budget dispatch requires the explicit owner-check composition")
+        try:
+            dispatch_options["dispatch_enrollments"] = adapter.DispatchEnrollmentFile(Path(dispatch_config))
+        except (AttributeError, ImportError, OSError, ValueError, TypeError) as error:
+            raise CompositionError("budget dispatch owner enrollment is unavailable") from error
+    application = adapter.BudgetApplication.from_dsn(
+        dsn, runtime_role=runtime_role, schema=schema,
+        owner_resolver=adapter.SprintctlOwnerResolver(work_application), **dispatch_options,
+    )
+    if dispatch_config:
+        dispatch_owner_sink(application.authorize_dispatch)
+    from vuoro_service.catalog import OperationRejectedError
+    from vuoro_service.contracts import OperationDefinition
+    register(registry, application, operation_definition_factory=OperationDefinition,
+             operation_rejected_factory=OperationRejectedError)
+    try:
+        record = application.compatibility()
+    except Exception as error:
+        record = {"compatible": False,
+                  "reason": f"budget runtime unavailable: {type(error).__name__}"}
+    if record.get("compatible") and (
+            record.get("domain_api_version") != pin.api_version
+            or record.get("schema_version") != pin.schema_version
+            or record.get("runtime_role") != runtime_role):
+        record = {**record, "compatible": False,
+                  "reason": "budget store API, schema, or runtime role does not match the composition pin"}
+    return _compatibility("budget", record, pin)
 
 def create_composed_app(
     *,
@@ -1472,8 +1540,8 @@ def create_composed_app(
     # re-scopes via _scoped_for), so this application can serve every
     # repository tenant a bound identity is authorized for -- not only this
     # one.
-    work_store = work_pg.get_connection(
-        _runtime_env("VUORO_WORK_RUNTIME_DSN", environ, aliases=("VUORO_WORK_DSN",))
+    work_store = open_work_store(
+        work_pg, _runtime_env("VUORO_WORK_RUNTIME_DSN", environ, aliases=("VUORO_WORK_DSN",))
     )
     work_store.repo_id = _runtime_env("VUORO_WORK_REPOSITORY_ID", environ)
     work_application = WorkApplication.postgres(work_store)
@@ -1501,6 +1569,9 @@ def create_composed_app(
         ),
     )
     gateway_key_value = environ.get("VUORO_GATEWAY_PUBLIC_KEY_FILE")
+    budget_dispatch_enabled = bool(environ.get("VUORO_BUDGET_DISPATCH_ENROLLMENTS_FILE"))
+    if budget_dispatch_enabled and (gateway_key_value is None or not any(pin.domain == "budget" for pin in manifest.adapters)):
+        raise CompositionError("budget dispatch requires the hosted gateway and immutable budget owner composition")
     kubernetes_identity_file = environ.get("VUORO_KUBERNETES_IDENTITY_FILE")
     _validate_identity_mode(
         project_binding, gateway_key_configured=gateway_key_value is not None,
@@ -1520,10 +1591,15 @@ def create_composed_app(
             raise CompositionError(
                 "gateway assertion identity mode requires hosted project bindings"
             )
+        dispatch_verifier = (
+            _budget_dispatch_scope_verifier(manifest.pin("budget")) if budget_dispatch_enabled else None
+        )
         resolver = _gateway_assertion_resolver(
             environ,
             environment_name=environment_name,
             project_binding=project_binding,
+            allow_budget_dispatch=budget_dispatch_enabled,
+            budget_dispatch_verifier=dispatch_verifier,
         )
     else:
         resolver = load_identities(
@@ -1645,6 +1721,10 @@ def create_composed_app(
     )
     if any(pin.domain == "lane" for pin in manifest.adapters):
         domains["lane"] = _compose_lane(manifest.pin("lane"), registry, environ)
+    dispatch_owners = []
+    if any(pin.domain == "budget" for pin in manifest.adapters):
+        domains["budget"] = _compose_budget(manifest.pin("budget"), registry, environ, work_application,
+                                            dispatch_owner_sink=dispatch_owners.append)
     incompatible = [name for name, state in domains.items() if state.state != "compatible"]
     if incompatible:
         raise CompositionError("runtime compatibility failed for: " + ", ".join(incompatible))
@@ -1673,6 +1753,7 @@ def create_composed_app(
         identity_resolver=resolver,
         readiness_check=work_application.served_runtime_ready,
         repository_authorities=repository_authorities,
+        budget_dispatch_authorizer=dispatch_owners[0] if dispatch_owners else None,
     )
     from fastapi import FastAPI
 

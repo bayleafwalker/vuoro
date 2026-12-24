@@ -15,6 +15,8 @@ import sys
 from collections.abc import Sequence
 from pathlib import Path
 
+from ._usage import Parser
+
 DSN_ENV = "VUORO_BUDGET_DSN"
 
 
@@ -22,7 +24,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     from .inventory import InventoryError, load_inventory, render_markdown
     from .migrations import DEFAULT_SCHEMA, SchemaMigrationError, compatibility, migrate_schema, runtime_grants
 
-    parser = argparse.ArgumentParser(prog="vuoro-budget", description=__doc__,
+    parser = Parser(prog="vuoro-budget", description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest="command", required=True)
     for name, text in (("migrate", "apply pending migrations (migration role)"),
@@ -54,7 +56,9 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     import psycopg
 
-    with psycopg.connect(args.dsn, autocommit=True) as conn:
+    from ._connect import connect
+
+    with connect(psycopg.connect, args.dsn, autocommit=True) as conn:
         try:
             if args.command == "migrate":
                 print(json.dumps(dataclasses.asdict(migrate_schema(conn, args.schema)), sort_keys=True))

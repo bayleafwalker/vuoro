@@ -372,6 +372,78 @@ class BudgetStore:
                 raise BudgetError(NOT_FOUND, "no such reservation")
             return row["repo_id"], row["work_item_id"], row["attempt_id"], row["run_id"]
 
+    def reservation_dispatch_scope(self, caller: Caller, reservation_id: str) -> tuple[str, str, int, str, str | None]:
+        """Return the immutable hold-to-budget binding for dispatch authority."""
+        with self._transaction("REPEATABLE READ, READ ONLY") as cur:
+            row = self._one(cur, "SELECT b.budget_id, b.repo_id, b.work_item_id, r.attempt_id, r.run_id FROM {s}.reservation r "
+                            "JOIN {s}.budget b USING (budget_id) WHERE r.reservation_id=%s AND b.workspace_id=%s",
+                            (reservation_id, caller.workspace_id))
+            if row is None:
+                raise BudgetError(NOT_FOUND, "no such reservation")
+            return row["budget_id"], row["repo_id"], row["work_item_id"], row["attempt_id"], row["run_id"]
+
+    def operation_receipt(self, caller: Caller, *, operation: str, operation_key: str,
+                          budget_id: str, repo_id: str, work_item_id: int, run_id: str,
+                          attempt_id: str, reservation_id: str | None = None) -> dict[str, Any]:
+        """Observe an exact committed reserve or dispatch mark for this owner.
+
+        The caller already proved the current work relationship through the
+        owner resolver. Journal absence says nothing about a pending call or
+        a prior refusal; the read never acquires an effect lock or makes a hold.
+        """
+        _need(isinstance(caller, Caller), "caller must be a Caller")
+        _text(caller.workspace_id, "workspace_id")
+        _text(caller.principal_id, "principal_id")
+        _need(operation in ("reserve", "mark-dispatched"), "unknown receipt operation")
+        # The adapter's vk1: hash namespace cannot distinguish a transformed
+        # old envelope key from an explicitly supplied alias. Direct keys
+        # outside that namespace are unambiguous in the existing journal.
+        _need(isinstance(operation_key, str) and _KEY.fullmatch(operation_key)
+              and not operation_key.startswith("vk1:"), "operation_key must be a canonical direct idempotency key")
+        _text(budget_id, "budget_id")
+        _need(isinstance(repo_id, str) and _REPO.fullmatch(repo_id), "invalid canonical repository identifier")
+        _count(work_item_id, "work_item_id", 1, 2**63 - 1)
+        _need(isinstance(run_id, str) and _RUN.fullmatch(run_id), "run_id must be a sprintctl run identifier")
+        _need(isinstance(attempt_id, str) and _ATTEMPT.fullmatch(attempt_id),
+              "attempt_id must be a sprintctl attempt identifier")
+        if reservation_id is not None:
+            _text(reservation_id, "reservation_id")
+        _need(operation != "mark-dispatched" or reservation_id is not None,
+              "a mark-dispatched receipt requires the exact reservation_id")
+        stored_operation = "mark_dispatched" if operation == "mark-dispatched" else "reserve"
+        with self._transaction("REPEATABLE READ, READ ONLY") as cur:
+            row = self._one(cur, "SELECT o.request_digest, o.result, r.reservation_id, r.phase, r.expires_at, r.cancel_state "
+                            "FROM {s}.operation o "
+                            "JOIN {s}.reservation r ON r.reservation_id=(o.result->>'reservation_id') "
+                            "JOIN {s}.budget b ON b.budget_id=r.budget_id "
+                            "WHERE o.workspace_id=%s AND o.principal_id=%s AND o.idempotency_key=%s "
+                            "AND o.operation=%s AND b.workspace_id=o.workspace_id AND b.budget_id=%s "
+                            "AND b.repo_id=%s AND b.work_item_id=%s AND r.run_id=%s AND r.attempt_id=%s",
+                            (caller.workspace_id, caller.principal_id, operation_key, stored_operation,
+                             budget_id, repo_id, work_item_id, run_id, attempt_id))
+            if row is not None:
+                result = row["result"]
+                observed_id = row["reservation_id"]
+                valid = (isinstance(result, dict) and result.get("reservation_id") == observed_id
+                         and (reservation_id is None or reservation_id == observed_id))
+                if valid and operation == "mark-dispatched":
+                    # The immutable journal stores the exact response of the
+                    # original mark, even if the reservation later finishes.
+                    valid = (result.get("phase") == "dispatched" and result.get("attempt_id") == attempt_id
+                             and result.get("run_id") == run_id
+                             and row["request_digest"] == _digest(stored_operation, {"reservation_id": observed_id}))
+                elif valid:
+                    valid = (set(result) == {"reservation_id", "expires_at", "available_after"}
+                             and isinstance(result["expires_at"], str)
+                             and isinstance(result["available_after"], str))
+                if valid:
+                    return {"state": "confirmed", "operation": operation, "reservation_id": observed_id,
+                            "current_phase": accounting.effective_phase(row, self._now(cur)),
+                            "cancel_requested": row["cancel_state"] is not None}
+            # Missing and mismatched scoped receipts have the same externally
+            # visible outcome. Neither establishes a positive pre-effect refusal.
+            raise BudgetError(NOT_FOUND, "no exact committed budget operation receipt")
+
     # -- plumbing -----------------------------------------------------------
 
     def _transition(self, caller: Caller, operation: str, reservation_id: str, extra: dict[str, Any], key: str,

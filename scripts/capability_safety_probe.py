@@ -20,11 +20,14 @@ from __future__ import annotations
 from datetime import datetime, timedelta, timezone
 import hashlib
 import json
+import logging
 import os
+import re
 import time
 import uuid
 
 import psycopg
+from psycopg.conninfo import conninfo_to_dict
 from psycopg.rows import dict_row
 
 from sprintctl import pg
@@ -159,13 +162,63 @@ def activate(store, capability_id, state, at):
     )
 
 
+# A libpq report may hold several lines of this form; the last one is the final try.
+_ATTEMPT = re.compile(r'connection to server (?:at|on socket) "[^\n]*? failed: ')
+# Matched at the start of the final attempt's message only. A message that
+# matches none of these gets no label, which is better than a wrong one.
+_KINDS = (
+    (r"Connection refused\s+Is the server running", "connection refused"),
+    (r"No such file or directory\s+Is the server running locally", "server socket not found"),
+    (r"FATAL:\s+password authentication failed for user ", "password authentication failed"),
+    (r"fe_sendauth: no password supplied", "no password supplied"),
+    (r'FATAL:\s+(?:database|role) "[^\n]*" does not exist', "database or role does not exist"),
+    (r"(?:connection )?timeout expired", "timed out"),
+    (r"failed to resolve host '", "host name not resolved"),
+    (r'could not translate host name "', "host name not resolved"),
+    (r"invalid (?:integer value|port number|\w+ value)\b", "invalid connection string"),
+    (r"bad value for connect_timeout", "invalid connection string"),
+)
+
+
+def _kind(text: str) -> str:
+    # psycopg puts the final attempt first and lists every attempt after it.
+    final = text.split("\nMultiple connection attempts failed.")[0]
+    starts = [match.end() for match in _ATTEMPT.finditer(final)]
+    final = final[starts[-1]:] if starts else re.sub(r"^connection (?:failed|is bad): ", "", final)
+    return next((label for pattern, label in _KINDS if re.match(pattern, final)), "cause not reported")
+
+
+def open_connection(url: str):
+    """Connect; errors have fixed messages. This file is piped into an image."""
+    # psycopg logs each failed attempt too; the logger is off meanwhile.
+    logger = logging.getLogger("psycopg")
+    disabled, logger.disabled = logger.disabled, True
+    parsing = True
+    try:
+        conninfo_to_dict(url)
+        parsing = False
+        return psycopg.connect(url, row_factory=dict_row)
+    except (psycopg.Error, UnicodeError) as error:
+        driver = isinstance(error, psycopg.Error)
+        cls = type(error) if driver else ValueError
+        kind = ("invalid connection string" if parsing else
+                _kind(str(error)) if driver else "cause not reported")
+        name, sqlstate = type(error).__name__, getattr(error, "sqlstate", None)
+    finally:
+        logger.disabled = disabled
+    if sqlstate:
+        name += f", SQLSTATE {sqlstate}"
+    # Raised outside the handler, so that __context__ does not keep the original.
+    raise cls(f"database connection failed ({name}): {kind}.")
+
+
 def main() -> int:
     url, schema = os.environ["URL"], os.environ.get("SCHEMA", "work")
     results = {}
 
     def case(name):
         def wrap(fn):
-            conn = psycopg.connect(url, row_factory=dict_row)
+            conn = open_connection(url)
             conn.execute(f"SET search_path TO {schema}")
             try:
                 results[name] = fn(conn)

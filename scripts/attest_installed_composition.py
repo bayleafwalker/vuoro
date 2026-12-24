@@ -58,11 +58,14 @@ def _filename(lock: dict) -> str:
 
 
 def _count(domains: frozenset[str]) -> str:
-    return "four" if "lane" in domains else ("three" if domains == _DOMAINS else "two")
+    return {2: "two", 3: "three", 4: "four", 5: "five"}.get(len(domains), str(len(domains)))
 
 
 def _names(domains: frozenset[str]) -> str:
-    return "work, audit, knowledge and lane" if "lane" in domains else ("work, audit and knowledge" if domains == _DOMAINS else "work and audit")
+    ordered = [name for name in ("work", "audit", "knowledge", "lane", "budget") if name in domains]
+    if len(ordered) == 1:
+        return ordered[0]
+    return ", ".join(ordered[:-1]) + " and " + ordered[-1]
 
 
 def _pinned(manifest: dict, domains: frozenset[str] = _DOMAINS) -> list[dict]:
@@ -111,8 +114,9 @@ def _pinned(manifest: dict, domains: frozenset[str] = _DOMAINS) -> list[dict]:
             }
         )
     descriptors = manifest.get("runtime_descriptors")
-    if domains == _DOMAINS and isinstance(descriptors, list) and any(isinstance(item, dict) and item.get("domain") == "lane" for item in descriptors):
-        domains = domains | {"lane"}
+    if domains == _DOMAINS and isinstance(descriptors, list):
+        optional = {"lane", "budget"} & {item.get("domain") for item in descriptors if isinstance(item, dict)}
+        domains = domains | optional
     if (
         not isinstance(descriptors, list)
         or len(descriptors) != len(domains)
