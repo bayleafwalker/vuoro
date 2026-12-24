@@ -18,6 +18,7 @@ from vuoro_service.catalog import CatalogRegistry
 from vuoro_service.composition import (
     CompositionError,
     CompositionManifest,
+    _budget_dispatch_scope_verifier,
     _compose_budget,
 )
 
@@ -141,6 +142,19 @@ def test_budget_source_owner_registers_catalog_and_uses_read_only_compatibility(
     assert calls[0][1:3] == ("vuoro_budget_runtime", "commitment")
     assert type(calls[0][3]).__name__ == "SprintctlOwnerResolver"
     assert calls[0][3]._work is work
+
+
+def test_budget_dispatch_scope_verifier_comes_from_exact_installed_owner(tmp_path, monkeypatch):
+    from vuoro_budget import vuoro_adapter
+    from vuoro_budget.dispatch_scope import assert_identity_scope, scope_document
+
+    pin = _source_pin(tmp_path)
+    verifier = _budget_dispatch_scope_verifier(pin)
+    assert verifier.scope_document is scope_document
+    assert verifier.assert_identity_scope is assert_identity_scope
+    monkeypatch.delattr(vuoro_adapter, "scope_document")
+    with pytest.raises(CompositionError, match="owner scope verifier is unavailable"):
+        _budget_dispatch_scope_verifier(pin)
 
 
 def test_release_validators_accept_budget_only_from_an_explicit_manifest_descriptor(tmp_path):

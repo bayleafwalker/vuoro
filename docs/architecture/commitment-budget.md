@@ -348,6 +348,14 @@ records before supplying the file. The file is the explicit entitlement;
 OAuth membership and a caller-provided selector alone cannot establish one.
 This initial composition has no automatic enrollment writer.
 
+The service shell installs the closed scope verifier from the version-checked
+optional owner adapter only when the hosted budget dispatch composition is
+explicitly enabled. Both a selected owner contract and that explicit verifier
+are required for the reserved identity. The independently deployed protocol
+edge, default three-domain shell and released non-dispatch budget owner remain
+outside this enablement. The owner adapter also evaluates the exact scope at
+each authorization and effect boundary.
+
 The private `/internal/budget-dispatch/v1/authorize` route accepts only a
 fresh direct signed check assertion and the identical invocation envelope
 that the gateway intends to forward. It reads the explicit enrollment, work

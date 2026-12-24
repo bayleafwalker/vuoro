@@ -1,7 +1,7 @@
 """Budget-only identity; generic read/reserve authorities are never granted."""
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from hashlib import sha256
@@ -12,6 +12,7 @@ from .identity import Identity, IdentityResolutionError
 
 AUTHORITY = "budget:dispatch"
 CHECK_PATH = "/internal/budget-dispatch/v1/authorize"
+ASSERTION_SCHEMA = "budget-dispatch-assertion/v1"
 OPERATIONS = {"budget.reservation.reserve-v1": "budget:reserve",
               "budget.reservation.mark-dispatched-v1": "budget:reserve",
               "budget.reservation.operation-receipt-v1": "budget:read"}
@@ -35,11 +36,22 @@ class BudgetDispatchIdentity(Identity):
                 and self.expires_at is not None and self.expires_at > datetime.now(timezone.utc))
 
 
-def verify_claim(claim, identity_fields, request, *, enabled, proof):
+@dataclass(frozen=True)
+class BudgetDispatchScopeVerifier:
+    """Scope protocol supplied by the explicitly composed budget owner."""
+
+    scope_document: Callable[[object], dict]
+    assert_identity_scope: Callable[[Identity, Mapping], None]
+
+    def __post_init__(self):
+        if not callable(self.scope_document) or not callable(self.assert_identity_scope):
+            raise TypeError("budget dispatch owner scope verifier is unavailable")
+
+
+def verify_claim(claim, identity_fields, request, *, verifier, proof):
     """Only a dedicated direct, body-bound signed claim can create this class."""
     try:
-        from vuoro_budget.dispatch_scope import ASSERTION_SCHEMA, scope_document, assert_identity_scope
-        if (not enabled or proof is not None or identity_fields["authorities"] != frozenset({AUTHORITY})
+        if (not isinstance(verifier, BudgetDispatchScopeVerifier) or proof is not None or identity_fields["authorities"] != frozenset({AUTHORITY})
                 or type(claim) is not dict or set(claim) != {"schema_version", "scope", "phase", "operation", "body_sha256", "nonce"}
                 or claim["schema_version"] != ASSERTION_SCHEMA or claim["operation"] not in OPERATIONS
                 or claim["phase"] not in {"check", "dispatch"} or request.method != "POST"
@@ -51,11 +63,14 @@ def verify_claim(claim, identity_fields, request, *, enabled, proof):
         body = getattr(request.state, "vuoro_invocation_body", None)
         if not isinstance(body, bytes) or len(body) > 32768 or sha256(body).hexdigest() != claim["body_sha256"]:
             raise ValueError
-        scope = scope_document(claim["scope"])
+        scope = verifier.scope_document(claim["scope"])
+        if type(scope) is not dict:
+            raise ValueError
+        scope = dict(scope)
         identity = BudgetDispatchIdentity(**identity_fields, budget_dispatch_scope=MappingProxyType(scope),
             budget_dispatch_phase=claim["phase"], budget_dispatch_operation=claim["operation"],
             budget_dispatch_body_sha256=claim["body_sha256"], budget_dispatch_nonce=claim["nonce"])
-        assert_identity_scope(identity, scope)
+        verifier.assert_identity_scope(identity, identity.budget_dispatch_scope)
         return identity
     except (ImportError, ValueError, TypeError, KeyError, PermissionError, IdentityResolutionError):
         raise IdentityResolutionError("budget dispatch identity is unavailable") from None

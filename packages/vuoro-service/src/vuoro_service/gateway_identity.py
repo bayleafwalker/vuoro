@@ -17,7 +17,11 @@ from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 from fastapi import Request
 
-from vuoro_service.budget_dispatch_identity import AUTHORITY as BUDGET_DISPATCH_AUTHORITY, verify_claim
+from vuoro_service.budget_dispatch_identity import (
+    AUTHORITY as BUDGET_DISPATCH_AUTHORITY,
+    BudgetDispatchScopeVerifier,
+    verify_claim,
+)
 from vuoro_service.edge_proof import (
     MAX_PROOFED_USES_PER_ASSERTION,
     PROOF_HEADER,
@@ -190,6 +194,7 @@ class GatewayAssertionIdentityResolver:
         edge_audience: str | None = None,
         require_oauth_grant: bool = False,
         allow_budget_dispatch: bool = False,
+        budget_dispatch_verifier: BudgetDispatchScopeVerifier | None = None,
     ) -> None:
         self._public_key = public_key
         self._issuer = issuer
@@ -207,7 +212,7 @@ class GatewayAssertionIdentityResolver:
         self._edge_proofs = edge_proofs
         self._edge_audience = edge_audience or audience
         self._require_oauth_grant = require_oauth_grant
-        self._allow_budget_dispatch = allow_budget_dispatch
+        self._budget_dispatch_verifier = budget_dispatch_verifier if allow_budget_dispatch else None
 
     @classmethod
     def from_file(
@@ -227,6 +232,7 @@ class GatewayAssertionIdentityResolver:
         edge_audience: str | None = None,
         require_oauth_grant: bool = False,
         allow_budget_dispatch: bool = False,
+        budget_dispatch_verifier: BudgetDispatchScopeVerifier | None = None,
     ) -> GatewayAssertionIdentityResolver:
         if (
             not issuer
@@ -279,6 +285,7 @@ class GatewayAssertionIdentityResolver:
             edge_audience=edge_audience,
             require_oauth_grant=require_oauth_grant,
             allow_budget_dispatch=allow_budget_dispatch,
+            budget_dispatch_verifier=budget_dispatch_verifier,
         )
 
     def __call__(self, request: Request) -> Identity:
@@ -471,7 +478,7 @@ class GatewayAssertionIdentityResolver:
         if budget_claim != (BUDGET_DISPATCH_AUTHORITY in authorities):
             raise IdentityResolutionError("budget dispatch identity is unavailable")
         identity = (verify_claim(claims["budget_dispatch"], identity_fields, request,
-                                 enabled=self._allow_budget_dispatch, proof=proof)
+                                 verifier=self._budget_dispatch_verifier, proof=proof)
                     if budget_claim else Identity(**identity_fields))
 
         # Last, so only a fully verified assertion reaches the cache: a forged

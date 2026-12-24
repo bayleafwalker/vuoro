@@ -162,7 +162,13 @@ def test_ci_calls_same_source_reusable_without_duplicate_producer() -> None:
 
 
 def test_reviewed_contract_aware_publisher_successor_and_its_oracle_are_pinned() -> None:
-    expected = {".github/workflows/publish-python-packages.yaml": "c66435c351783cfe0065f181e52b29083b34374e52f131bda7fda6d15bb7bb2e", "tests/test_release_workflow.py": "4b007976ebddfb8a161baacfc57ea5e0fb72c799141a3f02666cc54504620c6b"}
+    # Reviewed successor adds mandatory checksum-verified work-owner isolation
+    # before the full suite and the budget owner release gate. The release
+    # order, compiler pins, wheel build, tag and attestation remain enforced.
+    expected = {
+        ".github/workflows/publish-python-packages.yaml": "11fde02e958596b236f4f2f94b090b0d7884fb6ab840c70018f19c37c7545327",
+        "tests/test_release_workflow.py": "11ec41c8c3f8d51c4900ae40544e5c8d66a9ac868dc9ffa188db6d3137b1f499",
+    }
     for path, digest in expected.items():
         assert hashlib.sha256((ROOT / path).read_bytes()).hexdigest() == digest
     recovery = (ROOT / "docs/plans/2026-10-25-vuoro-client-0.1.5-release-recovery.md").read_text()

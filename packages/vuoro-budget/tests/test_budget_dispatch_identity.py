@@ -14,9 +14,10 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from fastapi.testclient import TestClient
 
 from vuoro_budget.dispatch_scope import (ASSERTION_SCHEMA, AUTHORITY, CHECK_PATH, CHECK_SCHEMA,
-    DispatchEnrollmentFile, ENROLLMENT_SCHEMA, SCHEMA, scope_digest)
+    DispatchEnrollmentFile, ENROLLMENT_SCHEMA, SCHEMA, assert_identity_scope, scope_document, scope_digest)
 from vuoro_budget.vuoro_adapter import BudgetApplication, SprintctlOwnerResolver, register_budget_catalog
 from vuoro_service.app import ServiceSettings, create_app
+from vuoro_service.budget_dispatch_identity import BudgetDispatchScopeVerifier
 from vuoro_service.catalog import CatalogRegistry, OperationRejectedError
 from vuoro_service.contracts import OperationDefinition
 from vuoro_service.edge_proof import EdgeProofVerifier
@@ -80,13 +81,16 @@ def test_signed_dispatch_real_budget_and_lease_owner(bench, pg_dsn, tmp_path):
             registry = CatalogRegistry()
             register_budget_catalog(registry, owner, operation_definition_factory=OperationDefinition, operation_rejected_factory=OperationRejectedError)
             key = Ed25519PrivateKey.generate()
-            def resolver(enabled):
+            def resolver(enabled, configured=True):
                 return GatewayAssertionIdentityResolver(key.public_key(), issuer=ISSUER, audience="vuoro-service", environment="test",
                     expected_workspace_id=WORKSPACE, allowed_repo_ids=frozenset({REPO}), key_id="fixture",
-                    edge_proofs=EdgeProofVerifier(b"x" * 32), allow_budget_dispatch=enabled)
+                    edge_proofs=EdgeProofVerifier(b"x" * 32), allow_budget_dispatch=enabled,
+                    budget_dispatch_verifier=BudgetDispatchScopeVerifier(scope_document, assert_identity_scope) if enabled and configured else None)
             api = create_app(settings=ServiceSettings(environment_name="test"), registry=registry, identity_resolver=resolver(True),
                              budget_dispatch_authorizer=owner.authorize_dispatch)
             default_api = create_app(settings=ServiceSettings(environment_name="test"), registry=registry, identity_resolver=resolver(False))
+            unconfigured_api = create_app(settings=ServiceSettings(environment_name="test"), registry=registry,
+                identity_resolver=resolver(True, configured=False), budget_dispatch_authorizer=owner.authorize_dispatch)
             def envelope(operation, body, key=None):
                 return {"schema_version": "invocation/v1", "request_id": str(uuid.uuid4()), "operation": operation,
                         "repo_id": REPO, "arguments": body, "idempotency_key": key}
@@ -108,6 +112,9 @@ def test_signed_dispatch_real_budget_and_lease_owner(bench, pg_dsn, tmp_path):
             with TestClient(default_api) as default:
                 assert default.post(CHECK_PATH, **signed(reserve_env, "check")).status_code == 404
                 assert default.post("/api/invoke/v1", **signed(reserve_env)).status_code == 401
+            with TestClient(unconfigured_api) as unconfigured:
+                assert unconfigured.post(CHECK_PATH, **signed(reserve_env, "check")).status_code == 403
+                assert unconfigured.post("/api/invoke/v1", **signed(reserve_env)).status_code == 401
             with TestClient(api) as client:
                 check = client.post(CHECK_PATH, **signed(reserve_env, "check"))
                 assert check.status_code == 200, check.text
