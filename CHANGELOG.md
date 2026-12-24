@@ -18,26 +18,16 @@ recorded here.
 - vuoro-contracts classifies `catalog-revision-required` and
   `catalog-revision-invalid` as validation errors.
 
-- vuoro-workspace, vuoro-budget, vuoro-service and vuoro-adapter-kit:
+- vuoro-budget, vuoro-service and vuoro-adapter-kit:
   database connection errors use a fixed message. psycopg errors keep their
   class; a text encoding error is now a plain `ValueError`.
-- vuoro-workspace, vuoro-budget and vuoro-service: command-line usage errors
-  use fixed text, as do an invalid schema mode in vuoro-workspace and an
-  invalid `DOMAIN=VALUE` argument in vuoro-service. Their options refuse a
-  PostgreSQL connection string, except `--dsn`.
+- vuoro-budget and vuoro-service: command-line usage errors use fixed text, as
+  does an invalid `DOMAIN=VALUE` argument in vuoro-service. Their options
+  refuse a PostgreSQL connection string, except `--dsn`.
 - vuoro-contracts adds shared scoped references, error classification with
   effect certainty and retry guidance, and versioned digests of JSON meaning,
   each with Python and TypeScript vectors. Existing types and digests are
   unchanged. See `packages/vuoro-contracts/README.md`.
-
-- vuoro-workspace search returns `anchor` on each hit (page, or line and
-  Markdown heading, in the exact version), `artifacts_without_text` and
-  `texts_partly_indexed`, and `index_complete` is false when a text is longer
-  than the 200,000 characters that are searched. A client that validates
-  against the old strict result schema refuses the new fields until it reads
-  the catalog again. A
-  `repository_document` relation accepts an optional `section`. Comments in
-  fenced code are no longer taken for headings. No migration.
 
 - vuoro-knowledge `search` names the section that holds the match instead of
   the title's section, matches a hyphenated identifier by its words, and
@@ -94,6 +84,23 @@ recorded here.
 - vuoro-client 0.1.8 sends each invocation's request ID in both the v1 JSON
   envelope and `X-Request-ID`, fixing gateway identity correlation for
   generated and caller-supplied IDs.
+
+## vuoro-workspace 0.1.4
+
+- Search returns `anchor` on each hit (page, or line and Markdown heading, in
+  the exact version; null when there is none), `artifacts_without_text` and
+  `texts_partly_indexed`, and `index_complete` is false when a text is longer
+  than the 200,000 characters that are searched. A client that validates
+  against the old strict result schema refuses the new fields until it reads
+  the catalog again. A `repository_document` relation accepts an optional
+  `section`. No migration. The catalog revision changes when a service release
+  pins this Workspace.
+- Comments in fenced code are no longer taken for headings, and a heading keeps
+  a final `#` that belongs to its text, as in `# C#`.
+- Database connection errors use a fixed message. psycopg errors keep their
+  class; a text encoding error is now a plain `ValueError`.
+- Command-line usage errors and an invalid schema mode use fixed text. Options
+  other than `--dsn` refuse a PostgreSQL connection string.
 
 ## vuoro-service 0.1.119
 
