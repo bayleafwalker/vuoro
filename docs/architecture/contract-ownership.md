@@ -21,6 +21,7 @@ the test lists them.
 | Protected effects | `vuoro-reconciler`, target owners | none; no shared type grants authority |
 | Knowledge | `vuoro-workspace`, `vuoro-knowledge` | none yet |
 | Tool and UI surfaces | `vuoro-mcp-edge`, Vuoro Cloud | they read the contracts above |
+| Strict transport: discovery and invocation | `vuoro-service` | `packages/vuoro-service/contracts`; see [strict-transport.md](strict-transport.md) |
 | Types every domain needs | `vuoro-contracts` | `contracts/domain`, `contracts/primitives`, `contracts/http` |
 
 - `vuoro-contracts` imports no other Vuoro package.

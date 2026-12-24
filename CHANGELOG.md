@@ -5,6 +5,19 @@ recorded here.
 
 ## Unreleased
 
+- vuoro-service can serve a strict transport under `/api/strict/v1`, on which
+  every invocation names the exact catalog revision. It is off unless
+  `VUORO_STRICT_TRANSPORT_ENABLED=true`. `/v1` is unchanged. See
+  `docs/architecture/strict-transport.md`.
+
+- vuoro-client adds `vuoro_client.strict.StrictVuoroClient` behind the `strict`
+  extra, and `load_strict_profile` for the profile that selects it. The default
+  client and its dependencies are unchanged. The extra needs a vuoro-contracts
+  release later than 0.2.0.
+
+- vuoro-contracts classifies `catalog-revision-required` and
+  `catalog-revision-invalid` as validation errors.
+
 - vuoro-contracts adds shared scoped references, error classification with
   effect certainty and retry guidance, and versioned digests of JSON meaning,
   each with Python and TypeScript vectors. Existing types and digests are
