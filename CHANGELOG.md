@@ -5,6 +5,11 @@ recorded here.
 
 ## Unreleased
 
+- vuoro-budget 0.1.2 adds a closed, read-only Work owner proof for explicitly
+  enrolled dispatch scopes and refuses superseded runs at strict budget effect
+  boundaries. The matching service endpoint is opt-in and requires its
+  successor released owner composition.
+
 - vuoro-budget, vuoro-service and vuoro-adapter-kit:
   database connection errors use a fixed message. psycopg errors keep their
   class; a text encoding error is now a plain `ValueError`.

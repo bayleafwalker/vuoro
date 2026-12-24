@@ -12,6 +12,9 @@ from .identity import Identity, IdentityResolutionError
 
 AUTHORITY = "budget:dispatch"
 CHECK_PATH = "/internal/budget-dispatch/v1/authorize"
+WORK_PROOF_PATH = "/internal/budget-dispatch/v1/work-proof"
+WORK_PROOF_OPERATION = "work.proof.read-v1"
+WORK_PROOF_REQUEST_SCHEMA = "budget-dispatch-work-proof-request/v1"
 ASSERTION_SCHEMA = "budget-dispatch-assertion/v1"
 OPERATIONS = {"budget.reservation.reserve-v1": "budget:reserve",
               "budget.reservation.mark-dispatched-v1": "budget:reserve",
@@ -42,10 +45,21 @@ class BudgetDispatchScopeVerifier:
 
     scope_document: Callable[[object], dict]
     assert_identity_scope: Callable[[Identity, Mapping], None]
+    work_proof_enabled: bool = False
 
     def __post_init__(self):
-        if not callable(self.scope_document) or not callable(self.assert_identity_scope):
+        if not callable(self.scope_document) or not callable(self.assert_identity_scope) or type(self.work_proof_enabled) is not bool:
             raise TypeError("budget dispatch owner scope verifier is unavailable")
+
+
+def _claim_route(claim, request, verifier, identity_fields):
+    phase, operation = claim["phase"], claim["operation"]
+    if phase == "proof":
+        return (verifier.work_proof_enabled and operation == WORK_PROOF_OPERATION
+                and request.url.path == WORK_PROOF_PATH
+                and "vuoro:work.claim" in (identity_fields.get("oauth_scopes") or ()))
+    return (operation in OPERATIONS and phase in {"check", "dispatch"}
+            and request.url.path == (CHECK_PATH if phase == "check" else "/api/invoke/v1"))
 
 
 def verify_claim(claim, identity_fields, request, *, verifier, proof):
@@ -53,9 +67,8 @@ def verify_claim(claim, identity_fields, request, *, verifier, proof):
     try:
         if (not isinstance(verifier, BudgetDispatchScopeVerifier) or proof is not None or identity_fields["authorities"] != frozenset({AUTHORITY})
                 or type(claim) is not dict or set(claim) != {"schema_version", "scope", "phase", "operation", "body_sha256", "nonce"}
-                or claim["schema_version"] != ASSERTION_SCHEMA or claim["operation"] not in OPERATIONS
-                or claim["phase"] not in {"check", "dispatch"} or request.method != "POST"
-                or request.url.path != (CHECK_PATH if claim["phase"] == "check" else "/api/invoke/v1")
+                or claim["schema_version"] != ASSERTION_SCHEMA or request.method != "POST"
+                or not _claim_route(claim, request, verifier, identity_fields)
                 or request.url.query or not identity_fields["oauth_resource"] or not identity_fields["oauth_scopes"]
                 or type(claim["body_sha256"]) is not str or not re.fullmatch(r"[0-9a-f]{64}", claim["body_sha256"])
                 or type(claim["nonce"]) is not str or not re.fullmatch(r"[0-9a-f]{64}", claim["nonce"])):
