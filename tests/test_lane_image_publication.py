@@ -287,7 +287,14 @@ class BudgetCommands(Commands):
                 return subprocess.CompletedProcess(argv, 0, ('sha256:' + 'a'*64).encode(), b'')
             if self.prior == 'different':
                 return subprocess.CompletedProcess(argv, 0, ('sha256:' + 'b'*64).encode(), b'')
-            error = b'manifest unknown' if self.prior == 'absent' else b'authentication unavailable'
+            diagnostics = {
+                'absent': b'manifest unknown',
+                'buildx-absent': f'ERROR: {alias}: not found\n'.encode(),
+                'wrong-alias': b'ERROR: ghcr.io/example/other:budget-release: not found',
+                'ambiguous': b'not found',
+                'auth-context': f'ERROR: {alias}: authentication failed: manifest unknown'.encode(),
+            }
+            error = diagnostics.get(self.prior, b'authentication unavailable')
             return subprocess.CompletedProcess(argv, 1, b'', error)
         if argv[:4] == ['docker', 'buildx', 'imagetools', 'create']:
             self.created.add(argv[5])
@@ -301,8 +308,9 @@ def budget_publish(tmp_path, commands, **overrides):
     return publish(tmp_path, commands, **settings)
 
 
-def test_budget_aliases_use_exact_publisher_and_build_source(tmp_path):
-    commands = BudgetCommands()
+@pytest.mark.parametrize('prior', ['absent', 'buildx-absent'])
+def test_budget_aliases_use_exact_publisher_and_build_source(tmp_path, prior):
+    commands = BudgetCommands(prior=prior)
     result = budget_publish(tmp_path, commands)
     assert result['complete'] and result['schema'] == 'vuoro-budget-image-publication/v1'
     assert result['publisher_sha'] == 'd'*40 and result['source_sha'] == 'c'*40
@@ -318,7 +326,7 @@ def test_budget_aliases_use_exact_publisher_and_build_source(tmp_path):
     assert all(a['effect'] == 'already-qualified' for a in again['aliases'])
 
 
-@pytest.mark.parametrize('fault', ['different', 'unknown', 'labels'])
+@pytest.mark.parametrize('fault', ['different', 'unknown', 'labels', 'wrong-alias', 'ambiguous', 'auth-context'])
 def test_budget_publication_refuses_unsafe_alias_or_source(tmp_path, fault):
     commands = BudgetCommands(prior=fault if fault != 'labels' else 'absent', wrong_labels=fault == 'labels')
     with pytest.raises(ValueError):
