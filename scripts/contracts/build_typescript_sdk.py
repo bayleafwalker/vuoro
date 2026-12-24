@@ -4,6 +4,8 @@
 The result is a deterministic npm tarball with no dependencies: the locked esbuild
 bundles the validated client and Ajv into one ES module, and the package carries
 the licence text of every bundled module. `npm install --offline FILE` is enough.
+esbuild records module paths and reads settings files above its input, so it runs in a
+private directory with the same layout everywhere.
 """
 from __future__ import annotations
 
@@ -14,6 +16,7 @@ import io
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import tarfile
 import tempfile
@@ -21,12 +24,13 @@ import tempfile
 from vuoro_contracts import ContractBundle, ContractError
 
 _BUILD = """import {pathToFileURL} from 'node:url';
-const [api, entry, outfile, modules, metafile] = process.argv.slice(1);
+const [api, outfile, metafile] = process.argv.slice(1);
 const {build} = await import(pathToFileURL(api).href);
 const {writeFileSync} = await import('node:fs');
-const result = await build({entryPoints: [entry], outfile, bundle: true, platform: 'neutral',
-  mainFields: ['module', 'main'], format: 'esm', target: 'es2022', nodePaths: [modules],
-  absWorkingDir: process.cwd(), metafile: true, legalComments: 'none', logLevel: 'error'});
+const result = await build({entryPoints: ['source/validated-sdk.ts'], outfile, bundle: true,
+  platform: 'neutral', mainFields: ['module', 'main'], format: 'esm', target: 'es2022',
+  preserveSymlinks: true, tsconfigRaw: '{}', absWorkingDir: process.cwd(), metafile: true,
+  legalComments: 'none', logLevel: 'error'});
 writeFileSync(metafile, JSON.stringify(result.metafile));"""
 
 _TYPES = """// Method names are the contract's operation IDs; bodies follow ./types.
@@ -61,10 +65,14 @@ def build(bundle_root: Path, output_dir: Path, tools: Path, node: Path) -> Path:
     output_dir.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="vuoro-ts-sdk-") as scratch:
         outfile, metafile = Path(scratch) / "index.js", Path(scratch) / "meta.json"
+        workspace = Path(scratch) / "build"
+        shutil.copytree(source, workspace / "source")
+        (workspace / "node_modules").symlink_to(modules)
+        (workspace / "package.json").write_text("{}")  # the nearest one, so no parent's counts
         result = subprocess.run(
             [str(node), "--input-type=module", "-e", _BUILD, str(modules / "esbuild/lib/main.js"),
-             str(source / "validated-sdk.ts"), str(outfile), str(modules), str(metafile)],
-            cwd=source, env={"PATH": str(node.parent), "HOME": scratch, "NODE_OPTIONS": ""},
+             str(outfile), str(metafile)],
+            cwd=workspace, env={"PATH": str(node.parent), "HOME": scratch, "NODE_OPTIONS": ""},
             capture_output=True, timeout=120)
         if result.returncode:
             raise ContractError("manifest", ("typescript",))
@@ -72,15 +80,16 @@ def build(bundle_root: Path, output_dir: Path, tools: Path, node: Path) -> Path:
         inputs = json.loads(metafile.read_bytes())["inputs"]
     bundled = {}
     for item in inputs:
-        path = (source / item).resolve()
-        if path.is_relative_to(modules):
-            parts = path.relative_to(modules).parts
-            owner = "/".join(parts[:2] if parts[0].startswith("@") else parts[:1])
-            bundled[owner] = modules / owner
-        elif not path.is_relative_to(source):
+        place, *parts = Path(item).parts
+        if ".." in parts or place not in ("node_modules", "source"):
             raise ContractError("integrity")
+        if place == "node_modules":
+            nested = max((i + 1 for i, part in enumerate(parts) if part == "node_modules"), default=0)
+            size = 2 if parts[nested].startswith("@") else 1
+            bundled["/".join(parts[:nested + size])] = "/".join(parts[nested:nested + size])
     notices = []
-    for owner, root in sorted(bundled.items()):
+    for path, owner in sorted(bundled.items()):
+        root = modules / path
         licence = sorted(path for path in root.iterdir() if path.name.lower().startswith("licen"))
         if not licence:
             raise ContractError("manifest", ("licence", owner))
@@ -112,8 +121,10 @@ def build(bundle_root: Path, output_dir: Path, tools: Path, node: Path) -> Path:
             info.size, info.mode = len(data), 0o644
             tar.addfile(info, io.BytesIO(data))
     target = output_dir / f"{name}-{version}.tgz"
+    packed = gzip.compress(archive.getvalue(), compresslevel=9, mtime=0)
     with target.open("xb") as stream:  # never replace a retained artifact
-        stream.write(gzip.compress(archive.getvalue(), compresslevel=9, mtime=0))
+        # Byte 9 names the operating system, and Python versions fill it differently.
+        stream.write(packed[:9] + b"\xff" + packed[10:])
     return target
 
 

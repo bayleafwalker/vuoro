@@ -187,7 +187,7 @@ jobs:
           import xml.etree.ElementTree as ET
           cases = ET.parse(sys.argv[1]).getroot().findall(".//testcase")
           skipped = sum(case.find("skipped") is not None for case in cases)
-          assert (len(cases), skipped) == (92, 0), (len(cases), skipped)
+          assert (len(cases), skipped) == (96, 0), (len(cases), skipped)
           PY
           nix develop ./tests/experiments/ec00/candidates/toolchain --command \
             .venv/bin/python tools/contracts/conformance/native/check_native_consumers.py
