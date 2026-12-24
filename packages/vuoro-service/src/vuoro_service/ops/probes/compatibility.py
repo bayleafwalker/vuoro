@@ -9,7 +9,9 @@ must point the DSNs at a disposable database only.  Output: one JSON object.
 """
 
 import json
+import logging
 import os
+import re
 
 #: Every domain a deployable composition pins. A domain whose DSN was not
 #: handed to the probe is reported as an unknown, never silently skipped.
@@ -27,6 +29,66 @@ def _version(name):
 
 def _jsonable(value):
     return json.loads(json.dumps(value, default=str))
+
+
+# A libpq report may hold several lines of this form; the last one is the final try.
+_ATTEMPT = re.compile(r'connection to server (?:at|on socket) "[^\n]*? failed: ')
+# Matched at the start of the final attempt's message only. A message that
+# matches none of these gets no label, which is better than a wrong one.
+_KINDS = (
+    (r"Connection refused\s+Is the server running", "connection refused"),
+    (r"No such file or directory\s+Is the server running locally", "server socket not found"),
+    (r"FATAL:\s+password authentication failed for user ", "password authentication failed"),
+    (r"fe_sendauth: no password supplied", "no password supplied"),
+    (r'FATAL:\s+(?:database|role) "[^\n]*" does not exist', "database or role does not exist"),
+    (r"(?:connection )?timeout expired", "timed out"),
+    (r"failed to resolve host '", "host name not resolved"),
+    (r'could not translate host name "', "host name not resolved"),
+    (r"invalid (?:integer value|port number|\w+ value)\b", "invalid connection string"),
+    (r"bad value for connect_timeout", "invalid connection string"),
+)
+
+
+def _kind(text: str) -> str:
+    # psycopg puts the final attempt first and lists every attempt after it.
+    final = text.split("\nMultiple connection attempts failed.")[0]
+    starts = [match.end() for match in _ATTEMPT.finditer(final)]
+    final = final[starts[-1]:] if starts else final.removeprefix("connection failed: ")
+    return next((label for pattern, label in _KINDS if re.match(pattern, final)), "cause not reported")
+
+
+def _connect(operation, *args, **kwargs):
+    """Open a connection; an error from it is reported with a fixed message.
+
+    Kept here rather than imported from ``_connect.py``: this file also runs
+    inside released images. It treats errors the same way.
+    """
+    # psycopg logs each failed attempt too; the logger is off meanwhile.
+    logger = logging.getLogger("psycopg")
+    disabled, logger.disabled = logger.disabled, True
+    parsing = False
+    try:
+        if args and isinstance(args[0], str):
+            from psycopg.conninfo import conninfo_to_dict
+
+            parsing = True
+            conninfo_to_dict(args[0])
+            parsing = False
+        return operation(*args, **kwargs)
+    except Exception as error:  # noqa: BLE001 - replaced below
+        import psycopg
+
+        if not isinstance(error, (psycopg.Error, UnicodeError)):
+            raise
+        kind = ("invalid connection string" if parsing else
+                _kind(str(error)) if isinstance(error, psycopg.Error) else "cause not reported")
+        name, sqlstate = type(error).__name__, getattr(error, "sqlstate", None)
+    finally:
+        logger.disabled = disabled
+    if sqlstate:
+        name += f", SQLSTATE {sqlstate}"
+    # Raised outside the handler, so that __context__ does not keep the original.
+    raise ConnectionError(f"database connection failed ({name}): {kind}")
 
 
 def observe(env):
@@ -52,7 +114,10 @@ def observe(env):
             from sprintctl import pg as work_pg
             from sprintctl import pg_migrations as work_migrations
 
-            store = work_pg.get_connection(work_dsn)
+            store = _connect(work_pg.get_connection, work_dsn)
+            factory = getattr(store, "connection_factory", None)
+            if factory is not None:
+                store.connection_factory = lambda: _connect(factory)
             try:
                 handshake = work_migrations.compatibility_handshake(store)
             finally:
@@ -78,7 +143,7 @@ def observe(env):
             from auditctl.vuoro_adapter import VuoroAuditAdapter
 
             adapter = VuoroAuditAdapter(
-                connection_factory=lambda: psycopg.connect(audit_dsn, row_factory=dict_row),
+                connection_factory=lambda: _connect(psycopg.connect, audit_dsn, row_factory=dict_row),
                 schema=env.get("VUORO_OPS_AUDIT_SCHEMA", "audit"),
             )
             record = adapter.compatibility()
@@ -101,7 +166,7 @@ def observe(env):
 
             role = env.get("VUORO_OPS_KNOWLEDGE_ROLE") or ""
             application = KnowledgeApplication(
-                lambda: psycopg.connect(knowledge_dsn, autocommit=True),
+                lambda: _connect(psycopg.connect, knowledge_dsn, autocommit=True),
                 None,  # the read-only gate never touches the object store
                 schema=env.get("VUORO_OPS_KNOWLEDGE_SCHEMA", "knowledge"),
                 runtime_role=role,

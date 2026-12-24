@@ -176,7 +176,7 @@ def _pairs(values: list[str]) -> dict[str, str]:
     for value in values:
         key, separator, item = value.partition("=")
         if not separator:
-            raise SystemExit(f"expected DOMAIN=VALUE, got {value!r}")
+            raise SystemExit("expected DOMAIN=VALUE")
         pairs[key] = item
     return pairs
 

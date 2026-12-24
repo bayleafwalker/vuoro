@@ -15,6 +15,7 @@ from decimal import Decimal
 import re
 from typing import Any, Callable, Mapping
 
+from ._connect import connect
 from .errors import BudgetError
 from .migrations import DEFAULT_SCHEMA, DOMAIN_API_VERSION, SchemaCompatibilityError
 from .store import BudgetStore, Caller
@@ -248,7 +249,7 @@ class BudgetApplication:
             raise ValueError("budget runtime_role must be configured explicitly")
         def make_store() -> BudgetStore:
             import psycopg
-            connection = psycopg.connect(dsn, autocommit=True)
+            connection = connect(psycopg.connect, dsn, autocommit=True)
             try:
                 return BudgetStore(connection, schema=schema, runtime_role=runtime_role)
             except BaseException:

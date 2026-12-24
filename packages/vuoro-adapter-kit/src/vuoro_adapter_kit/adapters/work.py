@@ -14,12 +14,14 @@ from __future__ import annotations
 
 from typing import Any
 
+from .._connect import open_work_store as _open_work_store
+
 
 def build(runtime: Any) -> Any:
     from sprintctl import pg
     from sprintctl.application import WorkApplication
 
-    store = pg.get_connection(runtime.require("dsn"))
+    store = _open_work_store(pg, runtime.require("dsn"))
     store.repo_id = runtime.require("repository_id")
     return WorkApplication.postgres(store)
 

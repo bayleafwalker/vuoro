@@ -704,6 +704,7 @@ def start_local_stack(pg_url: str, key_dir: Path, ttl: int) -> LocalStack:
     from vuoro_mcp_edge.server import MCP_PATH, create_edge_app
     from vuoro_mcp_edge.toolsets import ToolsetContext
     from vuoro_mcp_edge.work_source import ShellWorkSource
+    from vuoro_service._connect import open_work_store
     from vuoro_service.app import ServiceSettings, create_app
     from vuoro_service.catalog import CatalogRegistry
     from vuoro_service.edge_proof import EdgeProofVerifier
@@ -728,7 +729,7 @@ def start_local_stack(pg_url: str, key_dir: Path, ttl: int) -> LocalStack:
     proof_key = secrets.token_bytes(32)
     started = time.time() - 1
 
-    store = pg.get_connection(pg_url)
+    store = open_work_store(pg, pg_url)
     store.repo_id = LOCAL_REPO_ID
     pg.init_db(store)
     registry = CatalogRegistry()
