@@ -5,6 +5,11 @@ recorded here.
 
 ## Unreleased
 
+- vuoro-budget 0.1.2 adds a closed, read-only Work owner proof for explicitly
+  enrolled dispatch scopes and refuses superseded runs at strict budget effect
+  boundaries. The matching service endpoint is opt-in and requires its
+  successor released owner composition.
+
 - vuoro-service can serve a strict transport under `/api/strict/v1`, on which
   every invocation names the exact catalog revision. It is off unless
   `VUORO_STRICT_TRANSPORT_ENABLED=true`. `/v1` is unchanged. See

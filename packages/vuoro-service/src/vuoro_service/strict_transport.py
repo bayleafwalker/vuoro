@@ -142,7 +142,8 @@ def _within_wire_bounds(schema: Any) -> Any:
 
 
 def _beyond(bound: Any) -> bool:
-    return type(bound) in (int, float) and math.isfinite(bound) and abs(bound) > _MAX_SAFE_INTEGER
+    # math.isfinite cannot take every integer.
+    return (type(bound) is int or type(bound) is float and math.isfinite(bound)) and abs(bound) > _MAX_SAFE_INTEGER
 
 
 def _check_text(text: str) -> None:

@@ -50,6 +50,7 @@ class OwnerScope:
     attempt_id: str | None = None
     lease_id: str | None = None
     lease_generation: int | None = None
+    work_proof: dict[str, Any] | None = None
 
 
 OwnerResolver = Callable[..., OwnerScope | None]
@@ -75,7 +76,7 @@ class SprintctlOwnerResolver:
         dispatch_scope = getattr(context.identity, "budget_dispatch_scope", None)
         if dispatch_scope is not None:
             # The released receipt API explicitly requires work:read. This
-            # fixed, internal three-read owner resolver supplies that read
+            # fixed, internal owner resolver supplies that read
             # capability only after the external identity and enrollment were
             # checked by BudgetApplication. The original signed authority is
             # never widened in the service shell or returned to the caller.
@@ -149,9 +150,61 @@ class SprintctlOwnerResolver:
                 raise PermissionError("Sprintctl run does not hold the current active work lease")
             if dispatch_scope is not None:
                 generation = current.get("generation")
+                # A run can be superseded without immediately changing its lease.
+                # Read the successor state after the receipt and lease observations.
+                run = invoke("work.run.resolve-v2", {"run_id": run_id})
+                proof = _work_proof_projection(run, receipt, leases, current, identity, repo_id, work_item_id)
                 return OwnerScope(workspace_id, principal_id, repo_id, work_item_id, verified_attempt,
-                                  current["lease_id"], generation if type(generation) is int and generation > 0 else None)
+                                  current["lease_id"], generation if type(generation) is int and generation > 0 else None,
+                                  proof)
         return OwnerScope(workspace_id, principal_id, repo_id, work_item_id, verified_attempt)
+
+
+def _timestamp(value: object) -> float:
+    if not isinstance(value, str) or len(value) > 64:
+        raise PermissionError("Sprintctl observation time is unavailable")
+    moment = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    if moment.utcoffset() is None:
+        raise PermissionError("Sprintctl observation time is unavailable")
+    return moment.timestamp()
+
+
+def _work_proof_projection(run, receipt, leases, current, identity, repo_id, item_id):
+    """Reduce authenticated owner facts to the closed dispatch proof projection."""
+    binding = {"repo_id": repo_id, "workspace_id": identity.workspace_id,
+               "principal_id": identity.principal_id, "client_id": identity.client_id,
+               "grant_id": identity.grant_id}
+    scope = scope_document(identity.budget_dispatch_scope)
+    run_fields = {*binding, "run_id", "issued_at", "superseded_by_run_id", "state"}
+    if (set(run) != run_fields or any(run[key] != value for key, value in binding.items())
+            or run["run_id"] != scope["run_id"] or run["state"] != "active"
+            or run["superseded_by_run_id"] is not None):
+        raise PermissionError("Sprintctl run is unavailable or superseded")
+    expected_receipt = {"schema": "sprintctl-run-invocation-receipt/v1", "repo_id": repo_id,
+        "invocation_id": scope["invocation_id"], "attempt_id": scope["attempt_id"],
+        "owner_record_kind": "run", "owner_record_id": scope["run_id"],
+        "owner_record_digest": receipt.get("owner_record_digest"),
+        "owner_binding": {**binding, "principal_epoch": identity.principal_epoch}}
+    if (receipt != expected_receipt or type(receipt["owner_binding"]["principal_epoch"]) is not int
+            or not isinstance(receipt["owner_record_digest"], str)
+            or not re.fullmatch(r"[0-9a-f]{64}", receipt["owner_record_digest"])):
+        raise PermissionError("Sprintctl run receipt is unavailable")
+    lease_fields = ("lease_id", "generation", "item_id", "run_id", "principal_id", "workspace_id",
+                    "state", "stale", "ended_at", "superseded_by", "expires_at")
+    if (not all(key in current for key in lease_fields) or current["lease_id"] != scope["lease_id"]
+            or type(current["generation"]) is not int or current["generation"] != scope["lease_generation"]
+            or type(current["item_id"]) is not int or current["item_id"] != item_id
+            or current["ended_at"] is not None or current["superseded_by"] is not None):
+        raise PermissionError("Sprintctl current lease fence is unavailable")
+    now = time.time()
+    evaluated = _timestamp(leases.get("evaluated_at"))
+    if (not now - 30 <= evaluated <= now + 5 or _timestamp(current["expires_at"]) <= max(now, evaluated)
+            or _timestamp(run["issued_at"]) > evaluated + 5):
+        raise PermissionError("Sprintctl current lease freshness is unavailable")
+    return {"run": run, "receipt": receipt,
+            "lease": {"repo_id": repo_id, "item_id": item_id,
+                      "current_lease": {key: current[key] for key in lease_fields},
+                      "evaluated_at": leases["evaluated_at"]}}
 
 
 _OPERATION_METADATA = {
@@ -306,7 +359,7 @@ class BudgetApplication:
 
     def _resolve(self, caller: Caller, repo_id: str, work_item_id: int, attempt_id: str | None,
                  *, context: Any, run_id: str | None = None,
-                 require_active_lease: bool = False) -> None:
+                 require_active_lease: bool = False) -> OwnerScope:
         if self._owner_resolver is None:
             raise PermissionError("budget owner relationship resolver is not configured")
         resolved = self._owner_resolver(workspace_id=caller.workspace_id, principal_id=caller.principal_id,
@@ -322,6 +375,39 @@ class BudgetApplication:
         if dispatch_scope is not None and (not require_active_lease or resolved.lease_id != dispatch_scope["lease_id"]
                 or type(resolved.lease_generation) is not int or resolved.lease_generation != dispatch_scope["lease_generation"]):
             raise PermissionError("budget dispatch lease generation is no longer current")
+        return resolved
+
+    def authorize_work_proof(self, context: Any) -> dict[str, Any]:
+        """Read one current Work projection for the exact invited budget enrollment."""
+        identity = context.identity
+        scope = scope_document(getattr(identity, "budget_dispatch_scope", None))
+        assert_identity_scope(identity, scope)
+        if (self._dispatch_enrollments is None or identity.budget_dispatch_phase != "proof"
+                or identity.budget_dispatch_operation != "work.proof.read-v1"
+                or identity.expires_at is None or identity.expires_at <= datetime.now(timezone.utc)
+                or context.repo_id != scope["repo_id"] or context.idempotency_key is not None):
+            raise PermissionError("budget dispatch enrollment unavailable")
+        self._dispatch_enrollments.require(scope)
+        caller = principal_from_context(context)
+        repo_id, item_id = scope["repo_id"], int(scope["work_item_id"])
+        with self._store() as store:
+            if store.commitment_scope(caller, scope["budget_id"]) != (repo_id, item_id):
+                raise PermissionError("budget dispatch commitment does not match enrollment")
+        resolved = self._resolve(caller, repo_id, item_id, scope["attempt_id"], context=context,
+                                 run_id=scope["run_id"], require_active_lease=True)
+        if type(resolved.work_proof) is not dict:
+            raise PermissionError("Sprintctl proof projection is unavailable")
+        proof = resolved.work_proof
+        enrollment_expiry = self._dispatch_enrollments.require(scope)
+        now = time.time()
+        expires = min(enrollment_expiry, identity.expires_at.timestamp(), now + 5,
+                      _timestamp(proof["lease"]["current_lease"]["expires_at"]))
+        if expires <= now:
+            raise PermissionError("budget dispatch proof expired")
+        return {"schema_version": "budget-dispatch-work-proof/v1", "scope_digest": scope_digest(scope),
+                "request_id": context.request_id, "body_sha256": identity.budget_dispatch_body_sha256,
+                "nonce": identity.budget_dispatch_nonce, "checked_at": now, "expires_at": expires,
+                **proof}
 
     def authorize_dispatch(self, operation: str, arguments: Mapping[str, Any], context: Any, *, phase: str) -> dict[str, Any]:
         """Read exact owner enrollment, current work receipt/lease and budget scope."""

@@ -416,7 +416,7 @@ def test_a_property_may_have_the_name_of_a_keyword(monkeypatch, name):
 def test_a_lowered_schema_accepts_the_same_values():
     from jsonschema import Draft202012Validator
     source, last = random.Random(2**53), 2**53 - 1
-    bounds = [2**63 - 1, -2**63, 1e18, -1e18, 2**53, -2**53, last, -last, 5, 0, -5, 0.5]
+    bounds = [2**63 - 1, -2**63, 10**400, -10**400, 1e18, -1e18, 2**53, -2**53, last, -last, 5, 0, -5, 0.5]
     values = [last, -last, last - 1, 1 - last, 5, 6, 0, -5, -6, 0.5, 0.25]
     names = ("maximum", "exclusiveMaximum", "minimum", "exclusiveMinimum")
     for _ in range(5000):

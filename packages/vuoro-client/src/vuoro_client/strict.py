@@ -220,7 +220,8 @@ class StrictVuoroClient:
                 f"operation {operation_name} requires unsupported schema features: {', '.join(missing)}")
         try:
             rejected = next(_validator(operation["input_schema"]).iter_errors(arguments), None)
-            rule = rejected and rejected.validator
+            # A schema that is `false` rejects without naming a rule.
+            rule = None if rejected is None else rejected.validator or "false"
         except Exception as error:  # noqa: BLE001 - the schema comes from the service
             rule = type(error).__name__
         if rule is not None:
