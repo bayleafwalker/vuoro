@@ -8,6 +8,7 @@ import importlib.util
 import json
 import os
 from pathlib import Path
+import random
 import shutil
 import subprocess
 
@@ -162,16 +163,22 @@ def test_output_does_not_depend_on_directory_order(tmp_path, monkeypatch):
     # Filesystems list a directory in different orders. A bundle retained on one
     # machine must come out byte for byte the same on another.
     generator = load_generator()
-    listings = {name: getattr(Path, name) for name in ("glob", "rglob")}
-    outputs = []
-    for reverse in (False, True):
-        for name, listing in listings.items():
-            monkeypatch.setattr(Path, name, lambda self, pattern, listing=listing, **options: iter(
-                sorted(listing(self, pattern, **options), reverse=reverse)))
-        outputs.append(tmp_path / str(reverse))
-        assert invoke(generator, outputs[-1]) == 0
-    monkeypatch.undo()
-    assert inventory(outputs[0]) == inventory(outputs[1])
+    listings = {name: getattr(Path, name) for name in ("glob", "rglob", "iterdir")}
+    inventories = []
+    for seed in range(3):
+        shuffle = random.Random(seed).shuffle
+        def listed(name):
+            def method(self, *arguments, **options):
+                paths = sorted(listings[name](self, *arguments, **options))
+                shuffle(paths)
+                return iter(paths)
+            return method
+        with monkeypatch.context() as patch:
+            for name in listings:
+                patch.setattr(Path, name, listed(name))
+            assert invoke(generator, tmp_path / str(seed)) == 0
+        inventories.append(inventory(tmp_path / str(seed)))
+    assert inventories[0] == inventories[1] == inventories[2]
 
 
 def test_current_shared_semantics_and_provenance(disposable_project, tmp_path):

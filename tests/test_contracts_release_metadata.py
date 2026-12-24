@@ -265,11 +265,11 @@ def test_create_uses_actual_junit_and_exact_pins_with_no_write(tmp_path: Path) -
 @pytest.mark.parametrize("xml", [
     '<testsuite/>',
     '<testsuite>' + '<testcase/>' * 257 + '</testsuite>',
-    '<testsuite>' + '<testcase/>' * 281 + '</testsuite>',
     '<testsuite>' + '<testcase/>' * 282 + '</testsuite>',
-    '<testsuite>' + '<testcase/>' * 282 + '<testcase><skipped/></testcase></testsuite>',
-    '<testsuite>' + '<testcase/>' * 282 + '<testcase><failure/></testcase></testsuite>',
-    '<testsuite>' + '<testcase/>' * 282 + '<testcase><error/></testcase></testsuite>',
+    '<testsuite>' + '<testcase/>' * 283 + '</testsuite>',
+    '<testsuite>' + '<testcase/>' * 283 + '<testcase><skipped/></testcase></testsuite>',
+    '<testsuite>' + '<testcase/>' * 283 + '<testcase><failure/></testcase></testsuite>',
+    '<testsuite>' + '<testcase/>' * 283 + '<testcase><error/></testcase></testsuite>',
     '<!invalid>',
 ], ids=["empty", "original-corpus", "previous-corpus", "short", "skip", "failure", "error", "malformed"])
 def test_create_cannot_convert_bad_production_junit_into_success(tmp_path: Path, xml: str) -> None:
