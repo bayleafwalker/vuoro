@@ -1,9 +1,15 @@
-from dataclasses import dataclass, field
+import asyncio
+from dataclasses import dataclass, field, replace
 from decimal import Decimal
 
 import pytest
 
-from vuoro_budget.vuoro_adapter import BudgetApplication, OwnerScope, catalog_operation_specs
+from vuoro_budget.vuoro_adapter import BudgetApplication, OwnerScope, catalog_operation_specs, register_budget_catalog
+from budget_fixtures import bench, pg_conn, pg_dsn, schema  # noqa: F401
+
+
+def awaitable(coro):
+    return asyncio.run(coro)
 
 
 @dataclass
@@ -100,8 +106,105 @@ def test_wrong_authority_is_rejected_at_owner_boundary():
 def test_catalog_uses_distinct_authorities_and_versioned_owner_names():
     specs = {row["name"]: row for row in catalog_operation_specs()}
     assert len(specs) == 8
-    assert specs["budget.create-v1"]["required_authority"] == "budget:limit-set"
-    assert specs["budget.record-cost-v1"]["required_authority"] == "budget:cost-report"
-    assert specs["budget.reserve-v1"]["required_authority"] == "budget:reserve"
-    assert specs["budget.mark-finished-v1"]["required_authority"] == "budget:reserve"
-    assert specs["budget.status-v1"]["required_authority"] == "budget:read"
+    assert specs["budget.commitment.create-v1"]["required_authority"] == "budget:limit-set"
+    assert specs["budget.cost.record-cost-v1"]["required_authority"] == "budget:cost-report"
+    assert specs["budget.reservation.reserve-v1"]["required_authority"] == "budget:reserve"
+    assert specs["budget.reservation.mark-finished-v1"]["required_authority"] == "budget:reserve"
+    assert specs["budget.commitment.status-v1"]["required_authority"] == "budget:read"
+
+
+def test_dsn_application_defaults_to_the_budget_migration_schema():
+    import inspect
+    assert inspect.signature(BudgetApplication.from_dsn).parameters["schema"].default == "commitment"
+
+
+def test_real_catalog_registration_and_invocation_validates_inputs_outputs_and_context_key(bench):
+    from vuoro_service.catalog import CatalogRegistry, InvocationInputValidationError, OperationRejectedError
+    from vuoro_service.identity import Identity, InvocationContext
+
+    def owner(**claims):
+        return OwnerScope(**claims)
+
+    app = BudgetApplication(lambda: bench.new_store(), owner)
+    registry = CatalogRegistry()
+    register_budget_catalog(registry, app)
+    assert len(registry.catalog().operations) == 8
+    create_name = "budget.commitment.create-v1"
+    spec = next(row for row in registry.catalog().operations if row.name == create_name)
+    assert "idempotency_key" not in spec.input_schema["properties"]
+    identity = Identity(actor="agent-1", environment="test", authorities=frozenset({"budget:limit-set", "budget:read"}),
+                        repo_ids=frozenset({"repo-1"}), workspace_id="ws-1", principal_id="test:agent:1")
+    def context(key, authority="budget:limit-set"):
+        return InvocationContext(identity=replace(identity, authorities=frozenset({authority})),
+            request_id="request-1", basis_revision=None, catalog_revision=registry.revision,
+            idempotency_requirement="required" if key else "not-allowed", idempotency_key=key, repo_id="repo-1")
+
+    created = awaitable(registry.invoke(registry.get(create_name),
+        {"repo_id": "repo-1", "work_item_id": 7, "currency": "USD", "limit": "100"}, context("envelope-key-1")))
+    assert created["budget_id"] and created["replayed"] is False
+    replay = awaitable(registry.invoke(registry.get(create_name),
+        {"repo_id": "repo-1", "work_item_id": 7, "currency": "USD", "limit": "100"}, context("envelope-key-1")))
+    assert replay["budget_id"] == created["budget_id"] and replay["replayed"] is True
+    with pytest.raises(InvocationInputValidationError):
+        awaitable(registry.invoke(registry.get(create_name),
+            {"repo_id": "repo-1", "work_item_id": 7, "currency": "USD", "limit": "100", "idempotency_key": "other-key"}, context("envelope-key-1")))
+    from budget_fixtures import attempt
+    with pytest.raises(InvocationInputValidationError):
+        awaitable(registry.invoke(registry.get("budget.reservation.reserve-v1"),
+            {"repo_id": "repo-1", "work_item_id": 7, "budget_id": created["budget_id"], "attempt_id": attempt(1),
+             "provider": "anthropic", "route": "messages-api", "amount": "80", "run_id": "run_claimed"},
+            context("reserve-key-1", "budget:reserve")))
+    held = awaitable(registry.invoke(registry.get("budget.reservation.reserve-v1"),
+        {"repo_id": "repo-1", "work_item_id": 7, "budget_id": created["budget_id"], "attempt_id": attempt(1),
+         "provider": "anthropic", "route": "messages-api", "amount": "80"}, context("reserve-key-1", "budget:reserve")))
+    awaitable(registry.invoke(registry.get("budget.commitment.set-limit-v1"),
+        {"repo_id": "repo-1", "work_item_id": 7, "budget_id": created["budget_id"], "limit": "50", "expected_revision": 2},
+        context("lower-limit-key-1")))
+    status = awaitable(registry.invoke(registry.get("budget.commitment.status-v1"),
+        {"repo_id": "repo-1", "work_item_id": 7, "budget_id": created["budget_id"]}, context(None, "budget:read")))
+    assert status["available"] == "-30" and status["over_limit"] == "30"
+    assert status["reservations"][0]["reservation_id"] == held["reservation_id"]
+    assert status["commitment"] == {"repo_id": "repo-1", "work_item_id": 7}
+    assert set(status["residual_exposure"]) == {"unbilled_holds", "beyond_reservations_known", "beyond_reservations_unknown", "overdue_bills"}
+    awaitable(registry.invoke(registry.get("budget.reservation.mark-dispatched-v1"),
+        {"repo_id": "repo-1", "work_item_id": 7, "attempt_id": attempt(1), "reservation_id": held["reservation_id"]},
+        context("dispatch-key-1", "budget:reserve")))
+    awaitable(registry.invoke(registry.get("budget.reservation.mark-finished-v1"),
+        {"repo_id": "repo-1", "work_item_id": 7, "attempt_id": attempt(1), "reservation_id": held["reservation_id"], "provider_end": "completed"},
+        context("finish-key-1", "budget:reserve")))
+    awaitable(registry.invoke(registry.get("budget.cost.record-cost-v1"),
+        {"repo_id": "repo-1", "work_item_id": 7, "budget_id": created["budget_id"], "attempt_id": attempt(1),
+         "provider": "anthropic", "report_ref": "report-1", "basis": "billed", "amount": "75", "currency": "USD",
+         "final": True, "evidence_ref": "evidence-1", "revision": 1, "reservation_id": held["reservation_id"]},
+        context("cost-key-1", "budget:cost-report")))
+    awaitable(registry.invoke(registry.get("budget.reservation.cancel-v1"),
+        {"repo_id": "repo-1", "work_item_id": 7, "attempt_id": attempt(1), "reservation_id": held["reservation_id"]},
+        context("cancel-key-1", "budget:reserve")))
+    with pytest.raises(OperationRejectedError) as denied:
+        awaitable(registry.invoke(registry.get("budget.commitment.status-v1"),
+            {"repo_id": "repo-1", "work_item_id": 7, "budget_id": created["budget_id"]}, context(None, "budget:cost-report")))
+    assert denied.value.http_status == 403
+
+    async def post_service_invocation():
+        import httpx
+        from vuoro_service.app import ServiceSettings, create_app
+        from vuoro_service.identity import StaticBearerIdentityResolver
+
+        service = create_app(
+            settings=ServiceSettings(environment_name="test", environment_class="development",
+                                     compatibility_state="compatible"),
+            registry=registry,
+            identity_resolver=StaticBearerIdentityResolver({"budget-token": identity}),
+        )
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=service), base_url="http://test") as client:
+            response = await client.post("/api/invoke/v1",
+                headers={"Authorization": "Bearer budget-token", "X-Vuoro-Client-Protocol": "1"},
+                json={"schema_version": "invocation/v1", "request_id": "http-budget-create",
+                      "operation": create_name, "catalog_revision": registry.revision,
+                      "idempotency_key": "http-envelope-key-1", "repo_id": "repo-1",
+                      "arguments": {"repo_id": "repo-1", "work_item_id": 8, "currency": "USD", "limit": "7"}})
+        assert response.status_code == 200
+        assert response.json()["status"] == "accepted"
+        assert response.json()["result"]["revision"] == 1
+
+    awaitable(post_service_invocation())
