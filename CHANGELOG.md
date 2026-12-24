@@ -10,11 +10,6 @@ recorded here.
   boundaries. The matching service endpoint is opt-in and requires its
   successor released owner composition.
 
-- vuoro-service can serve a strict transport under `/api/strict/v1`, on which
-  every invocation names the exact catalog revision. It is off unless
-  `VUORO_STRICT_TRANSPORT_ENABLED=true`. `/v1` is unchanged. See
-  `docs/architecture/strict-transport.md`.
-
 - vuoro-client adds `vuoro_client.strict.StrictVuoroClient` behind the `strict`
   extra, and `load_strict_profile` for the profile that selects it. The default
   client and its dependencies are unchanged. The extra needs a vuoro-contracts
@@ -89,6 +84,72 @@ recorded here.
 - vuoro-client 0.1.8 sends each invocation's request ID in both the v1 JSON
   envelope and `X-Request-ID`, fixing gateway identity correlation for
   generated and caller-supplied IDs.
+
+## vuoro-service 0.1.120
+
+- **Upgrade effect:** a Work migration from schema 35 to 38. Pins the published,
+  attested Sprintctl 0.35.0, auditctl 0.3.1 and vuoro-workspace 0.1.4 wheels in
+  every image profile, and vuoro-budget 0.1.2 in the budget variant only. The
+  default composition and image still have no budget owner. The service does not
+  migrate at startup.
+- **Upgrade order:**
+  1. Send queued audit records with the old release if any use a form listed
+     under "New refusals".
+  2. Pin Sprintctl 0.35.0 in every runtime that shares the database and restart
+     it. It runs on schemas 32 to 38; Sprintctl 0.34.0 refuses 36 and later.
+  3. Give the runtime role rights on tables the migration will create, as the
+     role that migrates or for it: `ALTER DEFAULT PRIVILEGES FOR ROLE
+     <migration role> IN SCHEMA <work schema> GRANT SELECT, INSERT, UPDATE ON
+     TABLES TO <runtime role>`. Set for another role it has no effect.
+  4. Stop writers and back up the database.
+  5. Migrate with the owner's `sprintctl remote-schema migrate`, as the migration
+     role. If step 3 was left out, grant the same rights on `project_dep` now;
+     next-work reads fail until then.
+  6. Restart every service on the database. The three `work.project.dep.*`
+     operations are registered at start, and only from schema 37 on.
+  7. Check with a `work.read.next-work` call through the service. A compatible
+     handshake is not enough: it passes without the grant and the read fails.
+- **Rollback:** before step 5 the old pin is enough. After it, restore the backup
+  and the old pin; everything written since the backup is lost. There is no
+  downgrade.
+- **New refusals.** Auditctl 0.3.1 refuses with 422 `audit-observation-invalid`
+  some records that 0.1.9 accepted: larger than 16,384 bytes, timestamps not in
+  the current form (such as `2026-01-01 00:00:00Z` or `2026-01-01T00:00Z`), and
+  payload numbers such as `1e16` and `-0.0`. A stream has no gaps, so a refused
+  record holds up the later records of its stream until it is corrected. Sprintctl 0.35.0 refuses
+  a malformed `acceptance_contract.write_scope`, and submitted evidence of the
+  kind `historical-source/v1`.
+- **Do not declare a write scope on effect work yet.** It does not stop
+  anything: vuoro-reconciler's ordinary path does not check the scope and still
+  publishes the effect. Its protected path cannot process such an effect, because
+  the older basis operation refuses it, as do the older proposal exports.
+- New operations: `work.project.dep.add-v1`, `.remove-v1` and `.list-v1`
+  (dependencies between a project's repositories), `work.effect.basis-v2` and
+  `work.effect.export-proposal-v4`.
+- Changed payloads: next-work has `graph_ready`, `dispatch_admissible` and
+  reasons, and may report `waiting_on_other_repositories`;
+  `work.project.next-work-explain` returns explanations under `next_work` and
+  counts under `summary`; next-action kinds gain `document-ready-item`, and
+  `triage-unreserved-active-item` is now `resume-unreserved-active-item`. An
+  item held only by another repository is `blocked` with an empty `blocked_by`
+  in `work.public.item-v1`. Work archives report
+  `omitted_project_dependencies`, and completion assessment may report
+  `remote_blocker_count`.
+- Workspace search returns `anchor` on each hit, `artifacts_without_text` and
+  `texts_partly_indexed`; a repository relation accepts an optional `section`.
+- An unreachable audit database is now 503 `audit-database-unavailable`; nothing
+  happened and the call may be retried.
+- The service can serve a strict transport under `/api/strict/v1`, on which
+  every invocation names the exact catalog revision. It is off unless
+  `VUORO_STRICT_TRANSPORT_ENABLED=true`. `/v1` is unchanged. See
+  `docs/architecture/strict-transport.md`.
+- The budget variant can serve the Work owner proof of vuoro-budget 0.1.2. It is
+  off unless `VUORO_BUDGET_DISPATCH_WORK_PROOF_ENABLED=true`, which also requires
+  the budget dispatch identity to be enabled.
+- Database connection errors and command-line usage errors use fixed text.
+- The catalog has 166 operations on schema 35 and 169 once the service has been
+  restarted on 38. Its revision changes both times. After each change a client
+  that holds the previous catalog gets `stale-catalog` and must rediscover.
 
 ## vuoro-workspace 0.1.4
 

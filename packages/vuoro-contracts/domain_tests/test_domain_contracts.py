@@ -293,7 +293,7 @@ def test_run_owner_record_digest_is_unchanged(owner):
 
 CODE = re.compile(r"[a-z][a-z0-9]*(?:[-_][a-z0-9]+)+")
 RAISERS = re.compile(r"(?:Rejection|Rejected|RejectedCommand|RejectedError|Refused|Refusal|EvaluationError"
-                     r"|AssessmentError|WorkspaceError|^_?refuse|^_?reject|^_error)$")
+                     r"|AssessmentError|WorkspaceError|ProjectDependencyError|^_?refuse|^_?reject|^_error)$")
 # Codes that stay in a local journal, a stub or an experiment and are never served.
 LOCAL = re.compile(r"_intake\.py$|/ops/|_experiment\.py$|/lifecycle\.py$")
 

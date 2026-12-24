@@ -1,4 +1,4 @@
-"""Published schema29 -> schema35 owner migration; disposable roles only."""
+"""Published schema29 -> schema38 owner migration; disposable roles only."""
 
 from __future__ import annotations
 
@@ -121,6 +121,7 @@ def _rows_and_acls(url):
                 "operator_request_delivery_key",
                 "agent_capability_revision",
                 "work_archive_restore",
+                "project_dep",
             ):
                 continue
             data = conn.execute(
@@ -147,7 +148,7 @@ def _rows_and_acls(url):
         }
 
 
-def test_published_29_to_35_explicit_migration_preserves_rows_and_acls():
+def test_published_29_to_38_explicit_migration_preserves_rows_and_acls():
     names = (
         "VUORO_SCHEMA34_MIGRATION_DSN",
         "VUORO_SCHEMA34_RUNTIME_DSN",
@@ -181,14 +182,14 @@ def test_published_29_to_35_explicit_migration_preserves_rows_and_acls():
     import sprintctl
 
     assert Path(sprintctl.__file__).resolve().is_relative_to(Path(new_prefix).resolve())
-    assert sprintctl.__version__ == "0.34.0"
+    assert sprintctl.__version__ == "0.35.0"
     from sprintctl import pg_migrations
 
     assert (
         pg_migrations.MINIMUM_SCHEMA_VERSION,
         pg_migrations.CURRENT_SCHEMA_VERSION,
         pg_migrations.MAXIMUM_SCHEMA_VERSION,
-    ) == (32, 35, 35)
+    ) == (32, 38, 38)
     old_identity = _run(
         [
             old_python,
@@ -282,26 +283,48 @@ def test_published_29_to_35_explicit_migration_preserves_rows_and_acls():
     )
     with psycopg.connect(migration) as conn:
         assert conn.execute("SELECT version FROM schema_version").fetchone()[0] == 31
-    migrated = cli(new_cli, "migrate", migration)
-    assert migrated.returncode == 0, migrated.stderr
-    result = json.loads(migrated.stdout)
-    assert (
-        result["from_version"] == 31
-        and result["to_version"] == 35
-        and result["applied_versions"] == [32, 33, 34, 35]
-    )
+    # A deployment pins the release before it migrates, so each schema from 35
+    # on is produced by its own migrations and has to be compatible there. The
+    # owner offers no migration that stops at 32 to 34. For these only the version
+    # marker is varied on the schema35 database, which is no claim that their
+    # historical migrations were run.
+    at = 31
+    for target, applied in ((35, [32, 33, 34, 35]), (36, [36]), (37, [37]), (38, [38])):
+        staged = _run(
+            [new_cli, "remote-schema", "migrate", "--url", migration,
+             "--target-version", str(target), "--json"]
+        )
+        assert staged.returncode == 0, staged.stderr
+        result = json.loads(staged.stdout)
+        assert (
+            result["from_version"] == at
+            and result["to_version"] == target
+            and result["applied_versions"] == applied
+        )
+        coordinate = cli(new_cli, "check", runtime)
+        assert coordinate.returncode == 0, coordinate.stdout
+        assert json.loads(coordinate.stdout)["compatible"] is True
+        at = target
+        if target == 35:
+            with psycopg.connect(migration, autocommit=True) as conn:
+                for version, compatible in ((31, False), (32, True), (33, True), (34, True), (35, True)):
+                    conn.execute("UPDATE schema_version SET version=%s", (version,))
+                    marked = cli(new_cli, "check", runtime)
+                    assert (marked.returncode == 0) is compatible, (version, marked.stdout)
+                    assert json.loads(marked.stdout)["compatible"] is compatible
     replay = cli(new_cli, "migrate", migration)
     assert (
         replay.returncode == 0 and json.loads(replay.stdout)["applied_versions"] == []
     )
     with psycopg.connect(runtime) as conn:
-        assert conn.execute("SELECT version FROM schema_version").fetchone()[0] == 35
+        assert conn.execute("SELECT version FROM schema_version").fetchone()[0] == 38
         for table in (
             "operator_request_recipient_binding",
             "operator_request_delivery",
             "operator_request_delivery_key",
             "agent_capability_revision",
             "work_archive_restore",
+            "project_dep",
         ):
             assert (
                 conn.execute("SELECT to_regclass(%s)", (f"work.{table}",)).fetchone()[0]
@@ -319,24 +342,17 @@ def test_published_29_to_35_explicit_migration_preserves_rows_and_acls():
     assert old.returncode != 0 and json.loads(old.stdout)["reason"] == "schema-too-new"
     current = cli(new_cli, "check", runtime)
     assert current.returncode == 0 and json.loads(current.stdout)["compatible"]
-    # The published CLI's numeric compatibility gate is checked at every boundary.
-    # Only the version marker is varied in this disposable migrated fixture; this
-    # is not a claim that schema32/33 were produced by their historical migrations.
+    # The numeric gate outside the supported range. Only the version marker is
+    # varied in this disposable fixture. Relabelling a schema38 database as an
+    # older one is refused as partial storage, so the range inside is above.
     with psycopg.connect(migration) as conn:
-        for version in (31, 32, 33, 34, 35, 36):
+        for version, reason in ((31, "schema-too-old"), (39, "schema-too-new")):
             conn.execute("UPDATE schema_version SET version=%s", (version,))
             conn.commit()
             boundary = cli(new_cli, "check", runtime)
-            payload = json.loads(boundary.stdout)
-            if version == 31:
-                assert (
-                    boundary.returncode != 0 and payload["reason"] == "schema-too-old"
-                )
-            elif version == 36:
-                assert boundary.returncode != 0 and payload["reason"] == "schema-too-new"
-            else:
-                assert boundary.returncode == 0 and payload["compatible"] is True
-        conn.execute("UPDATE schema_version SET version=35")
+            assert boundary.returncode != 0
+            assert json.loads(boundary.stdout)["reason"] == reason
+        conn.execute("UPDATE schema_version SET version=38")
         conn.commit()
     with psycopg.connect(runtime) as conn:
         definitions = conn.execute(

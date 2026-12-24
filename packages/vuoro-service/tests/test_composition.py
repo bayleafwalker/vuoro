@@ -588,8 +588,8 @@ def test_checked_in_adapter_artifact_urls_are_source_named_or_exact_semver_relea
 
 
 @pytest.mark.parametrize("manifest_name", ["adapter-pins.json", "lane-adapter-pins.json", "budget-adapter-pins.json"])
-def test_checked_in_work_pin_is_the_schema35_release(manifest_name: str) -> None:
-    # Sprintctl 0.34.0 stops dependents of a withdrawn or rejected item while preserving Work35.
+def test_checked_in_work_pin_is_the_schema38_release(manifest_name: str) -> None:
+    # Sprintctl 0.35.0 adds dependencies between repositories and moves Work to schema 38.
     pin = CompositionManifest.load(ROOT / "composition" / manifest_name).pin("work")
     assert (
         pin.source_revision,
@@ -597,16 +597,16 @@ def test_checked_in_work_pin_is_the_schema35_release(manifest_name: str) -> None
         pin.api_version,
         pin.schema_version,
     ) == (
-        "2ee1ca2931f19b38fe536304cd578696417e868b",
-        "0.34.0",
+        "264c2a755fe7454aa8274938d1c0956fa452d2dc",
+        "0.35.0",
         "work-api/v1",
         "work-schema/v1",
     )
     assert pin.artifact_url.endswith(
-        "/v0.34.0/sprintctl-0.34.0-py3-none-any.whl"
+        "/v0.35.0/sprintctl-0.35.0-py3-none-any.whl"
     )
     assert pin.artifact_sha256 == (
-        "affc2c19c3ffc3195672c2e7aa3e308e814ac0ef463f2170d34956ffa8dbe2d0"
+        "6df067692b74ac5dd645b8d6adfa3ebac75599ccc225e1e3e548142e2ffd8edd"
     )
     assert [
         (item.lock_id, item.lock_kind, item.distribution, item.distribution_version)
@@ -630,11 +630,11 @@ def test_checked_in_knowledge_pin_is_vuoro_workspace_013_release() -> None:
         pin.artifact_sha256,
     ) == (
         "https://github.com/bayleafwalker/vuoro",
-        "b0a9fa5e5019cd75a92d6caf3ceef6980fbec079",
+        "0856ccce63561c2c1438a510cb4ffc66d8ae5c3a",
         "vuoro-workspace",
-        "0.1.3",
-        "https://github.com/bayleafwalker/vuoro/releases/download/vuoro-workspace-v0.1.3/vuoro_workspace-0.1.3-py3-none-any.whl",
-        "106f1a7423d8d8f7fa84fda1614082ca2909699e069dc80297da1263d2244787",
+        "0.1.4",
+        "https://github.com/bayleafwalker/vuoro/releases/download/vuoro-workspace-v0.1.4/vuoro_workspace-0.1.4-py3-none-any.whl",
+        "c805491fc9795ee27c1c535f15dba603d9fda2ae3e71d517cdd8706ac5c9c1c3",
     )
     assert (pin.adapter_module, pin.register, pin.api_version, pin.schema_version) == (
         "vuoro_workspace.vuoro_adapter",
@@ -645,7 +645,7 @@ def test_checked_in_knowledge_pin_is_vuoro_workspace_013_release() -> None:
     assert {dependency.lock_id for dependency in pin.dependencies} == {"vuoro-adapter-kit", "vuoro-schema-runtime"}
 
 
-def test_checked_in_audit_pin_is_auditctl_019_with_released_shared_dependencies() -> None:
+def test_checked_in_audit_pin_is_auditctl_031_with_released_shared_dependencies() -> None:
     manifest = CompositionManifest.load(ROOT / "composition" / "adapter-pins.json")
     pin = manifest.pin("audit")
     assert (
@@ -657,11 +657,11 @@ def test_checked_in_audit_pin_is_auditctl_019_with_released_shared_dependencies(
         pin.artifact_sha256,
     ) == (
         "https://github.com/bayleafwalker/auditctl",
-        "8fd32c1a1d75db055d09b00ee464874d402213ac",
+        "10e38f10def3bb3d7b77ad8d1b79123e20ed3d4f",
         "auditctl",
-        "0.1.9",
-        "https://github.com/bayleafwalker/auditctl/releases/download/auditctl-v0.1.9/auditctl-0.1.9-py3-none-any.whl",
-        "7efb9992bc23e1d2bd747dcb8204ff9452487e3bd6d1b43206ba4976f5a9c5cf",
+        "0.3.1",
+        "https://github.com/bayleafwalker/auditctl/releases/download/auditctl-v0.3.1/auditctl-0.3.1-py3-none-any.whl",
+        "e0c1329cdc5f5232f6ecd74b839037f22319c62dec55623c8f382f6b34615750",
     )
     assert (pin.adapter_module, pin.register, pin.api_version, pin.schema_version) == (
         "auditctl.vuoro_adapter",

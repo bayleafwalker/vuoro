@@ -47,18 +47,18 @@ def test_checked_in_budget_variant_extends_the_exact_default_composition():
     assert variant["release_locks"][-1] == {
         "lock_id": "budget-adapter", "lock_kind": "adapter",
         "source_repository": "https://github.com/bayleafwalker/vuoro",
-        "source_revision": "49eb9d5f15a2d94ab2b1e7efabb103cdd63a9ef1",
+        "source_revision": "39f48a132f528ca4c5d848b982661da5dd252d56",
         "artifact_url": (
             "https://github.com/bayleafwalker/vuoro/releases/download/"
-            "vuoro-budget-v0.1.1/vuoro_budget-0.1.1-py3-none-any.whl"
+            "vuoro-budget-v0.1.2/vuoro_budget-0.1.2-py3-none-any.whl"
         ),
-        "artifact_sha256": "8b22155bc55a3dc9be7c1e40030b94aec88584eca7df8a54c01c20dce04832d3",
-        "distribution": "vuoro-budget", "distribution_version": "0.1.1",
+        "artifact_sha256": "0a3ad84aec3a1c39ea73646e074ea6159ff835abd9053ff4a85da3b14bcc72ef",
+        "distribution": "vuoro-budget", "distribution_version": "0.1.2",
     }
     assert variant["runtime_descriptors"][-1] == dict(DESCRIPTOR, lock_id="budget-adapter")
     composition = CompositionManifest.load(variant_path)
     pin = composition.pin("budget")
-    assert pin.distribution_version == "0.1.1"
+    assert pin.distribution_version == "0.1.2"
     assert tuple(dep.distribution for dep in pin.dependencies) == ("vuoro-schema-runtime",)
     import runpy
     scripts = ROOT.parents[1] / "scripts"
@@ -157,6 +157,19 @@ def test_budget_dispatch_scope_verifier_comes_from_exact_installed_owner(tmp_pat
     monkeypatch.delattr(vuoro_adapter, "scope_document")
     with pytest.raises(CompositionError, match="owner scope verifier is unavailable"):
         _budget_dispatch_scope_verifier(pin)
+
+
+def test_the_work_proof_route_exists_only_with_its_authorizer():
+    from vuoro_service.app import ServiceSettings, create_app
+    from vuoro_service.budget_dispatch_identity import WORK_PROOF_PATH
+    from vuoro_service.identity import StaticBearerIdentityResolver
+
+    def paths(**extra):
+        app = create_app(settings=ServiceSettings(environment_name="test", compatibility_state="compatible"),
+                         registry=CatalogRegistry(), identity_resolver=StaticBearerIdentityResolver({}), **extra)
+        return {route.path for route in app.routes}
+
+    assert paths(budget_work_proof_authorizer=lambda context: {}) - paths() == {WORK_PROOF_PATH}
 
 
 def test_release_validators_accept_budget_only_from_an_explicit_manifest_descriptor(tmp_path):

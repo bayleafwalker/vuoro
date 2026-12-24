@@ -4,8 +4,8 @@
   "vuoro-service",
   "vuoro-client",
   "vuoro-workspace",
-  "sprintctl 0.34.0",
-  "auditctl 0.1.9"
+  "sprintctl 0.35.0",
+  "auditctl 0.3.1"
  ],
  "categories": {
   "validation": [
@@ -65,6 +65,7 @@
    "record-type-not-allowed",
    "ref-rejected",
    "repo-id-required",
+   "same-repository-dependency",
    "schema-validation-failed",
    "sprint-create-rejected",
    "sprint-kind-rejected",
@@ -153,6 +154,8 @@
    "lease-not-found",
    "maintenance-capability-not-found",
    "not-found",
+   "project-dependency-not-found",
+   "project-reference-unavailable",
    "proposal-export-unavailable",
    "release-not-found",
    "report-not-found",
@@ -179,11 +182,13 @@
    "delivery-refused",
    "dependant-already-withdrawn",
    "dependant-not-active",
+   "dependency-cycle",
    "effect-attempt-already-authorized",
    "effect-attempt-already-consumed",
    "effect-attempt-already-reported",
    "effect-attempt-integrity-refused",
    "effect-causal-commit-unbound",
+   "effect-causal-historical-evidence",
    "effect-causal-reserve-mismatch",
    "effect-causal-reserve-missing",
    "effect-invalid-transition",
@@ -209,6 +214,7 @@
    "message-id-conflict",
    "no-active-dependants",
    "not-accepted",
+   "project-dependencies-active",
    "proposal-verification-required",
    "request-freshness-unavailable",
    "request-id-conflict",
@@ -265,6 +271,7 @@
   ],
   "unavailable": [
    "adapter-result-invalid",
+   "audit-database-unavailable",
    "audit-schema-incompatible",
    "canonical-project-binding-invalid",
    "canonical-project-binding-required",
@@ -287,6 +294,7 @@
   ]
  },
  "effect_none": [
+  "audit-database-unavailable",
   "canonical-project-binding-invalid",
   "canonical-project-binding-required",
   "identity-replay-capacity",

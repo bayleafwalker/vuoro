@@ -28,9 +28,9 @@ _EXPECTED_ADAPTER_KIT = (
     "https://github.com/bayleafwalker/vuoro/releases/download/"
     "vuoro-adapter-kit-v0.2.2/vuoro_adapter_kit-0.2.2-py3-none-any.whl"
 )
-_EXPECTED_WORK_OPERATION_COUNT = 135
+_EXPECTED_WORK_OPERATION_COUNT = 140
 _EXPECTED_WORK_METADATA_SHA256 = (
-    "73545f823fb29ac5a091a5ef8de22a164fc33c618eb008cc692074c796310180"
+    "ec440658d3d8060643df1dd8715d816213fe9450c9b2c83da2a5549c982bd3d1"
 )
 
 
@@ -189,11 +189,11 @@ async def _exercise() -> None:
         )
         # The production service seeds this from its read-only schema
         # handshake before registration. The disposable owner fixture is
-        # explicitly at the composition's schema 35 current schema.
+        # explicitly at the composition's schema 38 current schema.
         class SchemaQualifiedStore:
             def __init__(self, store):
                 self._store = store
-                self.remote_schema_version = 35
+                self.remote_schema_version = 38
 
             def __getattr__(self, name):
                 return getattr(self._store, name)

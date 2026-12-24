@@ -147,9 +147,9 @@ selects the released `vuoro-budget` adapter and exact companion dependency locks
 The canonical `adapter-pins.json` remains the three-domain default. The separate
 `packages/vuoro-service/composition/budget-adapter-pins.json` variant adds exactly
 one released owner lock and descriptor to that same closure. It pins the
-published [vuoro-budget 0.1.1 wheel](https://github.com/bayleafwalker/vuoro/releases/tag/vuoro-budget-v0.1.1),
-source commit `49eb9d5f15a2d94ab2b1e7efabb103cdd63a9ef1`, and SHA-256
-`8b22155bc55a3dc9be7c1e40030b94aec88584eca7df8a54c01c20dce04832d3`.
+published [vuoro-budget 0.1.2 wheel](https://github.com/bayleafwalker/vuoro/releases/tag/vuoro-budget-v0.1.2),
+source commit `39f48a132f528ca4c5d848b982661da5dd252d56`, and SHA-256
+`0a3ad84aec3a1c39ea73646e074ea6159ff835abd9053ff4a85da3b14bcc72ef`.
 The release asset digest matches the downloaded wheel and its verified
 repository attestation, bound to the release tag, exact source revision and canonical package-publish workflow. Runtime environment settings cannot add the domain. `packages/vuoro-budget/contracts` defines its generated owner
 operation schema and CI plus wheel release checks compile it with the pinned

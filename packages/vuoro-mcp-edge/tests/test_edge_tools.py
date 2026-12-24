@@ -83,6 +83,19 @@ def test_blocked_item_is_absent_from_list_but_describe_shows_it_blocked(keys, fr
     assert item["blocked_by"] == [1]
 
 
+def test_an_item_held_only_by_another_repository_has_no_blocked_by(keys, fresh_auth) -> None:
+    # Sprintctl 0.35.0 counts a remote blocker in blocked and never names it.
+    record = {**item_record(7), "blocked": True}
+    shell = FakeShell(accepted(item_result(record), "work.public.item-v1"))
+    client = edge_client(keys[0], shell)
+    described = client.post(
+        MCP_PATH, headers=fresh_auth(), json=call("describe_work", {"work_id": 7})
+    ).json()["result"]
+    assert described["isError"] is False
+    item = described["structuredContent"]["item"]
+    assert (item["blocked"], item["blocked_by"]) == (True, [])
+
+
 def test_an_empty_list_is_a_success_meaning_no_ready_work(keys, auth) -> None:
     _, result = _call(keys, auth, FakeShell(accepted(list_result())), "list_ready_work")
     assert result["isError"] is False
