@@ -8,6 +8,9 @@ nearest configuration is required for path-independent results.
 from __future__ import annotations
 
 import argparse
+import difflib
+import json
+import sys
 from hashlib import sha256
 import os
 from pathlib import Path
@@ -20,6 +23,27 @@ ROOT = Path(__file__).resolve().parents[2]
 SOURCE = ROOT / "packages/vuoro-budget/contracts"
 OUTPUT = ROOT / "packages/vuoro-budget/generated"
 RUFF_CONFIG = b'target-version = "py312"\nline-length = 88\n'
+
+
+def report_drift(expected: Path, candidate: Path, old: dict | None, new: dict) -> None:
+    """Report bounded generated-file provenance and hashes, while failing closed."""
+    old = old or {}
+    changed = sorted(name for name in old.keys() | new.keys() if old.get(name) != new.get(name))
+    print(f"budget artifact drift: expected {len(old)} files, generated {len(new)}; {len(changed)} changed", file=sys.stderr)
+    for label, root in (("expected", expected), ("generated", candidate)):
+        manifest = root / "operation-manifest.json"
+        if manifest.is_file():
+            value = json.loads(manifest.read_bytes())
+            print(f"{label} provenance: {json.dumps(value['provenance'], sort_keys=True)}", file=sys.stderr)
+    for name in changed[:80]:
+        print(f"{name}: expected={old.get(name, 'missing')} generated={new.get(name, 'missing')}", file=sys.stderr)
+    python_changes = [name for name in changed if name.startswith("clients/python/") and name.endswith(".py")
+                      and name in old and name in new]
+    for name in python_changes[:2]:
+        before = (expected / name).read_text().splitlines()
+        after = (candidate / name).read_text().splitlines()
+        print("\n".join(list(difflib.unified_diff(before, after, fromfile=name, tofile="generated/" + name))[:40]),
+              file=sys.stderr)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -55,6 +79,7 @@ def main(argv: list[str] | None = None) -> int:
         if actual == existing:
             return 0
         if not args.write:
+            report_drift(output, candidate, existing, actual)
             raise ContractError("integrity")
         if existing is not None:
             backup = stage / "previous"
