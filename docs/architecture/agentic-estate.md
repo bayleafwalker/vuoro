@@ -93,7 +93,7 @@ flowchart TB
   WS -->|"file - daily tar"| AR
   WS -->|"file - btrfs snapshot"| SN
   DB -->|"nftables allowlist"| EG
-  EG -->|"HTTPS 192.168.20.219"| FG
+  EG -->|"HTTPS"| FG
   CB -->|"mTLS - lease metadata only"| CC
   CB -->|"repository-narrow token mint"| FG
   SO -->|"file - age keys"| WS
@@ -235,22 +235,22 @@ survey-execution-layer.md:61,107).
 ```mermaid
 flowchart LR
   subgraph WSH["workstation"]
-    BL["bayleaf - LAN, cluster, Talos, TrueNAS, forges, WAN"]
+    BL["bayleaf - operator"]
     KR["system keyring - GitHub token"]
     AGE["sops age keys.txt"]
   end
-  subgraph DBH["devbox-vm 192.168.20.108"]
+  subgraph DBH["devbox-vm"]
     DEV["dev"]
     AGT["agent - credential-poor, not in wheel"]
     AGW["agentworker - workspace write only"]
     NFT["nftables agent-egress default deny"]
   end
-  subgraph INF["infra 192.168.20.109"]
+  subgraph INF["infra"]
     IDEV["dev - talosctl, no agent tooling"]
   end
   subgraph FORGE["Forges"]
-    FJW["git.apps.kotona.app .219 - web and API"]
-    FJS["forgejo-ssh.apps.kotona.app 2222 at .218 - git only"]
+    FJW["git.apps.kotona.app - web and API"]
+    FJS["forgejo-ssh.apps.kotona.app 2222 - git only"]
     GH["GitHub"]
   end
   subgraph BRK["cred-broker"]
@@ -260,10 +260,10 @@ flowchart LR
   DEV --> NFT
   AGT --> NFT
   AGW --> NFT
-  NFT -->|"HTTPS .219"| FJW
-  NFT -->|"postgres .220"| PG1["sprintctl-pg"]
-  NFT -->|"postgres .215"| PG2["actionq-pg"]
-  NFT -->|"DNS 192.168.20.1 only"| DNS["pinned resolver"]
+  NFT -->|"HTTPS"| FJW
+  NFT -->|"postgres"| PG1["sprintctl-pg"]
+  NFT -->|"postgres"| PG2["actionq-pg"]
+  NFT -->|"DNS to one resolver only"| DNS["pinned resolver"]
   NFT -.->|"log agent-egress-deny then drop"| RFC["other RFC1918, link-local, CGNAT"]
   BL -->|"ssh devbox-agent"| AGT
   BL -->|"ssh"| IDEV
@@ -281,9 +281,9 @@ flowchart LR
 
 | Host | Identities | Reach | Nix entry |
 |---|---|---|---|
-| workstation | `bayleaf` | LAN, cluster, Talos, TrueNAS, forges, WAN | `gitops-nixos/hosts/workstation/default.nix` |
-| devbox-vm `192.168.20.108` | `dev`, `agent`, `agentworker` | egress default-deny plus three LAN /32s | `gitops-nixos/hosts/devbox/default.nix` |
-| infra `192.168.20.109` | `dev` | Talos API, gitops maintenance, **no agent tooling** | `gitops-nixos/hosts/infra/default.nix` |
+| workstation | `bayleaf` | full operator access | `gitops-nixos/hosts/workstation/default.nix` |
+| devbox-vm | `dev`, `agent`, `agentworker` | egress default-deny with a short allowlist | `gitops-nixos/hosts/devbox/default.nix` |
+| infra | `dev` | cluster and gitops maintenance, **no agent tooling** | `gitops-nixos/hosts/infra/default.nix` |
 | legacy pod `vscode-shell-…` | `dev` | in-cluster, all cluster tools | appservice `clusters/main/kubernetes/apps/vscode-shell` |
 
 (survey-execution-layer.md:5-10.) `/projects/dev` is a *different* filesystem per environment:
@@ -295,13 +295,13 @@ Detection is `$USER` = `agent` on devbox-vm and `dev` in the pod, with
 
 ### 5.2 Egress allowlist
 
-`modules/system/agent-egress.nix` calls itself *the host-level backstop that removes lateral LAN
-reach — Talos API, TrueNAS, OPNsense UI — even if the perimeter rule set regresses*. Rules accept
+`modules/system/agent-egress.nix` describes itself as the host-level backstop that removes lateral LAN
+reach to management interfaces — even if the perimeter rule set regresses. Rules accept
 loopback, established and DHCP; allow DNS only to `dns_allow` and drop 53/853 otherwise; accept
 `lan_allow`; then `log prefix "agent-egress-deny" counter drop` for all other RFC1918, link-local
 and CGNAT, accepting WAN so OPNsense decides. The devbox instance
-(`hosts/devbox/default.nix:125-138`) pins DNS to `192.168.20.1` and allows exactly three
-destinations: `.219` Forgejo, `.220` sprintctl-pg, `.215` actionq-pg. Reinforced by IPv6 RA off,
+(`hosts/devbox/default.nix:125-138`) pins DNS to one resolver and allows only the few
+internal services that agents need. Reinforced by IPv6 RA off,
 resolved fallbacks cleared, TCP 22 only, key-only sshd (survey-execution-layer.md:75).
 
 ### 5.3 Sandbox escalation contract
@@ -329,8 +329,8 @@ in the system profile because `ff-merge-pr.sh` does a bare `command -v`; **[obs]
 
 ### 5.5 Forge endpoints
 
-`https://git.apps.kotona.app` (192.168.20.219, Forgejo 16.0.3) serves web and API;
-`forgejo-ssh.apps.kotona.app:2222` (192.168.20.218) is Git-over-SSH **only**; there is no
+`https://git.apps.kotona.app` (Forgejo 16.0.3) serves web and API;
+`forgejo-ssh.apps.kotona.app:2222` is Git-over-SSH **only**; there is no
 `forgejo.apps.kotona.app`. Private repos answer unauthenticated calls with *The target couldn't
 be found* — a 401 wearing a 404's clothes. `fj` needs `-H git.apps.kotona.app` and `EDITOR`; `fj
 pr search` returns 410 Gone; fast-forward-only merges need the REST API with
@@ -456,17 +456,16 @@ repository that must change; fix shape is the smallest correct change, not a sch
 
 | # | Gap | Evidence | Owner | Fix shape |
 |---|---|---|---|---|
-| 1 | Deny-capable guards are registered only in the **untracked** workstation `settings.local.json` and are absent from the devbox agent settings. A new host or fresh clone gets telemetry and snip, not the guards. | survey-execution-layer.md:109 | `/projects/dev` + gitops-nixos | promote `secret-read-guard.sh`, `forge-sandbox-guard.sh`, `gate-check.sh` into the tracked project `settings.json`, and into `hybrid-dispatch/claude-settings.json` if the containment argument permits |
-| 2 | `AGENTS.md:45` gives actionq-pg as `192.168.20.216`; `hosts/devbox/default.nix:137` allowlists `192.168.20.215`. The nftables set is authoritative for reach. | survey-execution-layer.md:111 | `/projects/dev/AGENTS.md` | correct AGENTS.md to `.215` |
-| 3 | ActionQ's execution plane, decided deleted 2026-08-20, is still on disk: `application_enqueue`, `application_claim`, `application_dispatch`, `managed_dispatch`, `runner_auth`. | survey-control-plane.md:49,161 | actionq | execute `docs/plans/2026-08-20-execution-plane-deletion-order.md` |
-| 4 | The served audit substrate holds **zero rows** — the CLI has no submit path. | survey-execution-layer.md:93; survey-control-plane.md:163 | auditctl | add a submit client, or record the served substrate as spec-only |
-| 5 | `session-costs.jsonl` has **two writers**, the workstation hook and the devbox `hybrid-dispatch/claude-settings.json`, and history carries no `host` field, so per-host cost is unrecoverable. | survey-control-plane.md:104,163 | agentops + gitops-nixos | the field exists in the current schema; backfill is impossible, so record the cut-over date |
-| 6 | agentops skills fan-out is broken: vuoro and sprintctl drifted; actionq, auditctl and kctl have no `.agents/skills` at all. | register:203-208, via survey-control-plane.md:102 | agentops | re-run `sync_skills.py` and gate it |
-| 7 | Harness audit hooks write `.auditctl/` and `_artifacts/` **inside the repo under test**, so a handoff whose repo is the successor's cwd cannot validate — the state digest moves under it. | survey-execution-layer.md:107 | agentops | resolve the artifacts root outside the repo under test, or exclude hook-written paths from the digest |
-| 8 | Stale `_projects` member worktrees still contain `outctl`: both `vuoro-dispatch-ready` and `vuoro-outctl-ready` are 8-member and predate outctl's removal from `agentops/project.toml`, now 7, and `vuoro-outctl-ready`'s `project.context.json` points at a vanished `/tmp/outctl-materialize/...` path. | survey-control-plane.md:113-115 | agentops | re-materialize both folders, or retire `vuoro-outctl-ready` |
-| 9 | The register lists vuoro-cloud as `hold`; it is not paused — HEAD `f6d2c42` dated 2026-09-12, heavy activity — though its waking condition, emitting a Sprintctl `served_profile`, is genuinely still unmet. | survey-control-plane.md:33,159 | vuoro `disposition-register.yaml` | correct the status or restate the gate; only the owner may release a `hold` |
-| 10 | `portable-execution.md:3-13` self-declares superseded as a plan on 2026-08-20, deferring to `docs/plans/2026-08-20-execution-federation-alignment.md`, yet remains live vocabulary and is still cited from README:87. | survey-control-plane.md:23,161 | vuoro | this record supersedes its `:21` ownership block; the rest stays as historical vocabulary with its banner intact |
-| 11 | `hcloud` appears in the sandbox escalation list at `AGENTS.md:110` but is **not on the workstation PATH**. | survey-execution-layer.md:69,113 | `/projects/dev/AGENTS.md` | install it or drop it; an escalation rule for an absent binary is dead text |
+| 1 | `AGENTS.md:45` and `hosts/devbox/default.nix:137` give different actionq-pg addresses. The nftables set is authoritative for reach. | survey-execution-layer.md:111 | `/projects/dev/AGENTS.md` | correct the address in AGENTS.md |
+| 2 | ActionQ's execution plane, decided deleted 2026-08-20, is still on disk: `application_enqueue`, `application_claim`, `application_dispatch`, `managed_dispatch`, `runner_auth`. | survey-control-plane.md:49,161 | actionq | execute `docs/plans/2026-08-20-execution-plane-deletion-order.md` |
+| 3 | The served audit substrate holds **zero rows** — the CLI has no submit path. | survey-execution-layer.md:93; survey-control-plane.md:163 | auditctl | add a submit client, or record the served substrate as spec-only |
+| 4 | `session-costs.jsonl` has **two writers**, the workstation hook and the devbox `hybrid-dispatch/claude-settings.json`, and history carries no `host` field, so per-host cost is unrecoverable. | survey-control-plane.md:104,163 | agentops + gitops-nixos | the field exists in the current schema; backfill is impossible, so record the cut-over date |
+| 5 | agentops skills fan-out is broken: vuoro and sprintctl drifted; actionq, auditctl and kctl have no `.agents/skills` at all. | register:203-208, via survey-control-plane.md:102 | agentops | re-run `sync_skills.py` and gate it |
+| 6 | Harness audit hooks write `.auditctl/` and `_artifacts/` **inside the repo under test**, so a handoff whose repo is the successor's cwd cannot validate — the state digest moves under it. | survey-execution-layer.md:107 | agentops | resolve the artifacts root outside the repo under test, or exclude hook-written paths from the digest |
+| 7 | Stale `_projects` member worktrees still contain `outctl`: both `vuoro-dispatch-ready` and `vuoro-outctl-ready` are 8-member and predate outctl's removal from `agentops/project.toml`, now 7, and `vuoro-outctl-ready`'s `project.context.json` points at a vanished `/tmp/outctl-materialize/...` path. | survey-control-plane.md:113-115 | agentops | re-materialize both folders, or retire `vuoro-outctl-ready` |
+| 8 | The register lists vuoro-cloud as `hold`; it is not paused — HEAD `f6d2c42` dated 2026-09-12, heavy activity — though its waking condition, emitting a Sprintctl `served_profile`, is genuinely still unmet. | survey-control-plane.md:33,159 | vuoro `disposition-register.yaml` | correct the status or restate the gate; only the owner may release a `hold` |
+| 9 | `portable-execution.md:3-13` self-declares superseded as a plan on 2026-08-20, deferring to `docs/plans/2026-08-20-execution-federation-alignment.md`, yet remains live vocabulary and is still cited from README:87. | survey-control-plane.md:23,161 | vuoro | this record supersedes its `:21` ownership block; the rest stays as historical vocabulary with its banner intact |
+| 10 | `hcloud` appears in the sandbox escalation list at `AGENTS.md:110` but is **not on the workstation PATH**. | survey-execution-layer.md:69,113 | `/projects/dev/AGENTS.md` | install it or drop it; an escalation rule for an absent binary is dead text |
 
 Recorded without an action: auditctl's `record_class` and `stream_class` landed **after** the
 register was written, and sprintctl's checked-in root `handoff*.json` files are pre-0.3.0 and do
