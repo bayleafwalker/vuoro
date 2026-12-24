@@ -1,3 +1,4 @@
+// Budget SDK Ruff configuration sha256: 284503cd777290507a2fb18b6437f35bc43c2cfb5005293de27edbf29e1740b8
 import "@typespec/http";
 import "@typespec/json-schema";
 import "@vuoro/contracts";

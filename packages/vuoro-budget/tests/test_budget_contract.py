@@ -114,7 +114,7 @@ def test_generated_operation_manifest_and_schema_require_reviewed_digests(monkey
     with pytest.raises(RuntimeError, match="manifest digest"):
         adapter._generated_contract_schemas()
     monkeypatch.setattr(adapter, "_BUDGET_MANIFEST_SHA256",
-                        "88912a98b935595c01804bb3bafb1e6b8cac35a3f84bb01fcee840e9797f6e61")
+                        "a0d90463745f20210b31abdaa1a2927ccab3466c79cbf284cbdfb4528f044a19")
     monkeypatch.setattr(adapter, "_BUDGET_SCHEMA_SHA256", "0" * 64)
     with pytest.raises(RuntimeError, match="schema digest"):
         adapter._generated_contract_schemas()

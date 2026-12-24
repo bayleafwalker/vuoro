@@ -73,6 +73,24 @@ jobs:
           test "$(.venv/bin/python --version)" = "Python 3.13.16"
       - name: Verify locked source and wheel declaration inventory
         run: .venv/bin/python -m pytest -q tests/test_generation_supply_inventory.py tests/test_generation_wheel_licences.py
+      - name: Check committed budget contract with the pinned compiler
+        shell: bash
+        run: |
+          set -euo pipefail
+          node_bin="$(nix develop ./tools/contracts/toolchain --command bash -euc 'command -v node')"
+          test "$("$node_bin" --version)" = "v24.21.0"
+          export VUORO_CONTRACT_NODE="$node_bin"
+          export VUORO_CONTRACT_PYTHON="${GITHUB_WORKSPACE}/tools/contracts/.venv/bin/python"
+          export PYTHONPATH="${GITHUB_WORKSPACE}/packages/vuoro-contracts/src"
+          export PYTHONDONTWRITEBYTECODE=1
+          # Verify every committed byte and an independent output under a
+          # conflicting parent formatter configuration.
+          git diff --exit-code HEAD -- packages/vuoro-budget/contracts packages/vuoro-budget/generated
+          .venv/bin/python scripts/contracts/generate_budget.py --check
+          independent="$(mktemp -d "$RUNNER_TEMP/budget-contract-independent.XXXXXX")"
+          printf 'target-version = "py310"\nline-length = 50\n[lint]\nselect = ["ALL"]\n' > "$independent/ruff.toml"
+          cp -a packages/vuoro-budget/generated "$independent/generated"
+          .venv/bin/python scripts/contracts/generate_budget.py --output "$independent/generated" --check
       - name: Run exact production compiler and SDK contract gates
         shell: bash
         run: |
@@ -201,10 +219,6 @@ jobs:
           export VUORO_CONTRACT_NODE="$node_bin"
           export VUORO_CONTRACT_PYTHON="${GITHUB_WORKSPACE}/tools/contracts/.venv/bin/python"
           export PYTHONPATH="${GITHUB_WORKSPACE}/packages/vuoro-contracts/src"
-          .venv/bin/python scripts/contracts/generate.py \
-            --source packages/vuoro-budget/contracts \
-            --output packages/vuoro-budget/generated \
-            --contract-id 'vuoro-budget/commitment/v1'
           first="$RUNNER_TEMP/contract-probe-v1"
           second="$RUNNER_TEMP/contract-probe-v2"
           .venv/bin/python scripts/contracts/generate.py \
