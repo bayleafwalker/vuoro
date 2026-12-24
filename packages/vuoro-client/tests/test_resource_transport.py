@@ -463,3 +463,41 @@ def test_real_transport_overall_timeout_calls_only_catalog_snapshot_and_changes(
     asyncio.run(run())
     assert operations == ["execution.action.get", "execution.action.changes"]
     assert not any("cancel" in operation or "enqueue" in operation for operation in operations)
+
+
+@pytest.mark.parametrize("fault", ["connection", "cursor_expired"])
+def test_wait_pauses_longer_while_the_service_keeps_failing(fault):
+    attempts = 0
+    def handler(request):
+        nonlocal attempts
+        if request.url.path == "/api/catalog/v1": return httpx.Response(200, json=CATALOG)
+        payload = __import__("json").loads(request.content)
+        if payload["operation"].endswith(".get"):
+            return httpx.Response(200, json={"status": "accepted", "result": {
+                "schema_version": "resource-snapshot/v1", "reference": "ref", "revision": "r", "cursor": "c1",
+                "terminal": False, "state": {}}})
+        attempts += 1
+        if fault == "connection": raise httpx.ConnectError("down")
+        return httpx.Response(409, json={"status": "rejected", "error": {"code": "cursor_expired", "message": "gone"}})
+    async def run():
+        async with AsyncVuoroClient(_profile(), lambda _: "credential", transport=httpx.MockTransport(handler)) as client:
+            with pytest.raises(TimeoutError):
+                await client.wait("execution.action", "ref", timeout=1)
+    asyncio.run(run())
+    # Pauses of at least 0.1, 0.2 and 0.4 s, then one of 0.8 s that the timeout cuts short.
+    assert 3 <= attempts <= 6
+
+
+@pytest.mark.parametrize("wait_seconds,read", [(0, 5.0), (30, 40.0)])
+def test_a_long_poll_is_read_for_longer_than_it_may_stay_quiet(wait_seconds, read):
+    timeouts = []
+    def handler(request):
+        if request.url.path == "/api/catalog/v1": return httpx.Response(200, json=CATALOG)
+        timeouts.append(request.extensions["timeout"])
+        return httpx.Response(200, json={"status": "accepted", "result": {
+            "schema_version": "resource-changes/v1", "reference": "ref", "next_cursor": "c2", "events": []}})
+    async def run():
+        async with AsyncVuoroClient(_profile(), lambda _: "credential", transport=httpx.MockTransport(handler)) as client:
+            await client.changes("execution.action", "ref", "c1", wait_seconds=wait_seconds)
+    asyncio.run(run())
+    assert timeouts == [{"connect": 5.0, "read": read, "write": 5.0, "pool": 5.0}]
