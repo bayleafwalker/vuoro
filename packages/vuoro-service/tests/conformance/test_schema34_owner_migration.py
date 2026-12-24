@@ -283,10 +283,13 @@ def test_published_29_to_38_explicit_migration_preserves_rows_and_acls():
     )
     with psycopg.connect(migration) as conn:
         assert conn.execute("SELECT version FROM schema_version").fetchone()[0] == 31
-    # Each supported schema is produced by its own migrations and is compatible
-    # there: a deployment pins the release before it migrates.
+    # A deployment pins the release before it migrates, so each schema from 35
+    # on is produced by its own migrations and has to be compatible there. The
+    # owner offers no migration that stops at 32 to 34. For these only the version
+    # marker is varied on the schema35 database, which is no claim that their
+    # historical migrations were run.
     at = 31
-    for target, applied in ((version, [version]) for version in range(32, 39)):
+    for target, applied in ((35, [32, 33, 34, 35]), (36, [36]), (37, [37]), (38, [38])):
         staged = _run(
             [new_cli, "remote-schema", "migrate", "--url", migration,
              "--target-version", str(target), "--json"]
@@ -302,6 +305,13 @@ def test_published_29_to_38_explicit_migration_preserves_rows_and_acls():
         assert coordinate.returncode == 0, coordinate.stdout
         assert json.loads(coordinate.stdout)["compatible"] is True
         at = target
+        if target == 35:
+            with psycopg.connect(migration, autocommit=True) as conn:
+                for version, compatible in ((31, False), (32, True), (33, True), (34, True), (35, True)):
+                    conn.execute("UPDATE schema_version SET version=%s", (version,))
+                    marked = cli(new_cli, "check", runtime)
+                    assert (marked.returncode == 0) is compatible, (version, marked.stdout)
+                    assert json.loads(marked.stdout)["compatible"] is compatible
     replay = cli(new_cli, "migrate", migration)
     assert (
         replay.returncode == 0 and json.loads(replay.stdout)["applied_versions"] == []
