@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "exchange.schema.json",
+  "title": "One recorded request and result, kept with its owner",
+  "$comment": "Holds original private bytes. Only the redacted view may leave the owner.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "traceId", "contractId", "contractVersion", "integritySha256", "operation", "parameters", "requestBase64", "response", "evidence"],
+  "properties": {
+    "schemaVersion": {"const": "vuoro-contract-exchange/v1"},
+    "traceId": {"description": "W3C trace-id, not all zero.", "type": "string", "pattern": "^(?!0{32})[0-9a-f]{32}$"},
+    "contractId": {"type": "string", "minLength": 1},
+    "contractVersion": {"type": "string", "minLength": 1},
+    "integritySha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "operation": {"type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"},
+    "parameters": {"type": "object"},
+    "requestBase64": {"description": "Original request body bytes; null when absent.", "type": ["string", "null"]},
+    "response": {
+      "description": "Null when no response arrived; the effect is then unknown.",
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "required": ["status", "bodyBase64"],
+      "properties": {
+        "status": {"type": "integer", "minimum": 100, "maximum": 599},
+        "bodyBase64": {"type": ["string", "null"]}
+      }
+    },
+    "evidence": {
+      "type": "array",
+      "maxItems": 64,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["kind", "sha256"],
+        "properties": {
+          "kind": {"type": "string", "pattern": "^[a-z][a-z0-9-]{0,63}$"},
+          "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+        }
+      }
+    }
+  }
+}

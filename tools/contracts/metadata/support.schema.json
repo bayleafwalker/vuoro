@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "support.schema.json",
+  "title": "Declared N/N-1 support matrix for one owner's contracts",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "releases", "retired"],
+  "properties": {
+    "schemaVersion": {"const": "vuoro-contract-support/v1"},
+    "releases": {
+      "type": "array",
+      "maxItems": 64,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["contractId", "contractVersion", "integritySha256", "bundle", "status"],
+        "properties": {
+          "contractId": {"type": "string", "minLength": 1},
+          "contractVersion": {"type": "string", "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$"},
+          "integritySha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+          "bundle": {"description": "Retained generated tree, relative to this file.", "type": "string", "minLength": 1},
+          "status": {"description": "A retired release is no longer served, but its names stay reserved.", "enum": ["supported", "retired"]}
+        }
+      }
+    },
+    "retired": {
+      "description": "Names removed from a contract ID, spelled as the checker prints them.",
+      "type": "object",
+      "additionalProperties": {"type": "array", "uniqueItems": true, "items": {"type": "string", "minLength": 1}}
+    }
+  }
+}
