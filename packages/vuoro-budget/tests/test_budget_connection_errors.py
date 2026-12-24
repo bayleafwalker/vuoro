@@ -87,7 +87,7 @@ def application(dsn):
 def status(app):
     context = SimpleNamespace(repo_id="repo-1", identity=SimpleNamespace(
         workspace_id="w", principal_id="p", authorities=frozenset({AUTHORITIES["read"]})))
-    arguments = {"repo_id": "repo-1", "work_item_id": 7, "budget_id": "b"}
+    arguments = {"repo_id": "repo-1", "work_item_id": "7", "budget_id": "b"}
     return asyncio.run(app.invoke("status", arguments, context))
 
 
