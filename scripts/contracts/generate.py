@@ -1023,6 +1023,25 @@ def _snapshot_digest(snapshot:Path)->str:
     return h.hexdigest()
 
 
+def _locked_generator_packages(lock:Path)->bytes:
+    """The workspace lock's entries for the packages the generator runs with.
+
+    These are vuoro-contracts with everything it depends on, and packaging, which
+    build_python_sdk.py imports. The rest of the lock changes with every package
+    release and cannot affect its output.
+    """
+    packages=tomllib.loads(lock.read_text())["package"]
+    pending=["vuoro-contracts","packaging"];names=set()
+    while pending:
+        name=pending.pop()
+        if name in names:continue
+        names.add(name)
+        found=[package for package in packages if package["name"]==name]
+        if not found:_fail()
+        pending+=[dependency["name"] for package in found for dependency in package.get("dependencies",[])]
+    return _json_bytes([package for package in packages if package["name"] in names])
+
+
 def _toolchain_digest(tools:Path,root:Path,shared_snapshot:Path)->str:
     runtime=root/"packages/vuoro-contracts/src/vuoro_contracts"
     candidates = [
@@ -1032,7 +1051,6 @@ def _toolchain_digest(tools:Path,root:Path,shared_snapshot:Path)->str:
         tools / "FORMAT.md", tools / "metadata/mcp-toolset.schema.json",
         tools / "templates/QUALIFICATION.md", root / "scripts/contracts/generate.py",
         root / "scripts/contracts/build_python_sdk.py", root / "packages/vuoro-contracts/pyproject.toml",
-        root / "uv.lock",
     ]
     candidates += [p for p in (tools/"templates").rglob("*") if p.is_file()]
     candidates += [p for p in (tools/"python-templates").rglob("*") if p.is_file()]
@@ -1041,6 +1059,7 @@ def _toolchain_digest(tools:Path,root:Path,shared_snapshot:Path)->str:
     for p in sorted(candidates,key=lambda x:x.relative_to(root).as_posix()):
         if p.is_file():
             rel=p.relative_to(root).as_posix().encode();data=p.read_bytes();h.update(len(rel).to_bytes(4,"big"));h.update(rel);h.update(sha256(data).digest())
+    h.update(_locked_generator_packages(root/"uv.lock"))
     for p in sorted(shared_snapshot.rglob("*")):
         if p.is_symlink():_fail()
         if p.is_file():

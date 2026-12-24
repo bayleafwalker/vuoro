@@ -146,6 +146,7 @@ def disposable_project(tmp_path_factory):
         shutil.copytree(ROOT / name, root / name, ignore=shutil.ignore_patterns("node_modules", ".venv", "__pycache__", "*.pyc"))
     for name in ("node_modules", ".venv"):
         (root / "tools/contracts" / name).symlink_to(TOOLS / name, target_is_directory=True)
+    shutil.copy2(ROOT / "uv.lock", root / "uv.lock")
     generator = load_generator(root)
     output = root / "baseline"
     assert invoke(generator, output, root / "tools/contracts/fixtures/probe") == 0
