@@ -1,0 +1,18 @@
+{
+  "contractVersion": "1.0.0",
+  "exposures": {"put": "public"},
+  "byteBounds": {
+    "put": {
+      "requestMaxBytes": 4096,
+      "responseMaxBytes": {"200": 8192, "409": 1024}
+    }
+  },
+  "mcpTools": {
+    "put": {
+      "name": "edge_put",
+      "title": "Propose an edge record",
+      "description": "Qualification fixture for exact wire values.",
+      "intent": "proposal"
+    }
+  }
+}
