@@ -9,20 +9,42 @@ from vuoro_budget.vuoro_adapter import _generated_contract_schemas, catalog_oper
 def test_generated_operation_contract_is_the_catalog_boundary():
     requests, results = _generated_contract_schemas()
     operations = catalog_operation_specs()
-    assert len(operations) == 8
-    assert set(requests) == {"create", "setLimit", "reserve", "markDispatched", "markFinished", "cancel", "recordCost", "status"}
+    assert len(operations) == 9
+    assert set(requests) == {"create", "setLimit", "reserve", "markDispatched", "markFinished", "cancel", "recordCost", "status", "operationReceipt"}
     names = {operation["name"] for operation in operations}
     assert names == {
         "budget.commitment.create-v1", "budget.commitment.set-limit-v1", "budget.reservation.reserve-v1",
         "budget.reservation.mark-dispatched-v1", "budget.reservation.mark-finished-v1",
         "budget.reservation.cancel-v1", "budget.cost.record-cost-v1", "budget.commitment.status-v1",
+        "budget.reservation.operation-receipt-v1",
     }
     for operation in operations:
         suffix = operation["name"].rsplit(".", 1)[-1].removesuffix("-v1")
         key = {"set-limit": "setLimit", "mark-dispatched": "markDispatched", "mark-finished": "markFinished",
-               "record-cost": "recordCost"}.get(suffix, suffix)
+               "record-cost": "recordCost", "operation-receipt": "operationReceipt"}.get(suffix, suffix)
         assert operation["input_schema"] == requests[key]
         assert operation["result_schema"] == results[key]
+
+
+def test_receipt_wire_contract_is_closed_and_direct_key_is_exact():
+    requests, results = _generated_contract_schemas()
+    request = Draft202012Validator(requests["operationReceipt"])
+    valid = {"operation": "reserve", "operation_key": "dispatch_fixture_reserve", "budget_id": "bud-1",
+             "repo_id": "repo-1", "work_item_id": "9223372036854775807",
+             "run_id": "run_00000000000000000000000001", "attempt_id": "att_00000000000000000000000001"}
+    request.validate(valid)
+    request.validate({**valid, "operation": "mark-dispatched", "reservation_id": "rsv-1"})
+    for bad in ({**valid, "operation": "cancel"}, {**valid, "operation_key": "vk1:" + "a" * 64},
+                {**valid, "operation_key": "key with spaces"}, {**valid, "work_item_id": 7},
+                {**valid, "run_id": "claimed-run"}, {**valid, "unexpected": True}):
+        assert list(request.iter_errors(bad)), bad
+    response = Draft202012Validator(results["operationReceipt"])
+    confirmed = {"state": "confirmed", "operation": "reserve", "reservation_id": "rsv-1",
+                 "current_phase": "held", "cancel_requested": False}
+    response.validate(confirmed)
+    assert list(response.iter_errors({**confirmed, "state": "refused"}))
+    assert list(response.iter_errors({**confirmed, "current_phase": "unknown"}))
+    assert list(response.iter_errors({**confirmed, "request_digest": "private"}))
 
 
 def test_generated_vectors_cover_exact_decimals_closed_fields_and_results():
@@ -103,7 +125,8 @@ def test_generated_contract_sources_and_bundle_are_present():
     assert (output / "integrity.json").is_file()
     manifest = json.loads((output / "operation-manifest.json").read_bytes())
     assert manifest["contractId"] == "vuoro-budget/commitment/v1"
-    assert len(manifest["operations"]) == 8
+    assert len(manifest["operations"]) == 9
+    assert manifest["contractVersion"] == "1.1.0"
 
 
 def test_generated_operation_manifest_and_schema_require_reviewed_digests(monkeypatch):
@@ -114,7 +137,7 @@ def test_generated_operation_manifest_and_schema_require_reviewed_digests(monkey
     with pytest.raises(RuntimeError, match="manifest digest"):
         adapter._generated_contract_schemas()
     monkeypatch.setattr(adapter, "_BUDGET_MANIFEST_SHA256",
-                        "38c90007bb0689f5be425c8326b6c33aa3e9aa1b4810f79d73a646b12a06c20a")
+                        "177fa554d680ee35dd8961f8ee6d52d4207d3560f74b3f88bfcefaf6ecfa5162")
     monkeypatch.setattr(adapter, "_BUDGET_SCHEMA_SHA256", "0" * 64)
     with pytest.raises(RuntimeError, match="schema digest"):
         adapter._generated_contract_schemas()

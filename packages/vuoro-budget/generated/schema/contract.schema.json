@@ -510,6 +510,129 @@
                 "not": {}
             }
         },
+        "OperationReceiptInput": {
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "$id": "OperationReceiptInput.json",
+            "type": "object",
+            "properties": {
+                "operation": {
+                    "anyOf": [
+                        {
+                            "type": "string",
+                            "const": "reserve"
+                        },
+                        {
+                            "type": "string",
+                            "const": "mark-dispatched"
+                        }
+                    ]
+                },
+                "operation_key": {
+                    "$ref": "DirectOperationKey.json"
+                },
+                "budget_id": {
+                    "$ref": "NonemptyText.json"
+                },
+                "repo_id": {
+                    "$ref": "NonemptyText.json"
+                },
+                "work_item_id": {
+                    "$ref": "PositiveInt64Decimal.json"
+                },
+                "attempt_id": {
+                    "$ref": "AttemptId.json"
+                },
+                "run_id": {
+                    "$ref": "RunId.json"
+                },
+                "reservation_id": {
+                    "$ref": "NonemptyText.json"
+                }
+            },
+            "required": [
+                "operation",
+                "operation_key",
+                "budget_id",
+                "repo_id",
+                "work_item_id",
+                "attempt_id",
+                "run_id"
+            ],
+            "unevaluatedProperties": {
+                "not": {}
+            }
+        },
+        "DirectOperationKey": {
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "$id": "DirectOperationKey.json",
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 128,
+            "pattern": "^(?!vk1:)[A-Za-z0-9._:-]{8,128}$(?![\\s\\S])"
+        },
+        "OperationReceiptResult": {
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "$id": "OperationReceiptResult.json",
+            "type": "object",
+            "properties": {
+                "state": {
+                    "type": "string",
+                    "const": "confirmed"
+                },
+                "operation": {
+                    "anyOf": [
+                        {
+                            "type": "string",
+                            "const": "reserve"
+                        },
+                        {
+                            "type": "string",
+                            "const": "mark-dispatched"
+                        }
+                    ]
+                },
+                "reservation_id": {
+                    "$ref": "NonemptyText.json"
+                },
+                "current_phase": {
+                    "anyOf": [
+                        {
+                            "type": "string",
+                            "const": "held"
+                        },
+                        {
+                            "type": "string",
+                            "const": "dispatched"
+                        },
+                        {
+                            "type": "string",
+                            "const": "finished"
+                        },
+                        {
+                            "type": "string",
+                            "const": "released"
+                        },
+                        {
+                            "type": "string",
+                            "const": "expired"
+                        }
+                    ]
+                },
+                "cancel_requested": {
+                    "type": "boolean"
+                }
+            },
+            "required": [
+                "state",
+                "operation",
+                "reservation_id",
+                "current_phase",
+                "cancel_requested"
+            ],
+            "unevaluatedProperties": {
+                "not": {}
+            }
+        },
         "Commitment": {
             "$schema": "https://json-schema.org/draft/2020-12/schema",
             "$id": "Commitment.json",

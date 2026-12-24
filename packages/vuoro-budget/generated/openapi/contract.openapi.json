@@ -552,6 +552,84 @@
         }
       }
     },
+    "/budget/reservation/operation-receipt": {
+      "post": {
+        "operationId": "operationReceipt",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "The request has succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OperationReceiptResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The server could not understand the request due to invalid syntax.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResult"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Access is forbidden.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResult"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The server cannot find the requested resource.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResult"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The request conflicts with the current state of the server.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResult"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Client error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResult"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OperationReceiptInput"
+              }
+            }
+          }
+        }
+      }
+    },
     "/budget/reservation/reserve": {
       "post": {
         "operationId": "reserve",
@@ -1003,6 +1081,12 @@
         "type": "string",
         "pattern": "^[A-Z]{3}$(?![\\s\\S])"
       },
+      "DirectOperationKey": {
+        "type": "string",
+        "minLength": 8,
+        "maxLength": 128,
+        "pattern": "^(?!vk1:)[A-Za-z0-9._:-]{8,128}$(?![\\s\\S])"
+      },
       "ErrorResult": {
         "type": "object",
         "required": [
@@ -1074,6 +1158,95 @@
       "NonemptyText": {
         "type": "string",
         "minLength": 1
+      },
+      "OperationReceiptInput": {
+        "type": "object",
+        "required": [
+          "operation",
+          "operation_key",
+          "budget_id",
+          "repo_id",
+          "work_item_id",
+          "attempt_id",
+          "run_id"
+        ],
+        "properties": {
+          "operation": {
+            "type": "string",
+            "enum": [
+              "reserve",
+              "mark-dispatched"
+            ]
+          },
+          "operation_key": {
+            "$ref": "#/components/schemas/DirectOperationKey"
+          },
+          "budget_id": {
+            "$ref": "#/components/schemas/NonemptyText"
+          },
+          "repo_id": {
+            "$ref": "#/components/schemas/NonemptyText"
+          },
+          "work_item_id": {
+            "$ref": "#/components/schemas/PositiveInt64Decimal"
+          },
+          "attempt_id": {
+            "$ref": "#/components/schemas/AttemptId"
+          },
+          "run_id": {
+            "$ref": "#/components/schemas/RunId"
+          },
+          "reservation_id": {
+            "$ref": "#/components/schemas/NonemptyText"
+          }
+        },
+        "additionalProperties": {
+          "not": {}
+        }
+      },
+      "OperationReceiptResult": {
+        "type": "object",
+        "required": [
+          "state",
+          "operation",
+          "reservation_id",
+          "current_phase",
+          "cancel_requested"
+        ],
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": [
+              "confirmed"
+            ]
+          },
+          "operation": {
+            "type": "string",
+            "enum": [
+              "reserve",
+              "mark-dispatched"
+            ]
+          },
+          "reservation_id": {
+            "$ref": "#/components/schemas/NonemptyText"
+          },
+          "current_phase": {
+            "type": "string",
+            "enum": [
+              "held",
+              "dispatched",
+              "finished",
+              "released",
+              "expired"
+            ]
+          },
+          "cancel_requested": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": {
+          "not": {}
+        }
       },
       "PhaseResult": {
         "type": "object",

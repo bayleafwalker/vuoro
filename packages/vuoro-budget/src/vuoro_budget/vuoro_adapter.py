@@ -141,10 +141,11 @@ _OPERATION_METADATA = {
     "cancel": ("budget.reservation.cancel-v1", AUTHORITIES["reserve"], "write", "required"),
     "recordCost": ("budget.cost.record-cost-v1", AUTHORITIES["cost"], "write", "required"),
     "status": ("budget.commitment.status-v1", AUTHORITIES["read"], "read", "not-allowed"),
+    "operationReceipt": ("budget.reservation.operation-receipt-v1", AUTHORITIES["read"], "read", "not-allowed"),
 }
 _REPO = r"^[a-z0-9][a-z0-9._:/-]{0,511}$"
-_BUDGET_MANIFEST_SHA256 = "38c90007bb0689f5be425c8326b6c33aa3e9aa1b4810f79d73a646b12a06c20a"
-_BUDGET_SCHEMA_SHA256 = "0de457fd658a6c3492bb2438d4c70ce18e3a1dc614ebcaa5163049d8a7ea8b92"
+_BUDGET_MANIFEST_SHA256 = "177fa554d680ee35dd8961f8ee6d52d4207d3560f74b3f88bfcefaf6ecfa5162"
+_BUDGET_SCHEMA_SHA256 = "612b34424549beb6da17fef4415901ecec82d48d96f540b6a6b0b23a48c7df3e"
 
 
 def _generated_contract_schemas() -> tuple[dict[str, Any], dict[str, Any]]:
@@ -159,7 +160,7 @@ def _generated_contract_schemas() -> tuple[dict[str, Any], dict[str, Any]]:
         raise RuntimeError("generated budget operation manifest digest does not match the reviewed contract")
     manifest = json.loads(manifest_bytes)
     if (manifest.get("contractId") != "vuoro-budget/commitment/v1"
-            or manifest.get("contractVersion") != "1.0.0"
+            or manifest.get("contractVersion") != "1.1.0"
             or set(manifest.get("operations", {})) != set(_OPERATION_METADATA)
             or manifest.get("schemaBundle", {}).get("path") != "schema/contract.schema.json"):
         raise RuntimeError("generated budget contract identity or operation set does not match the adapter")
@@ -299,11 +300,17 @@ class BudgetApplication:
     def _invoke(self, name: str, a: Mapping[str, Any], context: Any) -> dict[str, Any]:
         authority = (AUTHORITIES["limit"] if name in {"create", "set-limit"}
                     else AUTHORITIES["cost"] if name == "record-cost"
-                    else AUTHORITIES["read"] if name == "status"
+                    else AUTHORITIES["read"] if name in {"status", "operation-receipt"}
                     else AUTHORITIES["reserve"])
         held = frozenset(getattr(getattr(context, "identity", None), "authorities", ()))
         if authority not in held:
             raise PermissionError(f"budget operation requires {authority}")
+        if name == "operation-receipt":
+            caller, repo_id, work_id, attempt_id = self._scope(context, a, attempt=True, require_active_lease=True)
+            with self._store() as store:
+                return store.operation_receipt(caller, operation=a["operation"], operation_key=a["operation_key"],
+                    budget_id=a["budget_id"], repo_id=repo_id, work_item_id=work_id, attempt_id=attempt_id,
+                    run_id=a["run_id"], reservation_id=a.get("reservation_id"))
         if name in {"create", "set-limit", "status", "record-cost", "reserve"}:
             caller, repo_id, work_id, attempt_id = self._scope(
                 context, a, attempt=name == "reserve",
