@@ -11,6 +11,7 @@ dev = [
 
 [tool.uv]
 package = false
+constraint-dependencies = ["certifi>=2026.10.18"]
 # Development workspace only; the released projection wheel and Docker retain
 # the immutable published client URL. Match its exact client version here.
 # Wheel conformance installs use `uv pip install --no-config` so this
