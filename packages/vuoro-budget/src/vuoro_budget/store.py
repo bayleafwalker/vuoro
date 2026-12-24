@@ -128,6 +128,7 @@ class BudgetStore:
         require_compatible_schema(conn, schema, runtime_role)
         self._conn = conn
         self._schema = f'"{schema}"'
+        self.runtime_role = runtime_role
         self._inventory = inventory or load_inventory()
         self._clock = clock
 
@@ -354,6 +355,22 @@ class BudgetStore:
         """Limit, holds, known and unknown cost, and residual exposure, from one snapshot."""
         with self._transaction("REPEATABLE READ, READ ONLY") as cur:
             return self._view(cur, self._budget(cur, caller, budget_id), self._now(cur))
+
+    def commitment_scope(self, caller: Caller, budget_id: str) -> tuple[str, int]:
+        """Return the canonical repository/work binding for an in-scope budget."""
+        with self._transaction("REPEATABLE READ, READ ONLY") as cur:
+            row = self._budget(cur, caller, budget_id)
+            return row["repo_id"], row["work_item_id"]
+
+    def reservation_scope(self, caller: Caller, reservation_id: str) -> tuple[str, int, str]:
+        """Return the parent work and attempt binding for an in-scope hold."""
+        with self._transaction("REPEATABLE READ, READ ONLY") as cur:
+            row = self._one(cur, "SELECT b.repo_id, b.work_item_id, r.attempt_id FROM {s}.reservation r "
+                            "JOIN {s}.budget b USING (budget_id) WHERE r.reservation_id=%s AND b.workspace_id=%s",
+                            (reservation_id, caller.workspace_id))
+            if row is None:
+                raise BudgetError(NOT_FOUND, "no such reservation")
+            return row["repo_id"], row["work_item_id"], row["attempt_id"]
 
     # -- plumbing -----------------------------------------------------------
 

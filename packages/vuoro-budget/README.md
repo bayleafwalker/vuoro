@@ -50,3 +50,16 @@ vuoro-budget inventory                             # validates the inventory and
 VUORO_BUDGET_REQUIRE_PG=1 VUORO_BUDGET_TEST_PG_BIN=/usr/lib/postgresql/16/bin \
   uv run --package vuoro-budget --extra test pytest packages/vuoro-budget/tests
 ```
+# Vuoro commitment budget
+
+This distribution owns the commitment budget schema, transactional reservation
+and cost ledger, and residual exposure accounting. The owner adapter module
+`vuoro_budget.vuoro_adapter` is an unpinned candidate source: service
+composition is not enabled until the budget wheel is released, the owner
+resolver is commissioned, and the service catalog contract is qualified.
+
+The adapter fails closed without an injected owner resolver. It requires the
+resolver to establish authenticated workspace/principal scope and authoritative
+repository/work/attempt ownership. See
+[`commitment-budget.md`](../../docs/architecture/commitment-budget.md) for the
+composition and migration prerequisites.

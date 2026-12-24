@@ -139,23 +139,39 @@ A monthly provider limit is not a cap on an attempt.
 
 ## Composing it into the service
 
-Not done here. In order:
+The owner adapter source is in `packages/vuoro-budget/src/vuoro_budget/vuoro_adapter.py`.
+It declares the versioned `budget.*-v1` operations and four authorities:
+`budget:limit-set`, `budget:cost-report`, `budget:reserve`, and `budget:read`.
+This catalog is owner source only; it is not yet a released service catalog or
+composition pin. Repository TypeSpec/EC-00 does not currently define this
+owner-domain catalog, so do not claim generated contract conformance for these
+operations until that process is selected and its vectors are added.
+
+The adapter requires an injected `OwnerResolver`. The resolver must return
+authoritative workspace, principal, canonical repository, work item, and (for
+attempt operations) attempt ownership facts. The adapter checks the budget's
+stored repository/work binding and, for dispatch/cancel, the reservation's
+stored attempt binding against that result. A missing resolver fails closed.
+The service's current Sprintctl attempt lookup is a read-side diagnostic seam,
+not an injected budget owner interface, so production composition must supply a
+reviewed resolver before pinning this adapter.
+
+Remaining composition steps:
 
 1. Release `vuoro-budget`: add it to the publishing workflow and to
    `scripts/validate_release_contract.py`.
-2. Add an owner adapter in `packages/vuoro-budget` for the seven changes and
-   `status`, following `vuoro_workspace.vuoro_adapter`. It must take the
-   workspace and principal from the authenticated request, and separate the
-   authority to set limits and record cost from the authority to reserve.
-3. Pin the wheel and descriptor in
+2. Select the budget owner contract process, generate/qualify its versioned
+   operation contract, and release the adapter wheel. The adapter currently
+   remains source until this is done.
+3. Implement and commission the production `OwnerResolver` through the
+   Sprintctl/service ownership boundary. Request IDs and identity attempt
+   claims are not authoritative lookup results.
+4. Pin the released wheel and descriptor in
    `packages/vuoro-service/composition/adapter-pins.json` and update the
-   release catalog checks.
-4. In the deployment, run `vuoro-budget migrate` with the migration role, apply
+   release catalog checks and served conformance tests.
+5. In the deployment, run `vuoro-budget migrate` with the migration role, apply
    the statements from `vuoro-budget runtime-grants`, then roll the service. A
    service started before that refuses to serve this domain.
-5. Make the dispatching component reserve before it starts an attempt and call
+6. Make the dispatching component reserve before it starts an attempt and call
    `mark_dispatched` before it contacts the provider. Until then the budget
    limits only callers who use it.
-
-The adapter should also check with sprintctl that the attempt belongs to the
-work item. The store checks only the form of the identifiers.

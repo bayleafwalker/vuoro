@@ -9,6 +9,7 @@ on:
       - "vuoro-adapter-kit-v*"
       - "vuoro-demo-v*"
       - "vuoro-workspace-v*"
+      - "vuoro-budget-v*"
 
 permissions:
   attestations: write
@@ -23,6 +24,8 @@ jobs:
       VUORO_PG_BIN: /usr/lib/postgresql/16/bin
       VUORO_WORKSPACE_REQUIRE_PG: "1"
       VUORO_WORKSPACE_TEST_PG_BIN: /usr/lib/postgresql/16/bin
+      VUORO_BUDGET_REQUIRE_PG: "1"
+      VUORO_BUDGET_TEST_PG_BIN: /usr/lib/postgresql/16/bin
     steps:
       - uses: actions/checkout@v6
       - uses: astral-sh/setup-uv@v8.3.2
@@ -47,7 +50,7 @@ jobs:
           tag="${GITHUB_REF_NAME}"
           package="${tag%-v*}"
           case "$package" in
-            vuoro-client|vuoro-service|vuoro-schema-runtime|vuoro-adapter-kit|vuoro-demo|vuoro-workspace) ;;
+            vuoro-client|vuoro-service|vuoro-schema-runtime|vuoro-adapter-kit|vuoro-demo|vuoro-workspace|vuoro-budget) ;;
             *) echo "unsupported package tag: $tag" >&2; exit 1 ;;
           esac
           echo "name=$package" >> "$GITHUB_OUTPUT"
@@ -109,6 +112,7 @@ jobs:
           uv build --package vuoro-schema-runtime --wheel --out-dir dist/vuoro-schema-runtime
           uv build --package vuoro-adapter-kit --wheel --out-dir dist/vuoro-adapter-kit
           uv build --package vuoro-workspace --wheel --out-dir dist/vuoro-workspace
+          uv build --package vuoro-budget --wheel --out-dir dist/vuoro-budget
           uv build --project packages/vuoro-demo --wheel --out-dir dist/vuoro-demo
       - name: Run the complete repository test suite
         run: uv run --locked --all-packages --all-extras --python "$qualified_python" pytest
@@ -133,6 +137,15 @@ jobs:
             scripts/validate_release_contract.py dist/vuoro-workspace/*.whl --release
           VUORO_WORKSPACE_REQUIRE_PG=1 VUORO_WORKSPACE_TEST_PG_BIN=/usr/lib/postgresql/16/bin \
             uv run --locked --all-packages --all-extras --python "$qualified_python" pytest packages/vuoro-workspace/tests -ra
+      - name: Qualify the commitment budget owner against disposable PostgreSQL
+        if: steps.package.outputs.name == 'vuoro-budget'
+        shell: bash
+        run: |
+          set -euo pipefail
+          uv run --locked --all-packages --all-extras --python "$qualified_python" python \
+            scripts/validate_release_contract.py dist/vuoro-budget/*.whl --release
+          VUORO_BUDGET_REQUIRE_PG=1 VUORO_BUDGET_TEST_PG_BIN=/usr/lib/postgresql/16/bin \
+            uv run --locked --all-packages --all-extras --python "$qualified_python" pytest packages/vuoro-budget/tests -ra
       - name: Qualify optional demo against its published owner closure
         if: steps.package.outputs.name == 'vuoro-demo'
         shell: bash
