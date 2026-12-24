@@ -42,8 +42,8 @@ def body_for(shell, path: str, served: Served) -> bytes:
 def read_once(served: Served):
     async def run():
         async with served.client() as client:
-            await client.discover()
-            return await client.invoke(READ, {"value": 1}, repo_id="repo-a", deadline_seconds=10)
+            await client.discover(deadline_seconds=5)
+            return await client.invoke(READ, {"value": 1}, repo_id="repo-a", deadline_seconds=5)
     return asyncio.run(run())
 
 
