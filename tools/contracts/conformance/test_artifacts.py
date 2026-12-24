@@ -8,6 +8,8 @@ from pathlib import Path
 import re
 import shutil
 import subprocess
+import tarfile
+import tempfile
 import tomllib
 
 import build_typescript_sdk
@@ -31,6 +33,25 @@ def test_typescript_package_is_deterministic_and_self_contained(tmp_path, edge, 
     assert "ajv 8.20.0 (MIT)" in notices
     with pytest.raises(FileExistsError):
         build_typescript_sdk.build(edge, tmp_path / "again", TOOLS, NODE)
+
+
+def test_typescript_package_does_not_depend_on_where_it_is_built(
+        tmp_path, monkeypatch, edge, edge_typescript):
+    parent = tmp_path / "a/much/deeper/directory"
+    shutil.copytree(edge, parent / "bundle")
+    # esbuild looks for both files above its input: this target rewrites class fields, and
+    # sideEffects lets it drop modules.
+    (parent / "tsconfig.json").write_text(json.dumps({"compilerOptions": {
+        "target": "ES2015", "useDefineForClassFields": False, "alwaysStrict": True}}))
+    (parent / "package.json").write_text(json.dumps({"sideEffects": False, "type": "commonjs"}))
+    monkeypatch.setattr(tempfile, "tempdir", str(parent))  # these files are above the build too
+    moved = build_typescript_sdk.build(parent / "bundle", tmp_path / "moved", TOOLS, NODE)
+    assert moved.read_bytes() == edge_typescript.tarball.read_bytes()
+    with tarfile.open(moved) as package:
+        javascript = package.extractfile("package/index.js").read().decode()
+    comments = [line for line in javascript.splitlines() if line.startswith("// ")]
+    assert any(line.startswith("// node_modules/ajv/") for line in comments)
+    assert not [line for line in comments if "../" in line or str(TOOLS) in line]
 
 
 def test_typescript_consumer_typechecks(tmp_path, edge_typescript):
