@@ -48,8 +48,18 @@ vuoro-budget inventory                             # validates the inventory and
 
 ## Test
 
+Run from the repository root with the locked workspace and the released work
+owner verified against the canonical composition lock. Keep the owner on a
+separate test import path so workspace synchronization preserves the source
+packages used by these tests.
+
 ```bash
-VUORO_BUDGET_REQUIRE_PG=1 VUORO_BUDGET_TEST_PG_BIN=/usr/lib/postgresql/16/bin \
+uv sync --all-packages --all-extras --locked
+budget_test_dir=$(mktemp -d)
+python scripts/fetch_pinned_adapters.py packages/vuoro-service/composition/adapter-pins.json "$budget_test_dir/wheels"
+uv pip install --no-config --no-deps --target "$budget_test_dir/owner" "$budget_test_dir/wheels"/sprintctl-*.whl
+VUORO_BUDGET_REQUIRE_PG=1 VUORO_BUDGET_REQUIRE_SPRINTCTL=1 VUORO_BUDGET_TEST_PG_BIN=/usr/lib/postgresql/16/bin \
+  PYTHONPATH="$budget_test_dir/owner${PYTHONPATH:+:$PYTHONPATH}" \
   uv run --package vuoro-budget --extra test pytest packages/vuoro-budget/tests
 ```
 # Vuoro commitment budget

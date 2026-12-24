@@ -17,6 +17,11 @@ from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 from fastapi import Request
 
+from vuoro_service.budget_dispatch_identity import (
+    AUTHORITY as BUDGET_DISPATCH_AUTHORITY,
+    BudgetDispatchScopeVerifier,
+    verify_claim,
+)
 from vuoro_service.edge_proof import (
     MAX_PROOFED_USES_PER_ASSERTION,
     PROOF_HEADER,
@@ -188,6 +193,8 @@ class GatewayAssertionIdentityResolver:
         edge_proofs: EdgeProofVerifier | None = None,
         edge_audience: str | None = None,
         require_oauth_grant: bool = False,
+        allow_budget_dispatch: bool = False,
+        budget_dispatch_verifier: BudgetDispatchScopeVerifier | None = None,
     ) -> None:
         self._public_key = public_key
         self._issuer = issuer
@@ -205,6 +212,7 @@ class GatewayAssertionIdentityResolver:
         self._edge_proofs = edge_proofs
         self._edge_audience = edge_audience or audience
         self._require_oauth_grant = require_oauth_grant
+        self._budget_dispatch_verifier = budget_dispatch_verifier if allow_budget_dispatch else None
 
     @classmethod
     def from_file(
@@ -223,6 +231,8 @@ class GatewayAssertionIdentityResolver:
         edge_proofs: EdgeProofVerifier | None = None,
         edge_audience: str | None = None,
         require_oauth_grant: bool = False,
+        allow_budget_dispatch: bool = False,
+        budget_dispatch_verifier: BudgetDispatchScopeVerifier | None = None,
     ) -> GatewayAssertionIdentityResolver:
         if (
             not issuer
@@ -274,6 +284,8 @@ class GatewayAssertionIdentityResolver:
             edge_proofs=edge_proofs,
             edge_audience=edge_audience,
             require_oauth_grant=require_oauth_grant,
+            allow_budget_dispatch=allow_budget_dispatch,
+            budget_dispatch_verifier=budget_dispatch_verifier,
         )
 
     def __call__(self, request: Request) -> Identity:
@@ -306,7 +318,7 @@ class GatewayAssertionIdentityResolver:
                 leeway=_NBF_CLOCK_SKEW_SECONDS,
                 options={"require": list(_REQUIRED_CLAIMS)},
             )
-        except jwt.InvalidTokenError as error:
+        except (jwt.InvalidTokenError, ValueError, TypeError, OverflowError) as error:
             raise IdentityResolutionError("gateway identity assertion is invalid") from error
         if not isinstance(claims, dict):
             raise IdentityResolutionError("gateway identity assertion is invalid")
@@ -370,7 +382,7 @@ class GatewayAssertionIdentityResolver:
             raise IdentityResolutionError("gateway identity request correlation failed")
         for field in ("iat", "nbf", "exp"):
             value = claims.get(field)
-            if isinstance(value, bool) or not isinstance(value, (int, float)):
+            if type(value) not in (int, float) or not 0 < value <= 253402300799:
                 raise IdentityResolutionError(f"gateway identity assertion has invalid {field}")
         if claims["exp"] <= datetime.now(UTC).timestamp():
             raise IdentityResolutionError("gateway identity assertion has expired")
@@ -442,6 +454,33 @@ class GatewayAssertionIdentityResolver:
             raise IdentityResolutionError(
                 "gateway identity assertion has invalid invocation correlation"
             )
+        identity_fields = dict(
+            actor=actor,
+            environment=self._environment_name,
+            authorities=frozenset(authorities),
+            repo_ids=frozenset(repo_ids),
+            workspace_id=workspace_id,
+            principal_id=f"{self._issuer}:{subject}:{epoch}",
+            principal_epoch=epoch,
+            gateway_issuer=self._issuer,
+            gateway_subject=subject,
+            oauth_resource=oauth_resource,
+            oauth_scopes=oauth_scopes,
+            browser_work_review=browser_work_review,
+            client_id=client_id,
+            grant_id=grant_id,
+            invocation_id=invocation_id,
+            attempt_id=attempt_id,
+            expires_at=datetime.fromtimestamp(claims["exp"], UTC),
+        )
+
+        budget_claim = "budget_dispatch" in claims
+        if budget_claim != (BUDGET_DISPATCH_AUTHORITY in authorities):
+            raise IdentityResolutionError("budget dispatch identity is unavailable")
+        identity = (verify_claim(claims["budget_dispatch"], identity_fields, request,
+                                 verifier=self._budget_dispatch_verifier, proof=proof)
+                    if budget_claim else Identity(**identity_fields))
+
         # Last, so only a fully verified assertion reaches the cache: a forged
         # or malformed one can neither fill it nor burn someone else's jti.
         replay_key = hashlib.sha256(
@@ -478,6 +517,7 @@ class GatewayAssertionIdentityResolver:
                     self._edge_proofs is not None
                     and self._edge_audience == self._audience
                     and (client_id is not None or grant_id is not None)
+                    and not budget_claim
                 ):
                     raise EdgeProofRequiredError(
                         "an MCP gateway assertion is accepted here only through the MCP edge"
@@ -493,25 +533,7 @@ class GatewayAssertionIdentityResolver:
             raise IdentityReplayCapacityError(
                 "gateway identity replay protection is at capacity"
             ) from error
-        return Identity(
-            actor=actor,
-            environment=self._environment_name,
-            authorities=frozenset(authorities),
-            repo_ids=frozenset(repo_ids),
-            workspace_id=workspace_id,
-            principal_id=f"{self._issuer}:{subject}:{epoch}",
-            principal_epoch=epoch,
-            gateway_issuer=self._issuer,
-            gateway_subject=subject,
-            oauth_resource=oauth_resource,
-            oauth_scopes=oauth_scopes,
-            browser_work_review=browser_work_review,
-            client_id=client_id,
-            grant_id=grant_id,
-            invocation_id=invocation_id,
-            attempt_id=attempt_id,
-            expires_at=datetime.fromtimestamp(claims["exp"], UTC),
-        )
+        return identity
 
     def _refuse_before_replay_window(self, claims: Mapping[str, Any]) -> None:
         if self._replay_not_before is not None and claims["iat"] < self._replay_not_before:

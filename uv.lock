@@ -970,7 +970,7 @@ provides-extras = ["test"]
 
 [[package]]
 name = "vuoro-budget"
-version = "0.1.0"
+version = "0.1.1"
 source = { editable = "packages/vuoro-budget" }
 dependencies = [
     { name = "psycopg", extra = ["binary"] },

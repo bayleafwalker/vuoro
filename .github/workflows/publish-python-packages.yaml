@@ -25,6 +25,7 @@ jobs:
       VUORO_WORKSPACE_REQUIRE_PG: "1"
       VUORO_WORKSPACE_TEST_PG_BIN: /usr/lib/postgresql/16/bin
       VUORO_BUDGET_REQUIRE_PG: "1"
+      VUORO_BUDGET_REQUIRE_SPRINTCTL: "1"
       VUORO_BUDGET_TEST_PG_BIN: /usr/lib/postgresql/16/bin
     steps:
       - uses: actions/checkout@v6
@@ -120,8 +121,17 @@ jobs:
           uv build --package vuoro-workspace --wheel --out-dir dist/vuoro-workspace
           uv build --package vuoro-budget --wheel --out-dir dist/vuoro-budget
           uv build --project packages/vuoro-demo --wheel --out-dir dist/vuoro-demo
+      - name: Fetch and isolate the immutable work owner for budget dispatch qualification
+        shell: bash
+        run: |
+          set -euo pipefail
+          "$qualified_python" scripts/fetch_pinned_adapters.py packages/vuoro-service/composition/adapter-pins.json dist/adapters
+          uv pip install --no-config --no-deps --python "$qualified_python" \
+            --target "$RUNNER_TEMP/budget-work-owner" dist/adapters/sprintctl-*.whl
       - name: Run the complete repository test suite
-        run: uv run --locked --all-packages --all-extras --python "$qualified_python" pytest
+        run: >-
+          PYTHONPATH="$RUNNER_TEMP/budget-work-owner${PYTHONPATH:+:$PYTHONPATH}"
+          uv run --locked --all-packages --all-extras --python "$qualified_python" pytest
       - name: Exercise the complete release candidate
         shell: bash
         run: |
@@ -151,6 +161,7 @@ jobs:
           uv run --locked --all-packages --all-extras --python "$qualified_python" python \
             scripts/validate_release_contract.py dist/vuoro-budget/*.whl --release
           VUORO_BUDGET_REQUIRE_PG=1 VUORO_BUDGET_TEST_PG_BIN=/usr/lib/postgresql/16/bin \
+            PYTHONPATH="$RUNNER_TEMP/budget-work-owner${PYTHONPATH:+:$PYTHONPATH}" \
             uv run --locked --all-packages --all-extras --python "$qualified_python" pytest packages/vuoro-budget/tests -ra
       - name: Qualify optional demo against its published owner closure
         if: steps.package.outputs.name == 'vuoro-demo'

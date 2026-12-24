@@ -283,7 +283,7 @@ currentness and request integrity. Generic `budget:read` also authorizes
 commitment status and generic `budget:reserve` also covers finish/cancel;
 granting those authorities alone would exceed a dispatch-only credential.
 Limit changes and cost reporting remain separately enrolled owner duties.
-The selected composition does not enroll any such credentials or widen
+The published 0.1.0 owner composition does not enroll any such credentials or widen
 the existing gateway, static or delegated authority vocabularies.
 
 ## Independent local qualification
@@ -312,3 +312,82 @@ released owner and service registry, local ASGI HTTP requests and a private
 disposable PostgreSQL socket. It did not qualify an external gateway issuer,
 network/TLS, deployed credential enrollment or an image publication. All
 fixture databases were stopped and removed.
+
+## Dedicated budget dispatch identity
+
+The optional dispatch composition introduces the reserved `budget:dispatch`
+authority for three exact operations:
+
+- `budget.reservation.reserve-v1`
+- `budget.reservation.mark-dispatched-v1`
+- `budget.reservation.operation-receipt-v1`
+
+This is a distinct gateway-signed identity type. Its closed
+`budget-dispatch-scope/v1` document contains `enrollment_id`, `principal_id`,
+`workspace_id`, canonical `repo_id`, decimal-string `work_item_id`, `run_id`,
+`attempt_id`, `invocation_id`, `client_id`, `grant_id`, `lease_id`, positive
+`lease_generation` and `budget_id`. The signed `budget-dispatch-assertion/v1`
+claim includes that exact scope, a fresh nonce, exact operation,
+`phase` (`check` or `dispatch`), and SHA-256 of the precise invocation body.
+The ordinary gateway issuer, subject epoch, workspace, audience, request
+correlation, signature and replay rules still apply. The generic service
+shell never grants `budget:read`, `budget:reserve`, or general work authority
+through this identity. Legacy explicitly entrusted budget authorities retain
+their operation contracts.
+
+An owner-managed, atomically replaced, read-only enrollment file is explicitly
+selected by `VUORO_BUDGET_DISPATCH_ENROLLMENTS_FILE` only in the hosted gateway
+composition with a released budget-owner pin that supports this protocol. Its
+closed `budget-dispatch-enrollments/v1` document contains an `enrollments`
+array, each row containing the exact `scope`, Boolean `active`, and Unix
+seconds `expires_at`. The owner rereads it on every preflight and operation;
+removal, deactivation, expiration, malformed file or missing scope refuses.
+No external caller creates or modifies enrollment through this endpoint. The
+owner must establish the exact scope from its approved work and budget
+records before supplying the file. The file is the explicit entitlement;
+OAuth membership and a caller-provided selector alone cannot establish one.
+This initial composition has no automatic enrollment writer.
+
+The service shell installs the closed scope verifier from the version-checked
+optional owner adapter only when the hosted budget dispatch composition is
+explicitly enabled. Both a selected owner contract and that explicit verifier
+are required for the reserved identity. The independently deployed protocol
+edge, default three-domain shell and released non-dispatch budget owner remain
+outside this enablement. The owner adapter also evaluates the exact scope at
+each authorization and effect boundary.
+
+The private `/internal/budget-dispatch/v1/authorize` route accepts only a
+fresh direct signed check assertion and the identical invocation envelope
+that the gateway intends to forward. It reads the explicit enrollment, work
+item, actual correlated run receipt and current active non-stale lease under
+the owner APIs, including the exact lease ID and generation. The fixed internal
+receipt reader carries only the read capability required by Sprintctl for
+those three owner reads; the external dispatcher never receives it. It then
+checks the actual budget commitment and, for an existing reservation, the
+immutable reservation's budget, item, run and attempt. The closed response
+binds the scope digest, request ID, body digest, operation, nonce and short
+validity. A failed or absent preflight is not entitlement. The gateway may
+send one exact dispatch assertion only after a successful current owner read.
+The budget adapter repeats owner/enrollment checks on every operation,
+including after the gateway preflight. Existing `operation-receipt` journal
+absence continues to be ambiguous and never authorizes or confirms an effect.
+
+This is an application-invariant boundary: the budget transaction remains its
+own owner commit. The Sprintctl lease observation and budget transaction are
+separate owner operations, so no atomic cross-owner revocation guarantee is
+claimed. The dispatcher must still revalidate work ownership at its provider
+effect boundary, use canonical idempotency keys, and reconcile a lost response
+through the exact owner receipt before deciding whether to contact a provider.
+The narrow identity does not authorize commitment status, limit changes,
+cost reports, cancellation or finishing a hold. Those remain explicitly
+entrusted owner operations.
+
+Composition startup is unchanged when the enrollment path is absent, and the
+public catalog and migration schema remain unchanged. Production enablement
+requires a new released `vuoro-budget` adapter and `vuoro-service` package,
+updated immutable optional budget composition, actual owner-managed enrollment,
+and the matching explicitly enabled Cloud gateway release. The dispatcher must
+use the dedicated authenticated Cloud adjunct with its exact enrollment rather
+than an ordinary bearer assigned generic budget authorities. The owner-private
+route and authenticated runtime routing need operational qualification before
+real spend.

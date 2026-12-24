@@ -372,6 +372,16 @@ class BudgetStore:
                 raise BudgetError(NOT_FOUND, "no such reservation")
             return row["repo_id"], row["work_item_id"], row["attempt_id"], row["run_id"]
 
+    def reservation_dispatch_scope(self, caller: Caller, reservation_id: str) -> tuple[str, str, int, str, str | None]:
+        """Return the immutable hold-to-budget binding for dispatch authority."""
+        with self._transaction("REPEATABLE READ, READ ONLY") as cur:
+            row = self._one(cur, "SELECT b.budget_id, b.repo_id, b.work_item_id, r.attempt_id, r.run_id FROM {s}.reservation r "
+                            "JOIN {s}.budget b USING (budget_id) WHERE r.reservation_id=%s AND b.workspace_id=%s",
+                            (reservation_id, caller.workspace_id))
+            if row is None:
+                raise BudgetError(NOT_FOUND, "no such reservation")
+            return row["budget_id"], row["repo_id"], row["work_item_id"], row["attempt_id"], row["run_id"]
+
     def operation_receipt(self, caller: Caller, *, operation: str, operation_key: str,
                           budget_id: str, repo_id: str, work_item_id: int, run_id: str,
                           attempt_id: str, reservation_id: str | None = None) -> dict[str, Any]:

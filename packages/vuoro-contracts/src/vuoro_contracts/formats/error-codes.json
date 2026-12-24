@@ -106,6 +106,8 @@
   "denied": [
    "actor-mismatch",
    "authority-required",
+   "budget-dispatch-operation-not-allowed",
+   "budget-dispatch-unavailable",
    "credential-invalid",
    "delegation-depth-exceeded",
    "delegation-invalid",

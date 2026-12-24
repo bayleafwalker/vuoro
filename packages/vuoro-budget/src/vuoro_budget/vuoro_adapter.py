@@ -14,12 +14,16 @@ import re
 from contextlib import contextmanager
 from dataclasses import dataclass
 from decimal import Decimal
+from datetime import datetime, timezone
+import time
 from hashlib import sha256
 from importlib.resources import files
 from pathlib import Path
 from typing import Any, Callable, Mapping
 
 from .errors import BudgetError
+from .dispatch_scope import (AUTHORITY as DISPATCH_AUTHORITY, OPERATIONS as DISPATCH_OPERATIONS,
+                             CHECK_SCHEMA, DispatchEnrollmentFile, assert_identity_scope, scope_document, scope_digest)
 from .migrations import DEFAULT_SCHEMA, DOMAIN_API_VERSION, SchemaCompatibilityError
 from .store import BudgetStore, Caller
 
@@ -43,6 +47,8 @@ class OwnerScope:
     repo_id: str
     work_item_id: int
     attempt_id: str | None = None
+    lease_id: str | None = None
+    lease_generation: int | None = None
 
 
 OwnerResolver = Callable[..., OwnerScope | None]
@@ -65,6 +71,17 @@ class SprintctlOwnerResolver:
         if not callable(getattr(self._work, "invoke", None)):
             raise PermissionError("Sprintctl owner application is unavailable")
         owner_context = replace(context, repo_id=repo_id)
+        dispatch_scope = getattr(context.identity, "budget_dispatch_scope", None)
+        if dispatch_scope is not None:
+            # The released receipt API explicitly requires work:read. This
+            # fixed, internal three-read owner resolver supplies that read
+            # capability only after the external identity and enrollment were
+            # checked by BudgetApplication. The original signed authority is
+            # never widened in the service shell or returned to the caller.
+            assert_identity_scope(context.identity, scope_document(dispatch_scope))
+            if not require_active_lease:
+                raise PermissionError("budget dispatch requires a current active lease")
+            owner_context = replace(owner_context, identity=replace(context.identity, authorities=frozenset({"work:read"})))
 
         def invoke(operation: str, arguments: dict[str, Any]) -> dict[str, Any]:
             try:
@@ -129,6 +146,10 @@ class SprintctlOwnerResolver:
                     or current.get("stale") is not False
                     or not any(row.get("lease_id") == current.get("lease_id") for row in associated)):
                 raise PermissionError("Sprintctl run does not hold the current active work lease")
+            if dispatch_scope is not None:
+                generation = current.get("generation")
+                return OwnerScope(workspace_id, principal_id, repo_id, work_item_id, verified_attempt,
+                                  current["lease_id"], generation if type(generation) is int and generation > 0 else None)
         return OwnerScope(workspace_id, principal_id, repo_id, work_item_id, verified_attempt)
 
 
@@ -144,7 +165,7 @@ _OPERATION_METADATA = {
     "operationReceipt": ("budget.reservation.operation-receipt-v1", AUTHORITIES["read"], "read", "not-allowed"),
 }
 _REPO = r"^[a-z0-9][a-z0-9._:/-]{0,511}$"
-_BUDGET_MANIFEST_SHA256 = "a3a270c2ea44f78a489b5d5f3f3cb956279098e31da6b2e93f4afa1476ff1582"
+_BUDGET_MANIFEST_SHA256 = "2f5b1d720a50d55720e158752a8abdcf4d55e299961f01965f3561af6f00c4d4"
 _BUDGET_SCHEMA_SHA256 = "612b34424549beb6da17fef4415901ecec82d48d96f540b6a6b0b23a48c7df3e"
 
 
@@ -224,13 +245,16 @@ def principal_from_context(context: Any) -> Caller:
 class BudgetApplication:
     """Request adapter; the service supplies stores and authoritative work resolution."""
 
-    def __init__(self, store_factory: StoreFactory, owner_resolver: OwnerResolver | None):
+    def __init__(self, store_factory: StoreFactory, owner_resolver: OwnerResolver | None,
+                 dispatch_enrollments: DispatchEnrollmentFile | None = None):
         self._store_factory = store_factory
         self._owner_resolver = owner_resolver
+        self._dispatch_enrollments = dispatch_enrollments
 
     @classmethod
     def from_dsn(cls, dsn: str, *, runtime_role: str, owner_resolver: OwnerResolver | None,
-                 schema: str = DEFAULT_SCHEMA) -> "BudgetApplication":
+                 schema: str = DEFAULT_SCHEMA,
+                 dispatch_enrollments: DispatchEnrollmentFile | None = None) -> "BudgetApplication":
         if not isinstance(runtime_role, str) or not runtime_role.strip():
             raise ValueError("budget runtime_role must be configured explicitly")
         def make_store() -> BudgetStore:
@@ -241,7 +265,7 @@ class BudgetApplication:
             except BaseException:
                 connection.close()
                 raise
-        return cls(make_store, owner_resolver)
+        return cls(make_store, owner_resolver, dispatch_enrollments)
 
     @contextmanager
     def _store(self):
@@ -293,6 +317,50 @@ class BudgetApplication:
                 or resolved.work_item_id != work_item_id
                 or resolved.attempt_id != attempt_id):
             raise PermissionError("budget work or attempt is not owned by the authenticated scope")
+        dispatch_scope = getattr(context.identity, "budget_dispatch_scope", None)
+        if dispatch_scope is not None and (not require_active_lease or resolved.lease_id != dispatch_scope["lease_id"]
+                or type(resolved.lease_generation) is not int or resolved.lease_generation != dispatch_scope["lease_generation"]):
+            raise PermissionError("budget dispatch lease generation is no longer current")
+
+    def authorize_dispatch(self, operation: str, arguments: Mapping[str, Any], context: Any, *, phase: str) -> dict[str, Any]:
+        """Read exact owner enrollment, current work receipt/lease and budget scope."""
+        identity = context.identity
+        try:
+            scope = scope_document(getattr(identity, "budget_dispatch_scope", None))
+            assert_identity_scope(identity, scope)
+        except (ValueError, PermissionError):
+            raise PermissionError("budget dispatch enrollment unavailable") from None
+        if (self._dispatch_enrollments is None or operation not in DISPATCH_OPERATIONS
+                or getattr(identity, "budget_dispatch_operation", None) != operation
+                or getattr(identity, "budget_dispatch_phase", None) != phase
+                or identity.expires_at is None or identity.expires_at <= datetime.now(timezone.utc)
+                or getattr(context, "repo_id", None) != scope["repo_id"]
+                or not isinstance(arguments, Mapping) or any(arguments.get(field) != scope[field]
+                    for field in ("repo_id", "work_item_id", "run_id", "attempt_id"))):
+            raise PermissionError("budget dispatch enrollment unavailable")
+        self._dispatch_enrollments.require(scope)
+        name = DISPATCH_OPERATIONS[operation]
+        if name != "operation-receipt" and (not isinstance(context.idempotency_key, str)
+                or not re.fullmatch(r"[A-Za-z0-9._:-]{8,128}", context.idempotency_key)
+                or context.idempotency_key.startswith("vk1:")):
+            raise PermissionError("budget dispatch requires a canonical operation key")
+        if name != "mark-dispatched" and arguments.get("budget_id") != scope["budget_id"]:
+            raise PermissionError("budget dispatch budget does not match enrollment")
+        caller, repo_id, work_id, attempt_id = self._scope(context, arguments, attempt=True, require_active_lease=True)
+        with self._store() as store:
+            if store.commitment_scope(caller, scope["budget_id"]) != (repo_id, work_id):
+                raise PermissionError("budget dispatch commitment does not match enrollment")
+            reservation_id = arguments.get("reservation_id")
+            if name == "mark-dispatched" or reservation_id is not None:
+                if store.reservation_dispatch_scope(caller, reservation_id) != (
+                        scope["budget_id"], repo_id, work_id, attempt_id, scope["run_id"]):
+                    raise PermissionError("budget dispatch reservation does not match enrollment")
+        expires_at = self._dispatch_enrollments.require(scope)
+        now = time.time()
+        return {"schema_version": CHECK_SCHEMA, "scope_digest": scope_digest(scope),
+                "operation": operation, "request_id": context.request_id,
+                "body_sha256": identity.budget_dispatch_body_sha256, "nonce": identity.budget_dispatch_nonce, "checked_at": now,
+                "expires_at": min(expires_at, identity.expires_at.timestamp(), now + 5)}
 
     async def invoke(self, name: str, args: Mapping[str, Any], context: Any) -> dict[str, Any]:
         return await asyncio.to_thread(self._invoke, name, args, context)
@@ -303,7 +371,13 @@ class BudgetApplication:
                     else AUTHORITIES["read"] if name in {"status", "operation-receipt"}
                     else AUTHORITIES["reserve"])
         held = frozenset(getattr(getattr(context, "identity", None), "authorities", ()))
-        if authority not in held:
+        dispatch = DISPATCH_AUTHORITY in held or getattr(context.identity, "budget_dispatch_scope", None) is not None
+        if dispatch:
+            operation = next((key for key, value in DISPATCH_OPERATIONS.items() if value == name), None)
+            if operation is None:
+                raise PermissionError("budget dispatch operation is unavailable")
+            self.authorize_dispatch(operation, a, context, phase="dispatch")
+        elif authority not in held:
             raise PermissionError(f"budget operation requires {authority}")
         if name == "operation-receipt":
             caller, repo_id, work_id, attempt_id = self._scope(context, a, attempt=True, require_active_lease=True)
@@ -316,7 +390,7 @@ class BudgetApplication:
                 context, a, attempt=name == "reserve",
                 require_active_lease=name == "reserve")
         else:
-            caller, repo_id, work_id, attempt_id = self._scope(context, a, attempt=True)
+            caller, repo_id, work_id, attempt_id = self._scope(context, a, attempt=True, require_active_lease=dispatch)
         with self._store() as store:
             if "budget_id" in a:
                 actual_repo, actual_work = store.commitment_scope(caller, a["budget_id"])
@@ -338,6 +412,10 @@ class BudgetApplication:
                               run_id=actual_run, require_active_lease=False)
             elif name == "record-cost" and a.get("attempt_id") is not None:
                 raise PermissionError("an attempt can be reported only through its owner-validated reservation")
+            if dispatch:
+                if context.identity.expires_at <= datetime.now(timezone.utc):
+                    raise PermissionError("budget dispatch identity expired")
+                self._dispatch_enrollments.require(context.identity.budget_dispatch_scope)
             key = store_idempotency_key(context)
             if name == "create":
                 result = store.create_budget(caller, repo_id=repo_id, work_item_id=work_id, currency=a["currency"], limit=Decimal(a["limit"]), idempotency_key=key)
