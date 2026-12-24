@@ -5,6 +5,13 @@ recorded here.
 
 ## Unreleased
 
+- vuoro-client: `StrictVuoroClient.snapshot` and `.changes` read a resource
+  through the operations the catalog names. The caller holds the cursor. Delivery
+  is at least once, and `cursor_expired` is not recovered automatically.
+
+- vuoro-service: the strict invoke route refuses a body with a `Content-Encoding`
+  other than `identity`. `/v1` is unchanged.
+
 - vuoro-budget 0.1.2 adds a closed, read-only Work owner proof for explicitly
   enrolled dispatch scopes and refuses superseded runs at strict budget effect
   boundaries. The matching service endpoint is opt-in and requires its

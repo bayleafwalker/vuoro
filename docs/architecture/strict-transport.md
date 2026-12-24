@@ -40,7 +40,7 @@ The first fault is reported.
 | Fault | Status | Code |
 |---|---|---|
 | Body too large | 413 | `request-too-large` |
-| Body is not JSON, or members outside the contract | 400 | `invalid-invocation-envelope` |
+| Body has a `Content-Encoding` other than `identity`, is not JSON, or has members outside the contract | 400 | `invalid-invocation-envelope` |
 | Too many calls, if the deployment has a rate limit | 429 | `rate-limit-exceeded` |
 | Wrong client protocol or envelope schema | 400 | `client-protocol-incompatible` |
 | Revision missing, null or empty | 400 | `catalog-revision-required` |
@@ -112,6 +112,42 @@ route claim from the issuer.
 - A `vuoro-client-profile/v2` document with `"transport": "strict-transport/v1"`
   selects this client. Each client refuses the other's profile.
 
+## Reading a snapshot and changes
+
+`snapshot()` and `changes()` call the two operations that the catalog names for
+a resource kind ([observable resources](observable-resources.md)). There is no
+other operation, event format or cursor. Each call is one request.
+
+```python
+cursor = (await client.snapshot(kind, reference))["cursor"]
+batch = await client.changes(kind, reference, cursor, wait_seconds=30)
+for event in batch["events"]:
+    handle_once(event["event_id"], event)
+cursor = batch["next_cursor"]  # store it after the events are handled
+```
+
+- The client keeps no cursor. After a lost connection, a restart of the service
+  or any other error, call again with the cursor you hold.
+- **Delivery is at least once.** An event can arrive again, within a batch or in
+  a later one. Recognise it by `event_id`.
+- **An event is not permission to run an effect again.** It reports a fact of
+  the owner. Whether an effect may run is decided by the owner's own checks and
+  idempotency, not by the arrival of an event.
+- `cursor_expired` means that the owner no longer has the events after the
+  cursor. It is classified `refresh-first`. The client does not go on by itself:
+  read a new snapshot, take it as the current state, and continue from its
+  cursor. The events in between are not delivered.
+- After `stale-catalog`, call `discover()` again. The cursor is still yours;
+  whether it is still good is the owner's answer.
+- **A gap or a wrong order cannot be detected.** Event ids and cursors are
+  opaque and events carry no sequence number. Returning every event after a
+  cursor, in order, or refusing with `cursor_expired`, is the owner's duty. The
+  client does not check it.
+- A batch over the [limits](#limits) is refused as `adapter-result-invalid`, not
+  shortened. The operation takes no page size, so the same cursor fails until
+  the owner returns smaller batches. A new snapshot gets past it and loses the
+  events in between.
+
 ## When the caller goes away
 
 The service does not watch the connection. A handler that has started runs to
@@ -126,10 +162,38 @@ Only the end of the process stops a handler; what the owner has committed by the
   owner; a result beyond it is found only afterwards, so an operation that can
   return more needs pages.
 - Request and response bodies end at 4 MiB. Larger artifacts need `/v1` or a transfer by reference.
-- Events are read through the catalog's snapshot and change operations. The
-  client has no helper for them.
 - Operations that exist only on the strict transport, and required authorities
   as a list, are not part of version 1.
+
+## Slow, large and many
+
+Tested against a loopback server with the uvicorn settings of `vuoro-service
+serve`. "Both" means that it is also tested on `/v1`; "strict" rows say nothing
+about `/v1`.
+
+| Case | What happens | Routes |
+|---|---|---|
+| Declared length over the limit | 413 before the body is read | Both |
+| No declared length | 413 once the limit is passed; little more is read | Both |
+| Declared length shorter than the body | The owner is not reached | Both |
+| Body that trickles or stops | Nothing is checked or run until it is complete; others are served | Both |
+| Reader that stops | At most that response stays buffered; others are served | Strict |
+| Result over the limit | 500 `adapter-result-invalid`; the handler has run | Strict |
+| Encoded request | 400; nothing is expanded | Strict |
+| Compressed response | The strict client refuses it and expands nothing | Strict |
+| Rate limit reached, or many calls at once | One request for each call; nothing is resent | Strict |
+
+The result limit is checked on the serialised result, so the service holds an
+oversized result whole before it refuses it.
+
+**Not bounded by the service.** `serve` sets no number of connections, no time
+for sending a body or reading a response, and no time for a graceful shutdown.
+Each unfinished request can hold up to the body limit for as long as its
+connection lasts, without having been authenticated, and it delays shutdown.
+`serve` configures no rate limit either. Put these limits in front of the service.
+
+A 429 carries no delay. The caller chooses when to try again, and should wait
+longer after each refusal.
 
 ## Changing the contract
 
