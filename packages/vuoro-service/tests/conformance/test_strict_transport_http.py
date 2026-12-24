@@ -4,6 +4,7 @@ import uuid
 
 from fastapi.testclient import TestClient
 import psycopg
+from psycopg import sql
 import pytest
 
 from vuoro_service.app import ServiceSettings, create_app
@@ -50,18 +51,30 @@ def test_a_refused_revision_leaves_the_owner_ledger_empty(request):
                 with psycopg.connect(url) as conn:
                     return conn.execute("SELECT run_id FROM run WHERE repo_id = %s", (repo,)).fetchall()
 
+            def rows():
+                """The size of every table the owner has, its idempotency records included."""
+                with psycopg.connect(url) as conn:
+                    tables = conn.execute(
+                        "SELECT schemaname, tablename FROM pg_tables"
+                        " WHERE schemaname NOT IN ('pg_catalog', 'information_schema')").fetchall()
+                    return {table: conn.execute(sql.SQL("SELECT count(*) FROM {}").format(
+                        sql.Identifier(*table))).fetchone()[0] for table in tables}
+
+            before = rows()
+            assert len(before) > 10
+
             for revision, status, code in ((None, 400, "catalog-revision-required"),
                                            ("A" * 64, 400, "catalog-revision-invalid"),
                                            (registry.revision, 409, "stale-catalog")):
                 refused = client.post("/api/strict/v1/invoke", headers=headers,
                                       json={**body, "catalog_revision": revision})
                 assert (refused.status_code, refused.json()["error"]["code"]) == (status, code)
-                assert runs() == []
+                assert runs() == [] and rows() == before
             # The key is unused: the same request is accepted once, and its repetition is the same run.
             seen = [client.post("/api/strict/v1/invoke", headers=headers,
                                 json={**body, "catalog_revision": catalog["revision"]}) for _ in range(2)]
             assert [response.status_code for response in seen] == [200, 200], seen[0].text
             run_ids = {response.json()["result"]["run"]["run_id"] for response in seen}
-            assert [(run_id,) for run_id in run_ids] == runs()
+            assert [(run_id,) for run_id in run_ids] == runs() and rows() != before
     finally:
         provider.close()

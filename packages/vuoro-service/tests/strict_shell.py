@@ -59,6 +59,7 @@ class Shell:
 
         def handler(arguments, context):
             self.calls["handler"] += 1
+            self.context = context
             if context.idempotency_key is not None:
                 self.calls["ledger"] += 1
                 self.ledger[context.idempotency_key] = arguments
@@ -73,6 +74,11 @@ class Shell:
         self.app = create_app(settings=ServiceSettings(**settings), registry=self.registry,
                               identity_resolver=resolve, **app)
         self.http = TestClient(self.app)
+
+    def post_v1(self, **changes: Any):
+        """The same call on /v1, which needs no revision."""
+        body = self.envelope(schema_version="invocation/v1", catalog_revision=..., **changes)
+        return self.post(body, path="/api/invoke/v1", headers={"X-Vuoro-Client-Protocol": "1"})
 
     @property
     def revision(self) -> str:

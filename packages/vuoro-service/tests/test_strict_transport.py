@@ -1,12 +1,15 @@
 """The strict routes of a real shell: what is refused, in which order, and what was not reached."""
 from __future__ import annotations
 
+from datetime import date, datetime, timezone
+from decimal import Decimal
 import json
 from pathlib import Path
 import random
 import subprocess
 import sys
 from unittest.mock import MagicMock
+from uuid import UUID
 
 import pytest
 
@@ -139,6 +142,31 @@ def test_a_malformed_body_is_refused_and_repeats_nothing(shell, bundle, raw):
     assert not shell.calls
 
 
+def test_a_repeated_name_is_refused_in_an_otherwise_good_body(shell, bundle):
+    good = json.dumps(shell.envelope())
+    assert shell.post(good.encode()).status_code == 200
+    shell.calls.clear()
+    for repeated in (good.replace('"value": 1', '"value": 1, "value": 1'),
+                     good.replace('"request_id"', '"request_id": "req-1", "request_id"')):
+        assert repeated != good
+        refused(shell.post(repeated.encode()), bundle, 400, "invalid-invocation-envelope")
+    assert not shell.calls
+
+
+@pytest.mark.parametrize("largest,larger", [
+    # Besides its elements the body holds eight values, one of them the list, at depth two.
+    ([0] * (100_000 - 8), [0] * (100_000 - 7)),
+    (json.loads("[" * 62 + "]" * 62), json.loads("[" * 63 + "0" + "]" * 63)),
+])
+def test_a_body_is_bounded_in_values_and_depth(monkeypatch, bundle, largest, larger):
+    shell = Shell(monkeypatch, definitions=[definition(READ, "read", "not-allowed", input_schema={
+        "$schema": SCHEMA, "type": "object"})])
+    call = shell.envelope(operation=READ, idempotency_key=...)
+    assert shell.post({**call, "arguments": {"value": largest}}).status_code == 200
+    refused(shell.post({**call, "arguments": {"value": larger}}), bundle, 400, "invalid-invocation-envelope")
+    assert shell.calls["handler"] == 1
+
+
 @pytest.mark.parametrize("change", [
     {"request_id": ...}, {"request_id": ""}, {"request_id": "x" * 257}, {"request_id": "a b"},
     {"operation": ...}, {"operation": ""}, {"operation": 7}, {"arguments": ...}, {"arguments": []},
@@ -185,6 +213,15 @@ def test_an_accepted_call_reaches_the_owner_once(shell, bundle):
     assert response.headers["cache-control"] == "no-store"
     assert shell.calls == {"identity": 1, "arguments": 2, "handler": 1, "ledger": 1}
     assert shell.ledger == {"key-1": {"value": 1}}
+
+
+def test_the_owner_receives_the_basis_and_the_revision_of_the_call(shell):
+    assert shell.post(shell.envelope(basis_revision="basis-7")).status_code == 200
+    seen = shell.context
+    assert (seen.basis_revision, seen.catalog_revision) == ("basis-7", shell.revision)
+    assert (seen.request_id, seen.idempotency_key, seen.repo_id) == ("req-1", "key-1", "repo-a")
+    assert shell.post(shell.envelope()).status_code == 200
+    assert shell.context.basis_revision is None
 
 
 @pytest.mark.parametrize("change,headers,status,code", [
@@ -234,6 +271,9 @@ def broken():
     (lambda: {"count": 2**53}, 500, "adapter-result-invalid", "unknown"),
     (lambda: {"ratio": float("nan")}, 500, "adapter-result-invalid", "unknown"),
     (lambda: {"text": "\ud800"}, 500, "adapter-result-invalid", "unknown"),
+    (lambda: {"items": [0] * 100_001}, 500, "adapter-result-invalid", "unknown"),
+    (lambda: {"tree": json.loads("[" * 70 + "]" * 70)}, 500, "adapter-result-invalid", "unknown"),
+    (reject("", 409), 500, "adapter-result-invalid", "unknown"),
     (lambda: {"text": "x" * 4 * 1024 * 1024}, 500, "adapter-result-invalid", "unknown"),
     (reject("item-conflict", 409), 409, "item-conflict", "none"),
     (reject("unsupported-backend", 501), 501, "unsupported-backend", "none"),
@@ -251,6 +291,32 @@ def test_a_failed_write_says_whether_it_may_have_happened(shell, bundle, outcome
         if effect == "unknown":
             assert (found.category, found.retry) == ("unknown-effect", retry)
     assert shell.calls["handler"] == 1
+
+
+def test_no_status_hides_that_a_write_may_have_happened(shell, bundle):
+    """Every status an owner can choose, judged by the shared classification before and after."""
+    codes = ("odd-refusal", "item-not-found", "owner-capability-unavailable", "reservation-receipt-unavailable")
+    call = shell.envelope()
+    for code in codes:
+        for status in range(200, 600):
+            shell.outcome = reject(code, status)
+            response = shell.post(call)
+            bundle.validate_response("invoke", response.status_code, response.json())
+            assert response.json()["error"]["code"] == code
+            chosen, served = (classify_error(code, value, read_only=False) for value in (status, response.status_code))
+            assert served.effect == chosen.effect, (code, status, response.status_code)
+            assert served.effect == "none" or served.retry == "reconcile-first"
+
+
+@pytest.mark.parametrize("value", [
+    datetime(2026, 1, 2, tzinfo=timezone.utc), date(2026, 1, 2), (1, 2), {3}, b"text", UUID(int=7), Decimal("1.50"),
+    {1: "a"},
+])
+def test_a_loosely_typed_result_is_the_same_as_on_v1(shell, value):
+    shell.outcome = lambda: {"value": value}
+    v1, strict = shell.post_v1(), shell.post(shell.envelope())
+    assert v1.status_code == strict.status_code == 200
+    assert v1.json()["result"] == strict.json()["result"]
 
 
 def test_owner_details_are_kept_or_replaced_by_a_statement(shell, bundle):
@@ -337,6 +403,33 @@ def test_a_bound_no_number_can_reach_is_served_as_the_transport_bound(monkeypatc
     call = shell.envelope(operation=READ, idempotency_key=...)
     assert shell.post({**call, "arguments": {"value": 2**53 - 1}}).status_code == 200
     refused(shell.post({**call, "arguments": {"value": 2**53}}), bundle, 400, "invalid-invocation-envelope")
+
+
+@pytest.mark.parametrize("name", ["maximum", "default", "enum", "const", "examples", "properties", "$defs"])
+def test_a_property_may_have_the_name_of_a_keyword(monkeypatch, name):
+    schema = {"$schema": SCHEMA, "type": "object", "properties": {name: {"type": "integer", "maximum": 2**63 - 1}}}
+    shell = Shell(monkeypatch, definitions=[definition(READ, "read", "not-allowed", input_schema=schema)])
+    served = shell.http.get(CATALOG, headers={"X-Vuoro-Client-Protocol": "2"}).json()["operations"][0]
+    assert served["input_schema"]["properties"] == {name: {"type": "integer", "maximum": 2**53 - 1}}
+
+
+def test_a_lowered_schema_accepts_the_same_values():
+    from jsonschema import Draft202012Validator
+    source, last = random.Random(2**53), 2**53 - 1
+    bounds = [2**63 - 1, -2**63, 1e18, -1e18, 2**53, -2**53, last, -last, 5, 0, -5, 0.5]
+    values = [last, -last, last - 1, 1 - last, 5, 6, 0, -5, -6, 0.5, 0.25]
+    names = ("maximum", "exclusiveMaximum", "minimum", "exclusiveMinimum")
+    for _ in range(5000):
+        schema = {name: source.choice(bounds) for name in names if source.random() < 0.5}
+        lowered = strict_transport._within_wire_bounds(schema)
+        strict_transport.check_wire_value(lowered)
+        for value in values:
+            assert (Draft202012Validator(schema).is_valid(value)
+                    == Draft202012Validator(lowered).is_valid(value)), (schema, lowered, value)
+    for name in ("maxLength", "minLength", "maxItems", "minItems"):
+        schema = {"anyOf": [{"items": {name: 2**63}}], "$defs": {"a": {"not": {name: 1e18}}}}
+        lowered = strict_transport._within_wire_bounds(schema)
+        assert lowered == {"anyOf": [{"items": {name: last}}], "$defs": {"a": {"not": {name: last}}}}
 
 
 def test_canonical_text_follows_rfc_8785():

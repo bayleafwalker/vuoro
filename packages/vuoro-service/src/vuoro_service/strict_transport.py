@@ -23,6 +23,7 @@ from typing import Any, Protocol
 from fastapi import FastAPI, Request
 from fastapi.responses import Response
 from jsonschema import Draft202012Validator
+from pydantic_core import to_jsonable_python
 from referencing import Registry, Resource
 
 from vuoro_service.catalog import CatalogRegistry, RegisteredOperation
@@ -94,28 +95,54 @@ def check_wire_value(value: Any) -> None:
             raise WireValueError("not a JSON value")
 
 
-def _within_wire_bounds(schema: Any) -> Any:
-    """Lower schema bounds no number on this transport can reach, e.g. 2**63-1.
+_SCHEMA = ("additionalProperties", "contains", "contentSchema", "else", "if", "items", "not", "propertyNames",
+           "then", "unevaluatedItems", "unevaluatedProperties")
+_SCHEMA_LIST = ("allOf", "anyOf", "oneOf", "prefixItems")
+_SCHEMA_BY_NAME = ("$defs", "definitions", "dependentSchemas", "patternProperties", "properties")
+_COUNT = ("maxContains", "maxItems", "maxLength", "maxProperties",
+          "minContains", "minItems", "minLength", "minProperties")
 
-    `check_wire_value` admits no number beyond the safe integers in either
-    direction, so the lowered bound accepts exactly the same documents. Values
-    that are data, not bounds, are left alone and refused by the check.
+
+def _within_wire_bounds(schema: Any) -> Any:
+    """Replace schema bounds beyond the safe integers, e.g. 2**63-1, by the last safe one.
+
+    `check_wire_value` admits no number beyond the safe integers and no text or
+    list that long, so the result accepts exactly the same documents. Only
+    keywords are read: a property may be called "maximum" or "default", and a
+    value under "const" is data, which the check then refuses.
     """
-    if isinstance(schema, list):
-        return [_within_wire_bounds(item) for item in schema]
     if not isinstance(schema, dict):
         return schema
-    result = {}
-    for key, value in schema.items():
-        if key in ("const", "enum", "default", "examples"):
-            result[key] = value
-        elif key == "maximum" and type(value) is int:
-            result[key] = min(value, _MAX_SAFE_INTEGER)
-        elif key == "minimum" and type(value) is int:
-            result[key] = max(value, -_MAX_SAFE_INTEGER)
-        else:
-            result[key] = _within_wire_bounds(value)
+    result = dict(schema)
+    for key in _SCHEMA:
+        if key in schema:
+            result[key] = _within_wire_bounds(schema[key])
+    for key in _SCHEMA_LIST:
+        if isinstance(schema.get(key), list):
+            result[key] = [_within_wire_bounds(item) for item in schema[key]]
+    for key in _SCHEMA_BY_NAME:
+        if isinstance(schema.get(key), dict):
+            result[key] = {name: _within_wire_bounds(item) for name, item in schema[key].items()}
+    for key in _COUNT:
+        if _beyond(schema.get(key)):
+            result[key] = _MAX_SAFE_INTEGER
+    for inclusive, exclusive, last in (("maximum", "exclusiveMaximum", _MAX_SAFE_INTEGER),
+                                       ("minimum", "exclusiveMinimum", -_MAX_SAFE_INTEGER)):
+        # The inclusive bound last: it may be the one that admits none.
+        for key in (exclusive, inclusive):
+            bound = schema.get(key)
+            if not _beyond(bound):
+                continue
+            del result[key]
+            if (bound > 0) == (last > 0):
+                result.setdefault(inclusive, last)  # admits every number
+            else:
+                result[exclusive] = -last  # admits none
     return result
+
+
+def _beyond(bound: Any) -> bool:
+    return type(bound) in (int, float) and math.isfinite(bound) and abs(bound) > _MAX_SAFE_INTEGER
 
 
 def _check_text(text: str) -> None:
@@ -211,7 +238,8 @@ class StrictContract:
         """Encode a response, or raise WireValueError when a client would refuse it."""
         entry = self._operations[operation]
         try:
-            raw = json.dumps(body, ensure_ascii=False, allow_nan=False, separators=(",", ":")).encode("utf-8")
+            # The conversion /v1 applies: an owner may return a date or a tuple.
+            raw = json.dumps(to_jsonable_python(body), ensure_ascii=False, allow_nan=False, separators=(",", ":")).encode("utf-8")
         except (TypeError, ValueError, RecursionError):
             raise WireValueError("response is not JSON") from None
         if len(raw) > entry["responseMaxBytes"][str(status)]:
@@ -303,17 +331,25 @@ class StrictResponder:
                 # then treats the effect of a write as unknown.
                 return self(status="error", error_code="adapter-result-invalid", http_status=500,
                             error_message="operation returned a result this contract cannot carry")
-        if http_status not in self._statuses:
-            # An owner may choose a status the contract does not list. The class
-            # says whether the owner refused or failed; the code says why.
-            http_status = 409 if 400 <= http_status < 500 else 500
+        if http_status < 400 or http_status not in self._statuses:
+            # An owner may choose a status the contract does not list. 409 says
+            # that nothing happened, so it stands only for a status that says so
+            # too. 408 does not (vuoro_contracts.classify_error).
+            http_status = 409 if 400 <= http_status < 500 and http_status != 408 else 500
         try:
             return self._send(http_status, _refusal(
                 error_code, error_message or error_code, status=status, details=error_details, **self._about))
         except WireValueError:
+            pass
+        try:
             return self._send(http_status, _refusal(
                 error_code, "the owner's explanation cannot be carried by this contract",
                 status=status, **self._about))
+        except WireValueError:
+            # Not even the code can be carried, so nothing says what happened.
+            return self._send(500, _refusal(
+                "adapter-result-invalid", "the owner's refusal cannot be carried by this contract",
+                status="error", **self._about))
 
     def not_found(self) -> Response:
         """The constant answer for a resource whose existence must not be disclosed."""
