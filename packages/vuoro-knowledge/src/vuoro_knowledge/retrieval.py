@@ -18,12 +18,26 @@ def tokens(text: str) -> list[str]:
     return _TOKEN.findall(text.lower())
 
 
+def _parts(token: str) -> list[str]:
+    """The words of a hyphenated or underscored identifier, or nothing for a plain word."""
+
+    words = [w for w in re.split(r"[-_]+", token) if w]
+    return [w for w in words if len(w) > 1] if len(words) > 1 else []
+
+
 def _components(doc: Document) -> list[str]:
     return list(doc.metadata.applies_to.get("components", []))
 
 
-def match_document(doc: Document, terms: list[str]) -> tuple[float, dict[str, list[str]], str | None]:
-    """Score a document and explain which fields matched which terms."""
+def match_document(
+    doc: Document, terms: list[str], *, words: bool = False
+) -> tuple[float, dict[str, list[str]], str | None]:
+    """Score a document and explain which fields matched which terms.
+
+    With ``words``, ``evidence-home`` and ``evidence home`` match each other.
+    Search uses it. The resolver does not: there a match selects a source for
+    the context manifest, and it already selects by declared subject.
+    """
 
     if not terms:
         return 0.0, {}, None
@@ -34,29 +48,37 @@ def match_document(doc: Document, terms: list[str]) -> tuple[float, dict[str, li
         "components": (set(t for c in _components(doc) for t in tokens(c)), 4.0),
         "headings": (set(t for s in doc.sections for t in tokens(s.heading)), 3.0),
     }
-    body_tokens = tokens(doc.text)
     body_counts: dict[str, int] = {}
-    for token in body_tokens:
-        body_counts[token] = body_counts.get(token, 0) + 1
+    for token in tokens(doc.text):
+        for word in (token, *(_parts(token) if words else ())):
+            body_counts[word] = body_counts.get(word, 0) + 1
+    if words:
+        fields = {name: (vocab | {w for t in vocab for w in _parts(t)}, weight) for name, (vocab, weight) in fields.items()}
+    parts = {term: _parts(term) if words else [] for term in terms}
     score = 0.0
     explanation: dict[str, list[str]] = {}
     for term in terms:
         for name, (vocab, weight) in fields.items():
-            if term in vocab:
+            if term in vocab or (parts[term] and vocab.issuperset(parts[term])):
                 score += weight
                 explanation.setdefault(name, []).append(term)
-        if body_counts.get(term):
-            score += min(body_counts[term], 5) * 0.5
+        count = body_counts.get(term) or min((body_counts.get(w, 0) for w in parts[term]), default=0)
+        if count:
+            score += min(count, 5) * 0.5
             explanation.setdefault("body", []).append(term)
     if score and len({t for ts in explanation.values() for t in ts}) < len(set(terms)):
         # Partial matches rank below documents matching every term.
         score *= 0.5
     best = None
-    best_hits = 0
+    best_hits = (0, 0)
     lines = doc.text.splitlines()
-    for section in doc.sections:
-        chunk = " ".join(lines[section.start_line - 1 : section.end_line]).lower()
-        hits = sum(chunk.count(term) for term in terms)
+    for index, section in enumerate(doc.sections):
+        # A section's own text, without its subsections: the title's section
+        # spans the whole document and would otherwise win every time.
+        end = doc.sections[index + 1].start_line - 1 if index + 1 < len(doc.sections) else len(lines)
+        chunk = " ".join(lines[section.start_line - 1 : end]).lower()
+        counts = [chunk.count(t) or min((chunk.count(w) for w in parts[t]), default=0) for t in terms]
+        hits = (sum(map(bool, counts)), sum(counts))
         if hits > best_hits:
             best, best_hits = section.slug, hits
     return score, explanation, best
@@ -106,7 +128,7 @@ def search(catalog: Catalog, query: str, *, filters: dict[str, Any] | None = Non
     for doc in catalog.documents.values():
         if not _filters_match(doc, filters):
             continue
-        score, explanation, section = match_document(doc, terms)
+        score, explanation, section = match_document(doc, terms, words=True)
         if terms and score <= 0:
             continue
         result = summary(doc)
@@ -124,6 +146,8 @@ def search(catalog: Catalog, query: str, *, filters: dict[str, Any] | None = Non
         "filters": {k: v for k, v in filters.items() if v not in (None, [], ())},
         "catalog_digest": catalog.digest(),
         "total": len(results),
+        # An empty result says nothing about the files counted here as not catalogued.
+        "coverage": catalog.coverage,
         "results": results[:limit],
     }
 

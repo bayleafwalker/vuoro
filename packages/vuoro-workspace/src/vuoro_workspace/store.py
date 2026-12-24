@@ -23,7 +23,7 @@ from psycopg.types.json import Jsonb
 from . import context as C
 from . import errors as E
 from .errors import WorkspaceError
-from .extraction import EXTRACTABLE_TYPES, EXTRACTOR, EXTRACTOR_VERSION, Extraction, extract
+from .extraction import EXTRACTABLE_TYPES, EXTRACTOR, EXTRACTOR_VERSION, Extraction, extract, locate
 from .ids import canonical_json, new_ulid, normalize, request_digest
 from .migrations import DEFAULT_SCHEMA, require_compatible_schema
 from .objectstore import ObjectStore, artifact_key, resolve_media_type, verified_media_type, workspace_prefix
@@ -46,6 +46,8 @@ SCOPES = ("approved", "working", "history")
 RELATION_KINDS = ("derived_from", "supports", "supersedes", "cites")
 GLOBAL_SCOPE = "*"
 CURSOR_FORMAT = 1
+# What the generated search columns in ``migrations`` cover.
+INDEXED_CHARS = 200_000
 
 
 @dataclass(frozen=True, slots=True)
@@ -422,6 +424,8 @@ class WorkspaceStore:
                 if not (isinstance(target_ref, Mapping) and isinstance(target_ref.get("commit"), str)
                         and isinstance(target_ref.get("path"), str) and target_ref.get("repository")):
                     raise WorkspaceError(E.INVALID, "repository_document relations need target_ref {repository, commit, path}")
+                if "section" in target_ref and not (isinstance(target_ref["section"], str) and target_ref["section"].strip()):
+                    raise WorkspaceError(E.INVALID, "target_ref section must be a non-empty string")
                 target_id = None
             else:
                 raise WorkspaceError(E.INVALID, "relation target_kind must be revision, artifact_version or repository_document")
@@ -1044,24 +1048,60 @@ class WorkspaceStore:
             total = rows[0]["total"] if rows else 0
             # A version in scope that should have text but has none cannot be
             # found by content: an empty result is then not proof of absence.
+            # ``index_complete`` covers the types with an extractor; the count
+            # also covers every type that never gets text.
             cur.execute(
-                f"SELECT NOT EXISTS (SELECT 1 FROM artifact_version v JOIN artifact a ON a.artifact_id = v.artifact_id "
+                f"SELECT count(*) AS without_text, count(*) FILTER (WHERE v.media_type = ANY(%s)) = 0 AS complete "
+                f"FROM artifact_version v JOIN artifact a ON a.artifact_id = v.artifact_id "
                 f"WHERE v.workspace_id = %s AND a.deleted_at IS NULL AND v.processing_state = 'ready' AND {art_filter} "
-                f"AND v.media_type = ANY(%s) "
-                f"AND NOT EXISTS (SELECT 1 FROM extraction x WHERE x.version_id = v.version_id)) AS complete",
-                (ws, sorted(EXTRACTABLE_TYPES)))
-            index_complete = cur.fetchone()["complete"]
+                f"AND NOT EXISTS (SELECT 1 FROM extraction x WHERE x.version_id = v.version_id)",
+                (sorted(EXTRACTABLE_TYPES), ws))
+            index = cur.fetchone()
+            # The generated search column covers the start of a text only, so a
+            # word after that point is not found. octet_length first: it does not
+            # have to read a long stored text.
+            partly = "CASE WHEN octet_length({0}) > %(n)s THEN length({0}) > %(n)s ELSE false END"
+            cur.execute(
+                "SELECT (SELECT count(*) FROM knowledge_revision r JOIN knowledge_item i ON i.item_id = r.item_id "
+                f"AND i.workspace_id = r.workspace_id WHERE r.workspace_id = %(ws)s AND i.deleted_at IS NULL "
+                f"AND {rev_filter} AND {partly.format('r.body_md')}) + "
+                "(SELECT count(*) FROM artifact_version v JOIN artifact a ON a.artifact_id = v.artifact_id "
+                f"WHERE v.workspace_id = %(ws)s AND a.deleted_at IS NULL AND v.processing_state = 'ready' AND {art_filter} "
+                "AND EXISTS (SELECT 1 FROM extraction x WHERE x.version_id = v.version_id "
+                "AND x.extractor_version::int = (SELECT max(x2.extractor_version::int) FROM extraction x2 "
+                "WHERE x2.version_id = x.version_id AND x2.extractor = x.extractor) "
+                f"AND {partly.format('x.text_content')})) AS partly",
+                {"ws": ws, "n": INDEXED_CHARS})
+            partly_indexed = cur.fetchone()["partly"]
+            anchors = self._match_anchors(cur, rows)
             in_force = C.in_force(cur, ws, [r["version_id"] for r in rows], self.now(), working)
             watermark = self._visible_watermark(cur, ws, access)
         results = [
             {"kind": r["kind"], "id": r["entity_id"], "version_id": r["version_id"], "title": r["title"],
              "publication_state": r["publication_state"], "extraction_state": r["extraction_state"],
              "rank": float(r["rank"]), "snippet": r["snippet"],
-             "in_force": in_force[r["version_id"]]}
+             "anchor": anchors.get(r["version_id"]), "in_force": in_force[r["version_id"]]}
             for r in rows
         ]
         return {"workspace_id": ws, "scope": scope, "results": results, "total": total,
-                "index_watermark": watermark, "index_complete": index_complete}
+                "index_watermark": watermark, "index_complete": index["complete"] and not partly_indexed,
+                "texts_partly_indexed": partly_indexed,
+                "artifacts_without_text": index["without_text"]}
+
+    @staticmethod
+    def _match_anchors(cur: Any, hits: Sequence[Mapping[str, Any]]) -> dict[str, dict[str, Any] | None]:
+        """Page, or line and heading, of each hit's snippet in the exact version it came from."""
+        snippets = {h["version_id"]: h["snippet"] for h in hits if h["snippet"] and "<b>" in h["snippet"]}
+        cur.execute(
+            "SELECT revision_id AS version_id, left(body_md, 200000) AS body, true AS markdown, '[]'::jsonb AS anchors "
+            "FROM knowledge_revision WHERE revision_id = ANY(%(ids)s) UNION ALL "
+            "(SELECT DISTINCT ON (x.version_id) x.version_id, left(x.text_content, 200000), "
+            " v.media_type LIKE '%%markdown%%', x.anchors "
+            " FROM extraction x JOIN artifact_version v ON v.version_id = x.version_id "
+            " WHERE x.version_id = ANY(%(ids)s) ORDER BY x.version_id, x.extractor_version::int DESC)",
+            {"ids": list(snippets)})
+        return {r["version_id"]: locate(r["body"], snippets[r["version_id"]], markdown=r["markdown"], stored=r["anchors"])
+                for r in cur.fetchall()}
 
     def context(self, p: Principal, ws: str, *, ids: Sequence[str] | None = None, kinds: Sequence[str] | None = None,
                 limit: int = 50, after: str | None = None) -> dict[str, Any]:
