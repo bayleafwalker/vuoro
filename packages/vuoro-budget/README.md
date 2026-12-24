@@ -12,7 +12,9 @@ and limits: [`docs/architecture/commitment-budget.md`](../../docs/architecture/c
 - **Does not own** attempts, runs, claims or work items. It stores their
   sprintctl identifiers and nothing about their state.
 - **Does not contact a provider.** It neither stops work nor fetches bills.
-- **Is not served.** No service operation, catalog entry or release uses it yet.
+- **Service composition is release gated.** The owner is served only when an
+  immutable Vuoro service manifest pins the released adapter wheel; runtime
+  environment overlays cannot add catalog operations.
 
 ## Use
 
