@@ -2,15 +2,21 @@
 from __future__ import annotations
 
 import asyncio
+from contextlib import contextmanager
 from hashlib import sha256
 from importlib import import_module
 import json
+import os
 from pathlib import Path
+import socket
 import sys
+import threading
+from unittest.mock import MagicMock
 
 from fastapi.testclient import TestClient
 import httpx
 import pytest
+import uvicorn
 
 from vuoro_client import AsyncVuoroClient, Profile, StrictProfile
 from vuoro_client.strict import StrictCallError, StrictVuoroClient
@@ -36,7 +42,8 @@ class Shell:
             input_schema={"$schema": SCHEMA, "description": description, "type": "object",
                           "required": ["value"], "additionalProperties": False,
                           "properties": {"value": {"type": "integer"}}},
-            result_schema={"$schema": SCHEMA, "type": "object", "required": ["replayed"]}), self.put)
+            result_schema={"$schema": SCHEMA, "type": "object", "required": ["replayed"]}),
+            lambda arguments, context: self.put(arguments, context))
         self.app = create_app(
             settings=ServiceSettings(environment_name="test", compatibility_state="compatible",
                                      strict_transport=strict),
@@ -114,6 +121,89 @@ def test_a_service_without_the_strict_routes_is_not_called_on_v1():
             assert caught.value.classification.category == "unavailable"
     asyncio.run(run())
     assert shell.requests == ["/api/strict/v1/handshake"]
+
+
+@contextmanager
+def listening(app):
+    """The application behind the server a deployment runs, on a loopback port."""
+    listener = socket.create_server(("127.0.0.1", 0))
+    server = uvicorn.Server(uvicorn.Config(app, log_config=None, lifespan="off"))
+    thread = threading.Thread(target=server.run, kwargs={"sockets": [listener]}, daemon=True)
+    thread.start()
+    try:
+        yield f"http://127.0.0.1:{listener.getsockname()[1]}"
+    finally:
+        server.should_exit = True
+        thread.join(10)
+        listener.close()
+    assert not thread.is_alive()
+
+
+@pytest.mark.parametrize("stop", ["cancel", "deadline"])
+def test_a_write_goes_on_when_the_caller_stops_waiting(stop):
+    """Neither side undoes it: the client sends nothing more, the service finishes."""
+    shell = Shell()
+    started, release, finished, posts = threading.Event(), threading.Event(), threading.Event(), []
+
+    async def slow(arguments, context):
+        posts.append(context.request_id)
+        started.set()
+        while not release.is_set():
+            await asyncio.sleep(0.01)
+        shell.stored[context.idempotency_key] = arguments
+        finished.set()
+        return {"replayed": False}
+
+    shell.put = slow
+
+    async def run(endpoint):
+        profile = StrictProfile(Profile("test", endpoint, "file:/credential", "test"))
+        async with StrictVuoroClient(profile, lambda _: "token") as client:
+            revision = (await client.discover())["revision"]
+            call = asyncio.create_task(client.invoke(
+                PUT, {"value": 1}, idempotency_key="k", deadline_seconds=0.5 if stop == "deadline" else 30))
+            assert await asyncio.to_thread(started.wait, 10)
+            if stop == "cancel":
+                call.cancel()
+                with pytest.raises(asyncio.CancelledError):
+                    await call
+            else:
+                with pytest.raises(StrictCallError) as caught:
+                    await call
+                assert caught.value.classification.effect == "unknown"
+            assert client.catalog_revision == revision
+        # The connection is closed and the write is still running.
+        await asyncio.sleep(0.2)
+        assert not finished.is_set() and not shell.stored
+        release.set()
+        assert await asyncio.to_thread(finished.wait, 10)
+
+    try:
+        with listening(shell.app) as endpoint:
+            asyncio.run(run(endpoint))
+    finally:
+        release.set()
+    assert shell.stored == {"k": {"value": 1}} and len(posts) == 1
+
+
+def test_the_released_owner_catalog_passes_the_client_checks():
+    """Every schema of the largest real catalog, when the pinned owner is installed."""
+    if os.getenv("REQUIRE_PINNED_OWNER") != "1":
+        pytest.importorskip("sprintctl", reason="requires the pinned work owner wheel")
+    from sprintctl.vuoro_adapter import register_work_catalog
+
+    application = MagicMock(maintenance_resource_schema_available=lambda: True)
+    application.store.remote_schema_version = 10**6
+    shell, registry = Shell(), CatalogRegistry()
+    register_work_catalog(registry, application)
+    shell.app = create_app(
+        settings=ServiceSettings(environment_name="test", compatibility_state="compatible", strict_transport=True),
+        registry=registry, identity_resolver=StaticBearerIdentityResolver({}))
+
+    async def run():
+        async with strict_client(Route(shell)) as client:
+            return await client.discover()
+    assert len(asyncio.run(run())["operations"]) > 100
 
 
 @pytest.mark.parametrize("strict", [False, True])

@@ -16,7 +16,7 @@ dependencies = [
 
 [project.optional-dependencies]
 # vuoro_client.strict: contract validation and error classification.
-strict = ["vuoro-contracts"]
+strict = ["referencing>=0.28,<1", "vuoro-contracts"]
 test = ["pytest>=8.3,<9", "vuoro-contracts"]
 
 [project.scripts]

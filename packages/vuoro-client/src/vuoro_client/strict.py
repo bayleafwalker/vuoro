@@ -14,11 +14,14 @@ from collections.abc import Mapping
 from functools import cache
 from importlib.resources import files
 import json
+import re
 from typing import Any
 from uuid import uuid4
 
 import httpx
 from jsonschema import Draft202012Validator
+from referencing import Registry
+from referencing.jsonschema import DRAFT202012
 
 from vuoro_client.client import SUPPORTED_SCHEMA_FEATURES, USER_AGENT, CredentialResolver
 from vuoro_client.errors import ClientIncompatibleError, VuoroClientError
@@ -38,6 +41,13 @@ CONTRACT_INTEGRITY_SHA256 = "262c2a30a7a39ca04b6ddaab5cb96f659e73e2ee419885a3143
 # The request certainly never left this process.
 _NOT_SENT = (httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout, httpx.UnsupportedProtocol)
 _REDISCOVER = {"stale-catalog", "catalog-revision-required", "catalog-revision-invalid"}
+
+
+# RFC 6750 b64token is narrower; any other character cannot stand in a header.
+_BEARER_TOKEN = re.compile(r"[\x21-\x7e]+")
+# Applied to the same value as the schema that holds them.
+_IN_PLACE = ("not", "if", "then", "else")
+_IN_PLACE_LISTS = ("allOf", "anyOf", "oneOf")
 
 
 @cache
@@ -77,6 +87,44 @@ class _NoAnswer(Exception):
         super().__init__(reason)
         self.status = status
         self.sent = sent
+
+
+def _validator(schema: dict[str, Any]) -> Draft202012Validator:
+    # An empty registry never retrieves anything. The default one would fetch a
+    # reference from the network or a file.
+    return Draft202012Validator(schema, registry=Registry())
+
+
+def _check_schema(schema: Any) -> None:
+    """Raise unless every reference is local and evaluation ends."""
+    in_place: dict[int, set[int]] = {}
+
+    def visit(resource: Any, resolver: Any) -> None:
+        contents = resource.contents
+        if not isinstance(contents, dict) or id(contents) in in_place:
+            return
+        same = in_place[id(contents)] = {id(contents[key]) for key in _IN_PLACE if key in contents}
+        same.update(id(item) for key in _IN_PLACE_LISTS for item in contents.get(key, ()))
+        same.update(id(item) for item in contents.get("dependentSchemas", {}).values())
+        for key in ("$ref", "$dynamicRef"):
+            if key in contents:
+                found = resolver.lookup(contents[key])
+                # A pointer can name a place the metaschema does not look at.
+                Draft202012Validator.check_schema(found.contents)
+                same.add(id(found.contents))
+                visit(DRAFT202012.create_resource(found.contents), found.resolver)
+        for each in resource.subresources():
+            visit(each, resolver.in_subresource(each))
+
+    Draft202012Validator.check_schema(schema)
+    root = DRAFT202012.create_resource(schema)
+    visit(root, Registry().resolver_with_root(root))
+    # What is left after removing every schema that ends is a cycle.
+    while ended := [name for name, same in in_place.items() if not same & in_place.keys()]:
+        for name in ended:
+            del in_place[name]
+    if in_place:
+        raise ValueError("a schema applies itself to the same value")
 
 
 class StrictVuoroClient:
@@ -126,6 +174,9 @@ class StrictVuoroClient:
         catalog = await self._read("catalog", deadline_seconds)
         if catalog["revision"] != handshake["catalog_revision"] or catalog["profile"] != handshake["profile"]:
             raise ClientIncompatibleError("the service changed during discovery; discover again")
+        for operation in catalog["operations"]:
+            if not self._missing_features(operation):
+                self._check_schemas(operation)
         self._operations = {operation["name"]: operation for operation in catalog["operations"]}
         self._revision = catalog["revision"]
         return catalog
@@ -164,14 +215,17 @@ class StrictVuoroClient:
 
         if operation is None:
             raise failure("unknown-operation", "operation is not in the discovered catalog", sent=False)
-        missing = sorted(set(operation["required_client_schema_features"]) - self.supported_schema_features)
-        if missing:
+        if missing := self._missing_features(operation):
             raise ClientIncompatibleError(
                 f"operation {operation_name} requires unsupported schema features: {', '.join(missing)}")
-        rejected = next(Draft202012Validator(operation["input_schema"]).iter_errors(arguments), None)
-        if rejected is not None:
+        try:
+            rejected = next(_validator(operation["input_schema"]).iter_errors(arguments), None)
+            rule = rejected and rejected.validator
+        except Exception as error:  # noqa: BLE001 - the schema comes from the service
+            rule = type(error).__name__
+        if rule is not None:
             raise failure("schema-validation-failed", sent=False,
-                          message=f"arguments do not satisfy the schema rule {rejected.validator}")
+                          message=f"arguments do not satisfy the schema rule {rule}")
         payload = {"schema_version": "strict-invocation/v1", "request_id": request_id,
                    "operation": operation_name, "arguments": arguments, "catalog_revision": revision}
         payload |= {name: value for name, value in (
@@ -190,10 +244,11 @@ class StrictVuoroClient:
                 deadline_seconds, json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8"))
         except _NoAnswer as missing_answer:
             raise failure(None, str(missing_answer), status=missing_answer.status,
-                          sent=missing_answer.sent) from missing_answer.__cause__
+                          sent=missing_answer.sent) from None
         if status != 200:
             if body["request_id"] not in (request_id, None):
-                raise failure(None, "the refusal belongs to another request", status=status)
+                # Without its status, which is also about the other request.
+                raise failure(None, "the refusal belongs to another request")
             if body["error"]["code"] in _REDISCOVER and self._revision == revision:
                 self._forget()
             raise failure(body["error"]["code"], body["error"]["message"], status=status,
@@ -201,7 +256,11 @@ class StrictVuoroClient:
         if (body["request_id"], body["operation"], body["catalog_revision"]) != (
                 request_id, operation_name, revision):
             raise failure(None, "the result belongs to another request", status=status)
-        if not Draft202012Validator(operation["result_schema"]).is_valid(body["result"]):
+        try:
+            valid = _validator(operation["result_schema"]).is_valid(body["result"])
+        except Exception:  # noqa: BLE001 - the schema comes from the service, and the call was sent
+            valid = False
+        if not valid:
             raise failure(None, "the result does not satisfy the operation's schema", status=status)
         return body["result"]
 
@@ -209,15 +268,33 @@ class StrictVuoroClient:
         self._revision = None
         self._operations = {}
 
+    def _missing_features(self, operation: Mapping[str, Any]) -> list[str]:
+        return sorted(set(operation["required_client_schema_features"]) - self.supported_schema_features)
+
+    @staticmethod
+    def _check_schemas(operation: Mapping[str, Any]) -> None:
+        for member in ("input_schema", "result_schema"):
+            try:
+                _check_schema(operation[member])
+            except Exception as error:  # noqa: BLE001 - whatever the service sent, it is unusable
+                reason = type(error).__name__
+            else:
+                continue
+            raise ClientIncompatibleError(f"the {member} of {operation['name']} cannot be used ({reason})")
+
     def _headers(self, *, authenticated: bool) -> dict[str, str]:
         headers = {"X-Vuoro-Client-Protocol": CLIENT_PROTOCOL}
         if authenticated:
-            headers["Authorization"] = f"Bearer {self._credential_resolver(self.profile.target.credential_ref)}"
+            token = self._credential_resolver(self.profile.target.credential_ref)
+            # The HTTP library would repeat an unusable token in its error.
+            if not isinstance(token, str) or not _BEARER_TOKEN.fullmatch(token):
+                raise VuoroClientError("the credential has characters a bearer token cannot have")
+            headers["Authorization"] = f"Bearer {token}"
         return headers
 
     async def _read(self, operation: str, deadline_seconds: float) -> dict[str, Any]:
         code = message = None
-        status, sent, cause = None, True, None
+        status, sent = None, True
         try:
             status, body = await self._exchange(
                 operation, self._headers(authenticated=bool(self.profile.target.credential_ref)), deadline_seconds)
@@ -226,9 +303,8 @@ class StrictVuoroClient:
             code, message = body["error"]["code"], body["error"]["message"]
         except _NoAnswer as missing_answer:
             message, status, sent = str(missing_answer), missing_answer.status, missing_answer.sent
-            cause = missing_answer.__cause__
         raise StrictCallError(message, operation=operation, request_id=None, classification=classify_error(
-            code, status, read_only=True, sent=sent)) from cause
+            code, status, read_only=True, sent=sent))
 
     async def _exchange(self, operation: str, headers: dict[str, str], deadline_seconds: float,
                         content: bytes | None = None) -> tuple[int, dict[str, Any]]:
@@ -250,17 +326,21 @@ class StrictVuoroClient:
                         raw += chunk
                         if len(raw) > limit:
                             raise _NoAnswer("the response is larger than the contract allows", status=status)
-        except _NOT_SENT as error:
-            raise _NoAnswer("no connection to the service", sent=False) from error
-        except TimeoutError as error:
-            raise _NoAnswer("no answer within the deadline", status=status) from error
-        except httpx.HTTPError as error:
-            raise _NoAnswer("the connection failed before the answer was complete", status=status) from error
-        try:
             return status, self._contract.validate_response(
                 operation, status, parse_wire_json(bytes(raw), max_bytes=limit))
+        except _NoAnswer as error:
+            failed = error
+        except _NOT_SENT as error:
+            failed = _NoAnswer(f"no connection to the service ({type(error).__name__})", sent=False)
+        except TimeoutError:
+            failed = _NoAnswer("no answer within the deadline", status=status)
         except ContractError as error:
-            raise _NoAnswer(f"the response does not satisfy the contract ({error.code})", status=status) from None
+            failed = _NoAnswer(f"the response does not satisfy the contract ({error.code})", status=status)
+        except Exception as error:  # noqa: BLE001 - the request may have been sent, whatever failed
+            failed = _NoAnswer(f"the exchange failed before a complete answer ({type(error).__name__})", status=status)
+        # Raised here, so that it is not chained to an error that holds the request
+        # and with it the credential.
+        raise failed
 
 
 __all__ = ["DiscoveryRequiredError", "StrictCallError", "StrictVuoroClient", "strict_contract"]

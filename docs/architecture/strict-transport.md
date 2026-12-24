@@ -41,6 +41,7 @@ The first fault is reported.
 |---|---|---|
 | Body too large | 413 | `request-too-large` |
 | Body is not JSON, or members outside the contract | 400 | `invalid-invocation-envelope` |
+| Too many calls, if the deployment has a rate limit | 429 | `rate-limit-exceeded` |
 | Wrong client protocol or envelope schema | 400 | `client-protocol-incompatible` |
 | Revision missing, null or empty | 400 | `catalog-revision-required` |
 | Revision is not 64 lower-case hexadecimal characters | 400 | `catalog-revision-invalid` |
@@ -52,9 +53,14 @@ the owner, in the same code as for `/v1`. A credential in a refused call is not
 spent. The result carries the current revision, so that the caller can see that
 it changed; it is not permission to resend.
 
-A status outside the contract becomes 409 or 500 and keeps the owner's code. A
-result the contract cannot carry is `adapter-result-invalid` with status 500,
-because the owner may have acted.
+An owner can choose a status that the contract does not list. It becomes 409 if
+it says that nothing happened, and otherwise, as for 408, 500. The owner's code
+is kept.
+
+The [limits](#limits) apply to a result after the owner has produced it. One that
+breaks them is `adapter-result-invalid` with status 500, and a write has then
+already happened. The same holds for a refusal whose code cannot be carried.
+Dates, tuples and similar values become the JSON that `/v1` makes of them.
 
 ## Revision
 
@@ -65,10 +71,11 @@ process or host, and it differs from the `/v1` revision. It is fixed when the
 application is created.
 
 Numbers beyond 2^53 - 1 are refused in both directions, because many JSON
-readers round them. Exact larger integers are decimal strings. A `maximum` or
-`minimum` beyond that range in an operation's schema is served as the limit of
-the range, which accepts the same documents. Any other value of this kind stops
-the service at start.
+readers round them. Exact larger integers are decimal strings. A bound beyond
+that range in an operation's schema (`maximum`, `minimum`, their exclusive forms,
+and lengths and counts such as `maxLength`) is served as the last number in the
+range, which accepts the same documents. Any other such number, for example
+under `const`, stops the service at start.
 
 ## Binding to the route
 
@@ -91,12 +98,31 @@ route claim from the issuer.
   `retry` is `reconcile-first`, or `resend-same-key` if a key protects the call.
   This covers timeouts, lost connections, proxy pages and responses that do not
   satisfy the contract.
-- The deadline ends the wait. Neither it nor cancellation undoes a sent request.
+- The deadline ends the wait. Neither it nor cancellation undoes a sent request,
+  and neither sends anything more. Cancellation raises `asyncio.CancelledError`,
+  which has no classification: treat a cancelled write as an unknown effect.
+- `discover()` refuses a catalog with an invalid schema, a reference that leaves
+  its schema, or a schema that applies itself to the same value. Nothing is
+  fetched for a reference. Operations that need schema features the client lacks
+  are not checked; calling them is refused.
+- Errors are not chained to those of the HTTP library, because these hold the
+  request and with it the credential.
 - A `vuoro-client-profile/v2` document with `"transport": "strict-transport/v1"`
   selects this client. Each client refuses the other's profile.
 
+## When the caller goes away
+
+The service does not watch the connection. A handler that has started runs to
+its end when the caller disconnects, and its result is discarded. A write
+therefore takes effect as if it had been answered. This is the same on `/v1`.
+Only the end of the process stops a handler; what the owner has committed by then stays.
+
 ## Limits
 
+- A body holds at most 100,000 JSON values and 64 levels of nesting. This applies
+  to requests, results and the catalog. A request beyond it is refused before the
+  owner; a result beyond it is found only afterwards, so an operation that can
+  return more needs pages.
 - Request and response bodies end at 4 MiB. Larger artifacts need `/v1` or a transfer by reference.
 - Events are read through the catalog's snapshot and change operations. The
   client has no helper for them.

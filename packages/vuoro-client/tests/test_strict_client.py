@@ -3,16 +3,21 @@ from __future__ import annotations
 
 import ast
 import asyncio
+from http.server import BaseHTTPRequestHandler, HTTPServer
 import json
 from pathlib import Path
 import subprocess
 import sys
+import threading
+import traceback
 
 import httpx
 import pytest
 
 from vuoro_client import (AsyncVuoroClient, ClientIncompatibleError, Profile, ProfileError, StrictProfile,
                           load_profile, load_strict_profile)
+from vuoro_client import strict
+from vuoro_client.errors import VuoroClientError
 from vuoro_client.strict import DiscoveryRequiredError, StrictCallError, StrictVuoroClient, strict_contract
 
 SCHEMA = "https://json-schema.org/draft/2020-12/schema"
@@ -100,7 +105,8 @@ def test_a_call_carries_the_discovered_revision_and_the_strict_envelope():
     request, = service.invocations
     assert request.url.path == "/api/strict/v1/invoke"
     assert request.headers["x-vuoro-client-protocol"] == "2" and request.headers["x-request-id"] == "req-1"
-    assert request.headers["authorization"] == "Bearer token"
+    assert {sent.headers["authorization"] for sent in service.requests} == {"Bearer token"}
+    assert {sent.headers["accept-encoding"] for sent in service.requests} == {"identity"}
     assert json.loads(request.content) == {
         "schema_version": "strict-invocation/v1", "request_id": "req-1", "operation": WRITE,
         "arguments": {"value": 1}, "catalog_revision": REVISION, "basis_revision": "b",
@@ -186,6 +192,169 @@ def test_a_failed_discovery_leaves_no_catalog_bound():
     asyncio.run(run())
 
 
+def test_a_stale_refusal_does_not_drop_a_newer_catalog():
+    """Another task discovered again while this call was under way."""
+    class Rediscovers(httpx.AsyncBaseTransport):
+        async def handle_async_request(self, request):
+            if request.method == "POST":
+                service.revision = OTHER
+                await client.discover()
+                return refuse("stale-catalog", 409)(request)
+            return service(request)
+
+    service = Service()
+    client = StrictVuoroClient(PROFILE, lambda _: "token", transport=Rediscovers())
+
+    async def run():
+        async with client:
+            await client.discover()
+            with pytest.raises(StrictCallError, match="stale-catalog"):
+                await client.invoke(READ, {})
+            assert client.catalog_revision == OTHER
+    asyncio.run(run())
+
+
+@pytest.mark.parametrize("member", ["revision", "profile"])
+def test_a_service_that_changes_during_discovery_is_not_bound(member):
+    class Changing(Service):
+        def __call__(self, request):
+            response = super().__call__(request)
+            if request.url.path.endswith("/catalog"):
+                body = response.json()
+                body[member] = OTHER if member == "revision" else {**DESCRIPTION, "contract_version": "1.0.1"}
+                return httpx.Response(200, json=body)
+            return response
+
+    async def run():
+        async with client_for(Changing()) as client:
+            with pytest.raises(ClientIncompatibleError, match="changed during discovery"):
+                await client.discover()
+            assert client.catalog_revision is None
+    asyncio.run(run())
+
+
+# -- schemas come from the service -------------------------------------------------
+
+LOOP = {"$defs": {"a": {"allOf": [{"$ref": "#/$defs/b"}]}, "b": {"$ref": "#/$defs/a"}}, "$ref": "#/$defs/a"}
+UNUSABLE = {
+    "unknown type": {"type": "nope"}, "bad pattern": {"properties": {"ok": {"pattern": "("}}},
+    "missing local reference": {"$ref": "#/$defs/none"}, "itself": {"$ref": "#"}, "loop": LOOP,
+    "nested missing reference": {"properties": {"ok": {"items": {"$ref": "#/$defs/none"}}}},
+    "file": {"$ref": "file:///etc/hostname"}, "relative": {"$ref": "other.json"},
+    "reference to a bad place": {"$ref": "#/examples/0", "examples": [{"type": "nope"}]},
+    "reference to a loop in an example": {"$ref": "#/examples/0", "examples": [{"$ref": "#/examples/0"}]},
+}
+
+
+@pytest.mark.parametrize("member", ["input_schema", "result_schema"])
+@pytest.mark.parametrize("name", UNUSABLE)
+def test_an_unusable_schema_is_refused_at_discovery(member, name):
+    service = Service(operations=[operation(WRITE, "write", "optional", **{member: UNUSABLE[name]})])
+    with pytest.raises(ClientIncompatibleError, match=f"the {member} of {WRITE} cannot be used"):
+        call(service)
+    assert not service.invocations
+
+
+@pytest.mark.parametrize("member", ["input_schema", "result_schema"])
+@pytest.mark.parametrize("checked", [True, False])
+def test_a_schema_reference_is_never_fetched(member, checked, monkeypatch):
+    """Not at discovery, and not in the call if discovery missed it."""
+    hits = []
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            hits.append(self.path)
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(b"{}")
+
+        def log_message(self, *_args):
+            pass
+
+    if not checked:
+        monkeypatch.setattr(strict, "_check_schema", lambda schema: None)
+    with HTTPServer(("127.0.0.1", 0), Handler) as server:
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        service = Service(operations=[operation(WRITE, "write", "optional", **{
+            member: {"$ref": f"http://127.0.0.1:{server.server_port}/schema"}})])
+        with pytest.raises(ClientIncompatibleError if checked else StrictCallError) as caught:
+            call(service)
+        server.shutdown()
+    assert not hits
+    if not checked:
+        assert caught.value.classification.effect == ("unknown" if service.invocations else "none")
+        assert len(service.invocations) == (member == "result_schema")
+
+
+@pytest.mark.parametrize("name", UNUSABLE)
+def test_a_schema_that_fails_after_sending_leaves_the_effect_unknown(name, monkeypatch):
+    monkeypatch.setattr(strict, "_check_schema", lambda schema: None)
+    service = Service(lambda request: Service.accept(request, result={"ok": ["x"]}), operations=[
+        operation(WRITE, "write", "optional", result_schema={"required": ["none"], **UNUSABLE[name]})])
+    error = failed(service)
+    assert error.classification.effect == "unknown" and len(service.invocations) == 1
+
+
+def test_ordinary_references_and_recursion_are_accepted():
+    tree = {"$defs": {"node": {"$anchor": "node", "type": "object", "properties": {
+        "ok": {}, "children": {"type": "array", "items": {"$ref": "#node"}}}}}, "$ref": "#/$defs/node"}
+    embedded = {"$defs": {"x": {"$id": "https://example.org/x", "$defs": {"y": {"type": "boolean"}},
+                                "properties": {"ok": {"$ref": "#/$defs/y"}}}},
+                "allOf": [{"$ref": "https://example.org/x"}, {"$ref": "https://example.org/x"}]}
+    for schema in (tree, embedded):
+        assert call(Service(operations=[operation(WRITE, "write", "optional", result_schema=schema)])) == {"ok": True}
+
+
+# -- the credential ----------------------------------------------------------------
+
+
+@pytest.mark.parametrize("token", ["SECRET\nx", "SECRET\r\nX-Other: 1", "SECR\u00c9T", "SECRET x", " SECRET", "", None])
+def test_an_unusable_credential_is_refused_without_repeating_it(token, caplog):
+    service = Service()
+
+    async def run():
+        async with StrictVuoroClient(PROFILE, lambda _: token, transport=httpx.MockTransport(service)) as client:
+            await client.discover()
+    with caplog.at_level(0), pytest.raises(VuoroClientError, match="characters a bearer token cannot have") as caught:
+        asyncio.run(run())
+    assert not service.requests
+    assert "SECR" not in "".join(traceback.format_exception(caught.value)) + caplog.text
+
+
+def chain(error):
+    while error is not None:
+        yield error
+        error = error.__cause__ or error.__context__
+
+
+@pytest.mark.parametrize("answer", ["read timeout", "refused connection", "lost connection", "redirect", "empty"])
+@pytest.mark.parametrize("where", ["discover", "invoke"])
+def test_no_error_or_log_holds_the_credential(answer, where, caplog):
+    """An httpx error holds its request, and the request holds the token."""
+    def fail(request):
+        if where == "discover" or request.method == "POST":
+            return ANSWERS[answer](request)
+        return service(request)
+
+    service = Service()
+
+    async def run():
+        async with StrictVuoroClient(PROFILE, lambda _: "SECRET", transport=httpx.MockTransport(fail)) as client:
+            await client.discover()
+            await client.invoke(WRITE, {"value": 1})
+    with caplog.at_level(0), pytest.raises(StrictCallError) as caught:
+        asyncio.run(run())
+    errors = list(chain(caught.value))
+    assert not [error for error in errors if isinstance(error, httpx.HTTPError) or hasattr(error, "request")]
+    assert "SECRET" not in "".join(traceback.format_exception(caught.value)) + caplog.text
+    assert "SECRET" not in repr([vars(error) for error in errors])
+
+
+def test_an_unexpected_failure_of_the_transport_is_an_unknown_effect():
+    error = failed(Service(boom(ZeroDivisionError("inside the transport"))))
+    assert error.classification.effect == "unknown" and error.code is None
+
+
 # -- what the caller may conclude ----------------------------------------------------
 
 UNKNOWN = ["500", "502", "503", "redirect", "404", "read timeout", "lost connection", "empty"]
@@ -229,7 +398,8 @@ def test_a_success_the_client_cannot_verify_is_an_unknown_effect(changes):
 
 
 def test_a_refusal_of_another_request_proves_nothing():
-    assert failed(Service(refuse("item-not-found", 404, request_id="other"))).classification.effect == "unknown"
+    for code, status in (("item-not-found", 404), ("authority-required", 403), ("identity-required", 401)):
+        assert failed(Service(refuse(code, status, request_id="other"))).classification.effect == "unknown"
     assert failed(Service(refuse("item-not-found", 404, request_id=None))).classification.effect == "none"
 
 

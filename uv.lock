@@ -1008,6 +1008,7 @@ requires-dist = [
     { name = "jsonschema", specifier = ">=4.23,<5" },
     { name = "pydantic", specifier = ">=2.10,<3" },
     { name = "pytest", marker = "extra == 'test'", specifier = ">=8.3,<9" },
+    { name = "referencing", marker = "extra == 'strict'", specifier = ">=0.28,<1" },
     { name = "vuoro-contracts", marker = "extra == 'strict'", editable = "packages/vuoro-contracts" },
     { name = "vuoro-contracts", marker = "extra == 'test'", editable = "packages/vuoro-contracts" },
 ]
