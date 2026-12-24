@@ -18,6 +18,13 @@ recorded here.
 - vuoro-contracts classifies `catalog-revision-required` and
   `catalog-revision-invalid` as validation errors.
 
+- vuoro-workspace, vuoro-budget, vuoro-service and vuoro-adapter-kit:
+  database connection errors use a fixed message. psycopg errors keep their
+  class; a text encoding error is now a plain `ValueError`.
+- vuoro-workspace, vuoro-budget and vuoro-service: command-line usage errors
+  use fixed text, as do an invalid schema mode in vuoro-workspace and an
+  invalid `DOMAIN=VALUE` argument in vuoro-service. Their options refuse a
+  PostgreSQL connection string, except `--dsn`.
 - vuoro-contracts adds shared scoped references, error classification with
   effect certainty and retry guidance, and versioned digests of JSON meaning,
   each with Python and TypeScript vectors. Existing types and digests are

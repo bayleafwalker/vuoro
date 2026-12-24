@@ -21,6 +21,7 @@ from importlib.resources import files
 from pathlib import Path
 from typing import Any, Callable, Mapping
 
+from ._connect import connect
 from .errors import BudgetError
 from .dispatch_scope import (AUTHORITY as DISPATCH_AUTHORITY, OPERATIONS as DISPATCH_OPERATIONS,
                              CHECK_SCHEMA, DispatchEnrollmentFile, assert_identity_scope, scope_document, scope_digest)
@@ -259,7 +260,7 @@ class BudgetApplication:
             raise ValueError("budget runtime_role must be configured explicitly")
         def make_store() -> BudgetStore:
             import psycopg
-            connection = psycopg.connect(dsn, autocommit=True)
+            connection = connect(psycopg.connect, dsn, autocommit=True)
             try:
                 return BudgetStore(connection, schema=schema, runtime_role=runtime_role)
             except BaseException:

@@ -19,6 +19,7 @@ from typing import Any
 import textwrap
 
 from vuoro_service import __version__
+from vuoro_service._usage import Parser
 
 from .migration import JOB_STATES
 from .result import DiagnosticResult, default_attestation_path, default_manifest_path, parse_work_ref
@@ -26,7 +27,7 @@ from .result import DiagnosticResult, default_attestation_path, default_manifest
 _EXIT = {"ok": 0, "attention": 1, "error": 2}
 
 
-class _Parser(argparse.ArgumentParser):
+class _Parser(Parser):
     def __init__(self, *args, **kwargs):
         kwargs.setdefault("formatter_class", lambda prog: argparse.HelpFormatter(
             prog, width=80, max_help_position=28
@@ -176,7 +177,7 @@ def _pairs(values: list[str]) -> dict[str, str]:
     for value in values:
         key, separator, item = value.partition("=")
         if not separator:
-            raise SystemExit(f"expected DOMAIN=VALUE, got {value!r}")
+            raise SystemExit("expected DOMAIN=VALUE")
         pairs[key] = item
     return pairs
 

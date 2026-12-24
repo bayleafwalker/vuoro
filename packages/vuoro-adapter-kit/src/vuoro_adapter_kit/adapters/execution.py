@@ -10,6 +10,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from .._connect import connect as _connect
+
 
 def build(runtime: Any) -> Any:
     from actionq.application import ActionQApplication
@@ -31,7 +33,7 @@ def _connection_factory(dsn: str):
     def factory():
         import psycopg
 
-        return psycopg.connect(dsn)
+        return _connect(psycopg.connect, dsn)
 
     return factory
 

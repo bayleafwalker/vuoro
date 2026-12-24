@@ -28,6 +28,7 @@ from urllib.parse import urlsplit
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
+from vuoro_service._connect import connect as guarded_connect, open_work_store
 from vuoro_service.app import ServiceSettings, create_app
 from vuoro_service.budget_dispatch_identity import BudgetDispatchScopeVerifier
 from vuoro_service.catalog import CatalogRegistry
@@ -1028,7 +1029,7 @@ def _pg_connection_factory(dsn: str) -> Callable[[], Any]:
         from psycopg.rows import dict_row
     except ImportError as error:  # pragma: no cover - dependency contract
         raise CompositionError("pinned adapter extras must provide psycopg") from error
-    return lambda: psycopg.connect(dsn, row_factory=dict_row)
+    return lambda: guarded_connect(psycopg.connect, dsn, row_factory=dict_row)
 
 
 def _compatibility(domain: str, record: Mapping[str, Any], pin: AdapterPin) -> DomainCompatibility:
@@ -1181,7 +1182,7 @@ def _bounded_store_lease_factory(
         if repo_id not in repository_ids:
             raise ValueError("private delivery repo is outside the hosted binding")
         with budget.slot():
-            store = work_pg.get_connection(work_dsn)
+            store = open_work_store(work_pg, work_dsn)
             try:
                 store.repo_id = repo_id
                 budget.bind(store)
@@ -1402,7 +1403,7 @@ def _compose_lane(pin: AdapterPin, registry: CatalogRegistry, environ: Mapping[s
                 from psycopg.rows import tuple_row
             except ImportError as error:
                 raise CompositionError("lane: the pinned adapter does not provide PostgreSQL storage") from error
-            store = PostgresStreamStore(lambda: connect(dsn, row_factory=tuple_row))
+            store = PostgresStreamStore(lambda: guarded_connect(connect, dsn, row_factory=tuple_row))
         else:
             store = StreamStore(Path(database))
     except StreamError as error:
@@ -1547,8 +1548,8 @@ def create_composed_app(
     # re-scopes via _scoped_for), so this application can serve every
     # repository tenant a bound identity is authorized for -- not only this
     # one.
-    work_store = work_pg.get_connection(
-        _runtime_env("VUORO_WORK_RUNTIME_DSN", environ, aliases=("VUORO_WORK_DSN",))
+    work_store = open_work_store(
+        work_pg, _runtime_env("VUORO_WORK_RUNTIME_DSN", environ, aliases=("VUORO_WORK_DSN",))
     )
     work_store.repo_id = _runtime_env("VUORO_WORK_REPOSITORY_ID", environ)
     work_application = WorkApplication.postgres(work_store)

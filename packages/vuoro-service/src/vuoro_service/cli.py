@@ -9,9 +9,10 @@ import sys
 from collections.abc import Sequence
 
 from vuoro_service import __version__
+from vuoro_service._usage import Parser
 
 
-class _Parser(argparse.ArgumentParser):
+class _Parser(Parser):
     def error(self, message: str) -> None:
         match = re.search(r"invalid choice: '([^']+)'", message)
         if match:
