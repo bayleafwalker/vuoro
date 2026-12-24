@@ -1224,7 +1224,7 @@ def _render_python_attachment(tree: Path, bundle: Mapping[str,Any], package_name
     package_dir=tree/"clients/python"/package_name
     models_dir=package_dir/"models"
     available={}
-    for path in models_dir.glob("*.py"):
+    for path in sorted(models_dir.glob("*.py")):
         try:
             import ast
             for node in ast.walk(ast.parse(path.read_text())):
@@ -1252,7 +1252,7 @@ def _derive_python_bindings(client_root:Path,openapi:Mapping[str,Any],manifest:M
     from vuoro_contracts import ContractError
     expected={(op["method"],op["path"]):name for name,op in manifest["operations"].items()}
     result={}
-    for file in (client_root/"api").rglob("*.py"):
+    for file in sorted((client_root/"api").rglob("*.py")):
         try: tree=ast.parse(file.read_text())
         except Exception: continue
         get_kwargs=next((node for node in tree.body if isinstance(node,ast.FunctionDef) and node.name=="_get_kwargs"),None)

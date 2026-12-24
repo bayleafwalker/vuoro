@@ -158,6 +158,22 @@ def copy_project(skeleton, tmp_path):
     return root, load_generator(root), root / "tools/contracts/fixtures/probe"
 
 
+def test_output_does_not_depend_on_directory_order(tmp_path, monkeypatch):
+    # Filesystems list a directory in different orders. A bundle retained on one
+    # machine must come out byte for byte the same on another.
+    generator = load_generator()
+    listings = {name: getattr(Path, name) for name in ("glob", "rglob")}
+    outputs = []
+    for reverse in (False, True):
+        for name, listing in listings.items():
+            monkeypatch.setattr(Path, name, lambda self, pattern, listing=listing, **options: iter(
+                sorted(listing(self, pattern, **options), reverse=reverse)))
+        outputs.append(tmp_path / str(reverse))
+        assert invoke(generator, outputs[-1]) == 0
+    monkeypatch.undo()
+    assert inventory(outputs[0]) == inventory(outputs[1])
+
+
 def test_current_shared_semantics_and_provenance(disposable_project, tmp_path):
     root, generator, source = copy_project(disposable_project, tmp_path)
     out = root / "changed-shared"
