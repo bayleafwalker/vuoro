@@ -240,8 +240,8 @@ def test_the_client_expands_nothing_from_a_compressed_response(monkeypatch, sett
     monkeypatch.setattr(httpx._decoders.GZipDecoder, "decode", decode)
     with Served(Endless(bomb, encoding="gzip"), settings) as served:
         error = refused_discovery(served)
+    assert (sum(expanded), sum(sizes)) == (0, 0)  # bytes expanded, bytes taken
     assert "compressed" in str(error)
-    assert sum(expanded) == 0 and sum(sizes) == 0
 
 
 def calls(served: Served, count: int, *, name: str = READ, deadline: float = 20.0, **options):
