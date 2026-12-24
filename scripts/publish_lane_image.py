@@ -148,7 +148,13 @@ def publish(repository, digest, source_sha, ref, receipt_path, *, run=subprocess
                     entry.update(updated=False, effect='already-qualified', digest=digest, verified=True)
                     save()
                     continue
-                if not any(marker in result.stderr.lower() for marker in (b'manifest unknown', b'manifest not found', b'not found: manifest unknown')):
+                diagnostic = result.stderr.decode('utf-8', errors='replace').strip().lower()
+                missing = {'manifest unknown', 'manifest not found', 'not found: manifest unknown',
+                           f'error: {alias.lower()}: not found',
+                           f'error: {alias.lower()}: manifest unknown',
+                           f'error: {alias.lower()}: manifest not found',
+                           f'error: {alias.lower()}: not found: manifest unknown'}
+                if diagnostic not in missing:
                     raise ValueError('could not establish prior budget image alias absence')
             command(['docker', 'buildx', 'imagetools', 'create', '--tag', alias, reference])
             entry['updated'] = True
