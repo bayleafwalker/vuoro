@@ -1,0 +1,28 @@
+{
+ "base": {"phase": "ready", "selector": {"by": "id", "id": "9007199254740993"}, "count": 0, "nullable": null},
+ "cases": [
+  {"name": "base", "set": {}, "valid": true},
+  {"name": "optional-null", "set": {"note": null}, "valid": true},
+  {"name": "optional-empty", "set": {"note": ""}, "valid": true},
+  {"name": "required-nullable-absent", "unset": ["nullable"], "valid": false},
+  {"name": "required-absent", "unset": ["count"], "valid": false},
+  {"name": "required-null", "set": {"count": null}, "valid": false},
+  {"name": "zero-is-present", "set": {"count": 0}, "valid": true},
+  {"name": "largest-safe-integer", "set": {"count": 9007199254740991}, "valid": true},
+  {"name": "integer-beyond-safe-range", "set": {"count": 9007199254740992}, "valid": false},
+  {"name": "integer-as-text", "set": {"count": "1"}, "valid": false},
+  {"name": "integer-as-boolean", "set": {"count": true}, "valid": false},
+  {"name": "unknown-enum-value", "set": {"phase": "finished"}, "valid": false},
+  {"name": "unknown-field", "set": {"extra": 1}, "valid": false},
+  {"name": "other-union-member", "set": {"selector": {"by": "name", "name": "x"}}, "valid": true},
+  {"name": "union-tag-of-other-member", "set": {"selector": {"by": "name", "id": "1"}}, "valid": false},
+  {"name": "union-both-members", "set": {"selector": {"by": "id", "id": "1", "name": "x"}}, "valid": false},
+  {"name": "union-unknown-tag", "set": {"selector": {"by": "email", "name": "x"}}, "valid": false},
+  {"name": "decimal", "set": {"amount": "0.10"}, "valid": true},
+  {"name": "decimal-number", "set": {"amount": 0.1}, "valid": false},
+  {"name": "timestamp", "set": {"at": "2026-12-23T10:00:00Z"}, "valid": true},
+  {"name": "timestamp-offset", "set": {"at": "2026-12-23T12:00:00+02:00"}, "valid": false},
+  {"name": "bytes", "set": {"body": "AP+A"}, "valid": true, "bytes_hex": "00ff80"},
+  {"name": "bytes-as-text", "set": {"body": "not base64"}, "valid": false}
+ ]
+}

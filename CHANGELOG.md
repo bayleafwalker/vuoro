@@ -5,6 +5,11 @@ recorded here.
 
 ## Unreleased
 
+- vuoro-contracts adds shared scoped references, error classification with
+  effect certainty and retry guidance, and versioned digests of JSON meaning,
+  each with Python and TypeScript vectors. Existing types and digests are
+  unchanged. See `packages/vuoro-contracts/README.md`.
+
 - vuoro-workspace search returns `anchor` on each hit (page, or line and
   Markdown heading, in the exact version), `artifacts_without_text` and
   `texts_partly_indexed`, and `index_complete` is false when a text is longer
