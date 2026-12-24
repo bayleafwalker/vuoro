@@ -65,3 +65,8 @@ resolver to establish authenticated workspace/principal scope and authoritative
 repository/work/attempt ownership. See
 [`commitment-budget.md`](../../docs/architecture/commitment-budget.md) for the
 composition and migration prerequisites.
+
+The operation receipt cross-owner qualification also runs against the pinned
+Sprintctl adapter source or installed release. Set
+`VUORO_BUDGET_REQUIRE_SPRINTCTL=1` with that adapter on the Python import path
+when running the budget test suite to require the actual owner integration.

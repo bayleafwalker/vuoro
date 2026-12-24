@@ -167,6 +167,27 @@ authority. A caller-supplied run or attempt is only a selector; the receipt and
 the budget reservation's immutable run/attempt binding are the proof. A missing
 resolver fails closed.
 
+Contract 1.1.0 adds `budget.reservation.operation-receipt-v1` as a read-only
+owner observation under `budget:read` and the current Sprintctl lease proof.
+It accepts the original direct idempotency key, operation (`reserve` or
+`mark-dispatched`), budget, repository, decimal-string work item, run and
+attempt. The exact reservation ID is required for a dispatch mark and may be
+specified for a reserve receipt. A confirmed receipt reports the reservation
+ID, operation, effective current phase and whether cancellation was requested.
+The receipt verifies committed journal results and their immutable reservation
+binding in one read-only database snapshot. It does not create, renew, mark or
+release a hold. Missing and mismatched receipts both return 404, leaving the
+original effect unknown rather than positively refused.
+
+Only canonical direct keys matching the store's 8–128 character grammar,
+excluding its reserved `vk1:` hash namespace, are eligible for exact lookup.
+Existing write compatibility continues to hash other envelope keys into that
+namespace, where the stored key alone cannot distinguish an explicit alias.
+The receipt is an observation of the original committed operation, so a mark
+remains confirmed after finish or cancellation. A coordinator advancing work
+requires a held, noncancelled reserve or a dispatched, noncancelled mark and
+must still recheck current owner authority before provider entry.
+
 The budget package accepts injected operation-definition and rejection
 factories from the service composition root, preserving the acyclic owner
 dependency graph. Its wheel publication has a PostgreSQL release gate and

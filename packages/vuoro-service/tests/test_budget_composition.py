@@ -89,7 +89,7 @@ def test_budget_source_owner_registers_catalog_and_uses_read_only_compatibility(
     assert state.state == "compatible"
     assert state.api_version == "vuoro-budget/v1"
     assert state.schema_version == "commitment-budget-schema/v1"
-    assert len(registry.catalog().operations) == 8
+    assert len(registry.catalog().operations) == 9
     assert all(operation.name.startswith("budget.") for operation in registry.catalog().operations)
     assert calls[0][1:3] == ("vuoro_budget_runtime", "commitment")
     assert type(calls[0][3]).__name__ == "SprintctlOwnerResolver"

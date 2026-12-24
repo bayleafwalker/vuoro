@@ -57,8 +57,13 @@ def test_runtime_role_runs_every_operation_without_ddl_or_rewriting_history(pg_d
                                          idempotency_key="runtime-1")["budget_id"]
             store.set_limit(CALLER, budget, limit=Decimal(6), expected_revision=1, idempotency_key="runtime-2")
             held = store.reserve(CALLER, budget, attempt_id=attempt(1), provider="anthropic", route="messages-api",
-                                 amount=Decimal(1), idempotency_key="runtime-3")["reservation_id"]
+                                 amount=Decimal(1), run_id="run_00000000000000000000000001", idempotency_key="runtime-3")["reservation_id"]
             store.mark_dispatched(CALLER, held, idempotency_key="runtime-4")
+            observed = store.operation_receipt(CALLER, operation="mark-dispatched", operation_key="runtime-4",
+                budget_id=budget, repo_id="r", work_item_id=1, run_id="run_00000000000000000000000001",
+                attempt_id=attempt(1), reservation_id=held)
+            assert observed == {"state": "confirmed", "operation": "mark-dispatched", "reservation_id": held,
+                                "current_phase": "dispatched", "cancel_requested": False}
             store.cancel(CALLER, held, idempotency_key="runtime-5")
             store.mark_finished(CALLER, held, provider_end="cancelled", idempotency_key="runtime-6")
             store.record_cost(CALLER, budget, provider="anthropic", report_ref="b", basis="billed", currency="USD",
