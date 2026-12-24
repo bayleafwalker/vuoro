@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import importlib
+from pathlib import Path
 
 import pytest
 
@@ -43,6 +44,33 @@ def test_usage_errors_have_fixed_text(module, arguments, dsn, capsys):
 ])
 def test_a_usage_error_still_says_what_was_wrong(module, arguments, expected, capsys):
     assert expected in usage_error(module, arguments, capsys)
+
+
+@DSNS
+@COMMAND_LINES
+def test_a_runtime_role_that_is_not_a_name_is_refused(module, dsn, capsys):
+    text = usage_error(module, ["check", "--dsn", "host=127.0.0.1", "--runtime-role", dsn], capsys)
+    assert "--runtime-role: expected a role name" in text
+    assert_no_password(text)
+
+
+@DSNS
+@pytest.mark.parametrize("module,arguments", [
+    ("vuoro_service.cli", []),
+    ("vuoro_service.cli", ["serve"]),
+    ("vuoro_service.cli", ["serve", "--port"]),
+    ("vuoro_service.ops.cli", []),
+    ("vuoro_service.ops.cli", ["isolated-restore", "--dump", "file"]),
+    ("vuoro_service.ops.cli", ["migration-preflight", "--target-schema"]),
+    ("settlement_scenario", []),
+    ("settlement_scenario", ["run"]),
+    ("settlement_scenario", ["run", "--ttl"]),
+])
+def test_service_and_script_usage_errors_have_fixed_text(module, arguments, dsn, capsys, monkeypatch):
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1] / "scripts"))
+    text = usage_error(module, [*arguments, dsn], capsys)
+    assert "error: " in text
+    assert_no_password(text)
 
 
 @DSNS

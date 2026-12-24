@@ -53,7 +53,7 @@ def _kind(text: str) -> str:
     # psycopg puts the final attempt first and lists every attempt after it.
     final = text.split("\nMultiple connection attempts failed.")[0]
     starts = [match.end() for match in _ATTEMPT.finditer(final)]
-    final = final[starts[-1]:] if starts else final.removeprefix("connection failed: ")
+    final = final[starts[-1]:] if starts else re.sub(r"^connection (?:failed|is bad): ", "", final)
     return next((label for pattern, label in _KINDS if re.match(pattern, final)), "cause not reported")
 
 

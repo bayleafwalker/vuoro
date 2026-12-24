@@ -6,11 +6,12 @@ recorded here.
 ## Unreleased
 
 - vuoro-workspace, vuoro-budget, vuoro-service and vuoro-adapter-kit:
-  database connection errors use a fixed message. The exception class is
-  unchanged.
-- vuoro-workspace and vuoro-budget: command-line usage errors use fixed text,
-  as do an invalid schema mode in vuoro-workspace and an invalid
-  `DOMAIN=VALUE` argument in vuoro-service.
+  database connection errors use a fixed message. psycopg errors keep their
+  class; a text encoding error is now a plain `ValueError`.
+- vuoro-workspace, vuoro-budget and vuoro-service: command-line usage errors
+  use fixed text, as do an invalid schema mode in vuoro-workspace and an
+  invalid `DOMAIN=VALUE` argument in vuoro-service. `--runtime-role` refuses a
+  value that contains `=` or `://`.
 - vuoro-budget (new, unreleased, not served): one shared spending budget per
   commitment. Concurrent attempts reserve against it atomically on PostgreSQL,
   missing bills stay unknown and keep their hold, and cancellation states

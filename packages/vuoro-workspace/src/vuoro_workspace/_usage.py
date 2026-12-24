@@ -1,6 +1,6 @@
 """Command-line usage errors use fixed text.
 
-The packages with a --dsn option keep identical copies;
+The packages whose commands use a database keep identical copies;
 tests/test_database_connect_guard.py compares them.
 """
 
@@ -23,6 +23,13 @@ def usage_message(message: str) -> str:
     for pattern, kept in _ECHOES:
         message = re.sub(pattern, kept, message, flags=re.DOTALL)
     return message
+
+
+def role_name(value: str) -> str:
+    """Argument type for a database role; a connection string is refused."""
+    if "://" in value or "=" in value:
+        raise argparse.ArgumentTypeError("expected a role name, not a connection string")
+    return value
 
 
 class Parser(argparse.ArgumentParser):

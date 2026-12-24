@@ -188,7 +188,8 @@ SAMPLES = [
      + REFUSED, "timed out"),
     ("failed to resolve host 'x': [Errno -2] Name or service not known", "host name not resolved"),
     ('could not translate host name "x" to address: Name or service not known', "host name not resolved"),
-    ('connection failed: invalid sslmode value: "x"', "invalid connection string"),
+    ('connection is bad: invalid sslmode value: "x"', "invalid connection string"),
+    ('connection is bad: invalid integer value "x" for connection option "port"', "invalid connection string"),
     ("something not seen before: Connection refused, does not exist, timeout expired", "cause not reported"),
 ]
 GOOD = "host=127.0.0.1 port=1 user=u dbname=db"

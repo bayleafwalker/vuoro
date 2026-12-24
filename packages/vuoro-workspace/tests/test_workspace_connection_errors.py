@@ -148,6 +148,12 @@ def test_an_unrelated_error_is_left_alone():
     assert type(failure_of(lambda: connect(operation))) is KeyError
 
 
+@pytest.mark.parametrize("setting", ["port=abc", "sslmode=abc", "connect_timeout=abc"])
+def test_an_invalid_setting_is_labelled(setting):
+    error = failure_of(lambda: connect(psycopg.connect, f"host=127.0.0.1 user=u dbname=db {setting}"))
+    assert "invalid connection string" in str(error)
+
+
 def free_port():
     with socket.socket() as listener:
         listener.bind(("127.0.0.1", 0))

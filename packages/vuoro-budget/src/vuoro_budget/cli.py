@@ -15,7 +15,7 @@ import sys
 from collections.abc import Sequence
 from pathlib import Path
 
-from ._usage import Parser
+from ._usage import Parser, role_name
 
 DSN_ENV = "VUORO_BUDGET_DSN"
 
@@ -33,7 +33,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         cmd.add_argument("--dsn", default=os.environ.get(DSN_ENV), help=f"PostgreSQL DSN (default ${DSN_ENV})")
         cmd.add_argument("--schema", default=DEFAULT_SCHEMA)
         if name == "check":
-            cmd.add_argument("--runtime-role", help="expected runtime role (default: current role)")
+            cmd.add_argument("--runtime-role", type=role_name, help="expected runtime role (default: current role)")
     grants = sub.add_parser("runtime-grants", help="print the GRANT statements for the runtime role")
     grants.add_argument("--role", required=True)
     grants.add_argument("--schema", default=DEFAULT_SCHEMA)

@@ -8,8 +8,9 @@ It reads syntax trees of ``packages/*/src`` and ``scripts``. Code held in a
 string is not checked: ``scripts/verify_pre_migration_startup.py`` keeps such
 programs, which connect with psycopg directly inside the candidate image, to a
 disposable database whose URL the script builds itself. Also out of scope:
-attribute access on an object of unknown type, and subclasses of the driver's
-classes.
+attribute access on an object of unknown type, subclasses of the driver's
+classes, ``psycopg.pq``, SQLAlchemy, and other functions of an owner module
+that connect.
 """
 from __future__ import annotations
 
@@ -215,5 +216,5 @@ def test_an_exception_that_no_longer_matches_is_reported(found):
 
 def test_the_usage_copies_are_identical():
     copies = sorted(ROOT.glob("packages/*/src/*/_usage.py"))
-    assert [path.parent.name for path in copies] == ["vuoro_budget", "vuoro_workspace"]
+    assert [path.parent.name for path in copies] == ["vuoro_budget", "vuoro_service", "vuoro_workspace"]
     assert len({path.read_bytes() for path in copies}) == 1
