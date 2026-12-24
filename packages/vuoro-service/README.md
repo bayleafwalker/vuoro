@@ -3,6 +3,12 @@
 Modular HTTP and process shell that composes immutable, released owner
 adapters. Domain state machines and migrations remain in their owner packages.
 
+Service 0.1.121 includes Sprintctl 0.36.0. Attempt authorizations expire, 24 hours
+after opening at most, and nobody can accept their own effect proposal or approve
+their own run, whatever the epoch of their principal. Work stays at schema 38.
+Upgrade every runtime on the database together, because Sprintctl 0.35.0 ignores
+the expiry. The changelog has the steps.
+
 Service 0.1.120 includes Sprintctl 0.35.0, auditctl 0.3.1 and vuoro-workspace
 0.1.4, and moves Work from schema 35 to 38. The budget variant alone pins
 vuoro-budget 0.1.2. Upgrade in this order: pin Sprintctl 0.35.0 in every

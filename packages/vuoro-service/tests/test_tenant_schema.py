@@ -26,7 +26,7 @@ def test_tenant_schema_map_matches_its_checked_in_json_schema():
 
 def test_releases_are_complete_ordered_and_migration_flags_compare_adjacent_releases():
     rows = _mapping()["releases"]
-    expected = [f"0.1.{n}" for n in range(94, 121)]
+    expected = [f"0.1.{n}" for n in range(94, 122)]
     assert [r["service_version"] for r in rows] == expected
     for row, previous in zip(rows[1:], rows[:-1]):
         if row["work_schema_target"] is not None and previous["work_schema_target"] is not None:
@@ -46,6 +46,7 @@ def test_releases_are_complete_ordered_and_migration_flags_compare_adjacent_rele
     assert lookup_tenant_schema("0.1.118")["migration_required_from_previous"] is False
     assert lookup_tenant_schema("0.1.119")["migration_required_from_previous"] is False
     assert lookup_tenant_schema("0.1.120")["migration_required_from_previous"] is True
+    assert lookup_tenant_schema("0.1.121")["migration_required_from_previous"] is False
 
 def test_current_service_row_matches_installed_pinned_owner():
     try:
@@ -89,6 +90,7 @@ def test_historic_rows_match_adapter_pin_history_where_available():
         "0.1.118": (35, 32, 35),
         "0.1.119": (35, 32, 35),
         "0.1.120": (38, 32, 38),
+        "0.1.121": (38, 32, 38),
     }
     rows = {row["service_version"]: row for row in _mapping()["releases"]}
     for release, (target, minimum, maximum) in verified.items():
@@ -148,7 +150,7 @@ def test_lookup_accepts_version_and_pinned_release_form():
     assert lookup_tenant_schema("vuoro-service-v0.1.105@sha256:" + "a" * 64)["service_version"] == "0.1.105"
 
 def test_lookup_explains_unknown_and_malformed_versions():
-    with pytest.raises(UnknownServiceVersionError, match="no tenant work-schema mapping.*0.1.121"):
-        lookup_tenant_schema("0.1.121")
+    with pytest.raises(UnknownServiceVersionError, match="no tenant work-schema mapping.*0.1.122"):
+        lookup_tenant_schema("0.1.122")
     with pytest.raises(ValueError, match="expected a service version"):
         lookup_tenant_schema("vuoro-service-v0.1.105@sha256:not-a-digest")
