@@ -14,3 +14,19 @@ rollout.
 
 The base has no namespace, CNPG resource, ingress, backup policy, or concrete
 network destination. Those are deployment-owned appservice concerns.
+
+
+## Optional budget composition
+
+The base and existing images retain the default Work/Audit/Knowledge
+composition. A separately built budget-enabled candidate uses
+`packages/vuoro-service/composition/budget-adapter-pins.json` through the
+Dockerfile's composition-file argument. Its deployment owner must provision
+a separately owned CommitmentBudget PostgreSQL schema using the released
+owner migration CLI, record its coherent backup/restore and runtime grant
+verification, and supply `VUORO_BUDGET_RUNTIME_DSN` from the scoped runtime
+Secret plus `VUORO_BUDGET_RUNTIME_ROLE` and `VUORO_BUDGET_SCHEMA`. Keep the
+migration credential outside the serving workload. A budget-enabled image
+requires explicit runtime configuration and refuses incompatible state.
+No budget owner schema, credentials or runtime flags are added by this
+base. See [the budget owner composition and enrollment procedure](../../../docs/architecture/commitment-budget.md).

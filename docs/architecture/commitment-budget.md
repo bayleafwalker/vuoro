@@ -144,9 +144,14 @@ It declares the versioned `budget.*-v1` operations and four authorities:
 `budget:limit-set`, `budget:cost-report`, `budget:reserve`, and `budget:read`.
 The service can compose this catalog only when an immutable composition manifest
 selects the released `vuoro-budget` adapter and exact companion dependency locks.
-The checked-in canonical manifest remains unchanged until the generated contract
-wheel is released and its source revision and SHA-256 are available. Runtime
-environment settings cannot add the domain. `packages/vuoro-budget/contracts` defines its generated owner
+The canonical `adapter-pins.json` remains the three-domain default. The separate
+`packages/vuoro-service/composition/budget-adapter-pins.json` variant adds exactly
+one released owner lock and descriptor to that same closure. It pins the
+published [vuoro-budget 0.1.0 wheel](https://github.com/bayleafwalker/vuoro/releases/tag/vuoro-budget-v0.1.0),
+source commit `798417ce579a87debaea648ad0a8b5ab5815729b`, and SHA-256
+`caf50f1fa1d5517317df75afec904c6b0c08c40394aeff8415579a75dc8eca6e`.
+The release asset digest matches the downloaded wheel and its verified
+repository attestation. Runtime environment settings cannot add the domain. `packages/vuoro-budget/contracts` defines its generated owner
 operation schema and CI plus wheel release checks compile it with the pinned
 contract toolchain. The schema includes owner rejection statuses 403, 404, 409,
 and 422. Generic service invocation decoding and input validation may return 400;
@@ -218,16 +223,92 @@ For deployment after the released wheel is available:
    `VUORO_BUDGET_SCHEMA=commitment` for the service, then roll the service.
    Startup checks budget API/schema and configured runtime role; it never
    migrates.
-4. After publication of `vuoro-budget` 0.1.0, record the actual owner commit,
-   wheel URL and digest as an adapter lock in
-   `packages/vuoro-service/composition/adapter-pins.json`, reference its exact
-   `vuoro-schema-runtime` shared dependency lock, and add the budget descriptor.
-   Fetch and attest the actual wheel before releasing the service. Until then,
-   the canonical service release remains the existing three-domain composition.
-   Give that service release a new version and add its tenant runtime schema map
-   row for the unchanged pinned Sprintctl work schema; that map tracks work
-   schema compatibility, while budget startup separately checks its own API,
-   schema and non-DDL runtime role.
-5. Make the dispatching component reserve before it starts an attempt and call
-   `mark_dispatched` before it contacts the provider. Until then the budget
-   limits only callers who use it.
+4. Build the explicitly selected budget composition using the existing
+   composition-file build argument, with the verified released owner wheel.
+   This produces a separate candidate image. Preserve the canonical
+   three-domain composition and normal release path.
+
+   ```sh
+   docker build --build-arg VUORO_COMPOSITION_FILE=packages/vuoro-service/composition/budget-adapter-pins.json \
+     -t vuoro-service:budget-candidate .
+   ```
+
+   The supported local equivalent installs the exact image requirements and
+   local service/evidence/edge source, then fetches, verifies, installs and
+   attests the six release pins using the same scripts as the Dockerfile.
+
+   ```sh
+   # Run inside a fresh isolated Python 3.12 environment, from the repository root.
+   python -m pip install --require-hashes --no-deps -r deploy/image/requirements.txt
+   python -m pip install --no-deps ./packages/vuoro-service ./packages/vuoro-evidence ./packages/vuoro-mcp-edge
+   python scripts/fetch_pinned_adapters.py packages/vuoro-service/composition/budget-adapter-pins.json /private/fixture/wheels
+   python scripts/install_pinned_adapters.py packages/vuoro-service/composition/budget-adapter-pins.json /private/fixture/wheels
+   python -m pip check
+   python scripts/attest_installed_composition.py packages/vuoro-service/composition/budget-adapter-pins.json /private/fixture/wheels /private/fixture/installed-composition.json
+   ```
+
+   Configure the selected manifest, wheel directory and installed attestation
+   in `VUORO_COMPOSITION_MANIFEST`, `VUORO_ADAPTER_WHEEL_DIR` and
+   `VUORO_INSTALLED_COMPOSITION_PATH` alongside the existing Work, Audit and
+   Knowledge configuration. Qualify against a fresh PostgreSQL 16 fixture
+   using all four owners' explicit migration entrypoints, separate runtime
+   logins and actual Work owner registration/lease state. Before publishing
+   a budget-enabled service release, assign a new service version and add its
+   tenant runtime schema map row for the unchanged pinned Sprintctl work
+   schema. That map tracks Work schema compatibility; the budget startup
+   separately checks its API, schema and non-DDL runtime role.
+5. Enroll the actual dispatching component under a current, independently
+   verified run/attempt/lease capability with the exact budget, work item,
+   provider route and owner grant. It may reserve before starting an attempt
+   and mark dispatched before contacting the provider. The budget limits
+   callers that use that path; enrollment and recipient qualification still
+   govern protected provider entry.
+
+## Dispatch authority enrollment
+
+The existing gateway assertion verifier validates a signed invocation/attempt
+pair, authenticated principal, epoch, workspace, repository, OAuth client and
+grant, and request-bound replay protection. The owner adapter independently
+checks the actual Sprintctl run-invocation receipt and current associated
+lease before reserve, mark and receipt. Plain static identity files cannot
+supply that verified correlation. The existing released run-delegation
+authority only exposes its bounded Work operations.
+
+A dispatch-only capability requires its gateway or owner credential issuer
+to explicitly enroll the exact budget ID, repository, work item, run,
+attempt, invocation, current lease ID and generation, and immutable principal,
+workspace, client and grant binding. Restrict its operation set to reserve,
+mark-dispatched and operation-receipt, with independently verified owner
+currentness and request integrity. Generic `budget:read` also authorizes
+commitment status and generic `budget:reserve` also covers finish/cancel;
+granting those authorities alone would exceed a dispatch-only credential.
+Limit changes and cost reporting remain separately enrolled owner duties.
+The selected composition does not enroll any such credentials or widen
+the existing gateway, static or delegated authority vocabularies.
+
+## Independent local qualification
+
+The six actual pinned wheels were installed and attested using the supported
+local path above. The default five-wheel composition was independently
+attested before adding the optional owner. The default manifest later
+started with the optional wheel installed and budget runtime variables
+present and still served only three domains and 164 operations. The selected installed factory
+started against fresh PostgreSQL 16 with explicit owner migrations Work 35,
+Audit 3, Knowledge 1 and CommitmentBudget 1 and distinct non-DDL runtime
+roles. A mismatched configured budget runtime role refused startup. The
+actual four-domain handshake was compatible, with a 173-operation catalog
+including all nine budget operations. Actual Sprintctl 0.34.0 created a
+correlated work run and current lease. A local static bearer could create
+and inspect its owner budget but reserve was refused.
+
+The actual signed-gateway verifier was independently exercised against the
+same composed registry using synthetic issuer keys and correlated owner
+state. Reserve, mark and receipt succeeded; wrong attempt, wrong grant and
+closed current lease were refused. Signed generic read/reserve authorities
+could read commitment status while limit change and cost report were
+refused, demonstrating the need for the separate narrow issuance and
+operation-enrollment contract described above. The fixture used the actual
+released owner and service registry, local ASGI HTTP requests and a private
+disposable PostgreSQL socket. It did not qualify an external gateway issuer,
+network/TLS, deployed credential enrollment or an image publication. All
+fixture databases were stopped and removed.
