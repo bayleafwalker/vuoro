@@ -20,12 +20,14 @@ from uuid import uuid4
 
 import httpx
 from jsonschema import Draft202012Validator
+from pydantic import BaseModel, ValidationError
 from referencing import Registry
 from referencing.jsonschema import DRAFT202012
 
 from vuoro_client.client import SUPPORTED_SCHEMA_FEATURES, USER_AGENT, CredentialResolver
 from vuoro_client.errors import ClientIncompatibleError, VuoroClientError
 from vuoro_client.profile import StrictProfile
+from vuoro_client.resources import ResourceChanges, ResourceSnapshot
 
 try:
     from vuoro_contracts import (
@@ -148,6 +150,7 @@ class StrictVuoroClient:
             headers={"User-Agent": USER_AGENT, "Accept-Encoding": "identity"})
         self._revision: str | None = None
         self._operations: dict[str, dict[str, Any]] = {}
+        self._catalog: dict[str, Any] = {}
 
     async def __aenter__(self) -> StrictVuoroClient:
         return self
@@ -178,6 +181,7 @@ class StrictVuoroClient:
             if not self._missing_features(operation):
                 self._check_schemas(operation)
         self._operations = {operation["name"]: operation for operation in catalog["operations"]}
+        self._catalog = catalog
         self._revision = catalog["revision"]
         return catalog
 
@@ -265,9 +269,58 @@ class StrictVuoroClient:
             raise failure(None, "the result does not satisfy the operation's schema", status=status)
         return body["result"]
 
+    async def snapshot(self, resource_kind: str, reference: str, *, repo_id: str | None = None,
+                       deadline_seconds: float = 30.0) -> dict[str, Any]:
+        """Read the owner's snapshot of one resource. `changes` starts at its `cursor`."""
+        result = await self.invoke(
+            self._observation(resource_kind, "snapshot_operation"), {"resource_ref": reference},
+            repo_id=repo_id, deadline_seconds=deadline_seconds)
+        return self._envelope(ResourceSnapshot, result, reference)
+
+    async def changes(self, resource_kind: str, reference: str, cursor: str, *, wait_seconds: int = 0,
+                      repo_id: str | None = None, deadline_seconds: float | None = None) -> dict[str, Any]:
+        """Read the events after `cursor` and the cursor that follows them.
+
+        The client keeps no cursor. Store `next_cursor` once the events are
+        handled; after any error, call again with the cursor you hold. Delivery
+        is at least once: use `event_id` to recognise an event seen before. On
+        `cursor_expired` events are gone, and only a new snapshot can continue.
+        """
+        if type(wait_seconds) is not int or wait_seconds < 0:
+            raise ValueError("wait_seconds must be a non-negative integer")
+        operation = self._observation(resource_kind, "changes_operation")
+        if wait_seconds > max((item["maximum_wait_seconds"] for item in self._catalog["observation_transports"]
+                               if item.get("transport") == "bounded-long-poll"), default=0):
+            raise ClientIncompatibleError(f"bounded-long-poll does not support wait_seconds={wait_seconds}")
+        result = await self.invoke(
+            operation, {"resource_ref": reference, "cursor": cursor, "wait_seconds": wait_seconds},
+            repo_id=repo_id,
+            deadline_seconds=wait_seconds + 30.0 if deadline_seconds is None else deadline_seconds)
+        return self._envelope(ResourceChanges, result, reference)
+
+    def _observation(self, resource_kind: str, member: str) -> str:
+        if self._revision is None:
+            raise DiscoveryRequiredError("no catalog is bound; call discover() first")
+        for item in self._catalog["resource_kinds"]:
+            if item.get("resource_kind") == resource_kind:
+                return item["observation"][member]
+        raise ClientIncompatibleError(f"resource kind is not advertised: {resource_kind}")
+
+    @staticmethod
+    def _envelope(model: type[BaseModel], result: Any, reference: str) -> dict[str, Any]:
+        try:
+            envelope = model.model_validate(result).model_dump(mode="json")
+        except ValidationError:
+            # Not chained: the error repeats what the owner sent.
+            raise ClientIncompatibleError("the result is not a neutral resource envelope") from None
+        if envelope["reference"] != reference:
+            raise ClientIncompatibleError("the result does not bind the requested resource")
+        return envelope
+
     def _forget(self) -> None:
         self._revision = None
         self._operations = {}
+        self._catalog = {}
 
     def _missing_features(self, operation: Mapping[str, Any]) -> list[str]:
         return sorted(set(operation["required_client_schema_features"]) - self.supported_schema_features)
