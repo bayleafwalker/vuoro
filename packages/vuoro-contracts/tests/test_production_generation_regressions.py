@@ -159,13 +159,18 @@ def copy_project(skeleton, tmp_path):
     return root, load_generator(root), root / "tools/contracts/fixtures/probe"
 
 
-def test_output_does_not_depend_on_directory_order(tmp_path, monkeypatch):
-    # Filesystems list a directory in different orders. A bundle retained on one
-    # machine must come out byte for byte the same on another.
+def test_output_does_not_depend_on_the_machine(tmp_path, monkeypatch):
+    # A bundle retained on one machine must come out byte for byte the same on
+    # another, whatever order its filesystem lists files in and whatever formatter
+    # configuration lies above the output.
     generator = load_generator()
     listings = {name: getattr(Path, name) for name in ("glob", "rglob", "iterdir")}
     inventories = []
     for seed in range(3):
+        output = tmp_path / str(seed) / "bundle"
+        output.parent.mkdir()
+        if seed:
+            (output.parent / "ruff.toml").write_text(f"line-length = {40 * seed}\n")
         shuffle = random.Random(seed).shuffle
         def listed(name):
             def method(self, *arguments, **options):
@@ -176,8 +181,8 @@ def test_output_does_not_depend_on_directory_order(tmp_path, monkeypatch):
         with monkeypatch.context() as patch:
             for name in listings:
                 patch.setattr(Path, name, listed(name))
-            assert invoke(generator, tmp_path / str(seed)) == 0
-        inventories.append(inventory(tmp_path / str(seed)))
+            assert invoke(generator, output) == 0
+        inventories.append(inventory(output))
     assert inventories[0] == inventories[1] == inventories[2]
 
 
