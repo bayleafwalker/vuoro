@@ -163,7 +163,7 @@ def copy_project(skeleton, tmp_path):
 def test_output_does_not_depend_on_the_machine(tmp_path, monkeypatch):
     # A bundle retained on one machine must come out byte for byte the same on
     # another, whatever order its filesystem lists files in and whatever formatter
-    # configuration lies above the output.
+    # configuration or ignore file lies above the output.
     generator = load_generator()
     listings = {name: getattr(Path, name) for name in ("glob", "rglob", "iterdir")}
     inventories = []
@@ -172,6 +172,7 @@ def test_output_does_not_depend_on_the_machine(tmp_path, monkeypatch):
         output.parent.mkdir()
         if seed:
             (output.parent / "ruff.toml").write_text(f"line-length = {40 * seed}\n")
+            (output.parent / ".ignore").write_text("*\n")
         shuffle = random.Random(seed).shuffle
         def listed(name):
             def method(self, *arguments, **options):
