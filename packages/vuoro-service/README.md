@@ -3,6 +3,16 @@
 Modular HTTP and process shell that composes immutable, released owner
 adapters. Domain state machines and migrations remain in their owner packages.
 
+Service 0.1.119 stages the independently selected four-domain budget composition
+with the published, attested vuoro-budget 0.1.1 owner wheel. It supports the
+explicitly enrolled signed budget dispatch authority and its private preflight
+route when the hosted budget variant is selected. The default and Lane adapter
+manifests retain their existing owner pins. Work schema 35, accepted Work schemas
+32–35, Workspace schema 1 and Budget schema 1 remain current. An existing
+three-domain installation needs no Work migration on upgrade. A first budget
+installation requires the separate owner migration and runtime role as documented
+in [commitment budget composition](../../docs/architecture/commitment-budget.md).
+
 Service 0.1.118 includes vuoro-workspace 0.1.3. Two new reads,
 `knowledge.workspace.context-v1` and `knowledge.workspace.affected-v1`, need
 `knowledge:read`. Drafts accept an optional `context`, and search hits, item

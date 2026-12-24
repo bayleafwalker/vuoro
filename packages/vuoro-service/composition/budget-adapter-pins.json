@@ -55,11 +55,11 @@
       "lock_id": "budget-adapter",
       "lock_kind": "adapter",
       "source_repository": "https://github.com/bayleafwalker/vuoro",
-      "source_revision": "798417ce579a87debaea648ad0a8b5ab5815729b",
-      "artifact_url": "https://github.com/bayleafwalker/vuoro/releases/download/vuoro-budget-v0.1.0/vuoro_budget-0.1.0-py3-none-any.whl",
-      "artifact_sha256": "caf50f1fa1d5517317df75afec904c6b0c08c40394aeff8415579a75dc8eca6e",
+      "source_revision": "49eb9d5f15a2d94ab2b1e7efabb103cdd63a9ef1",
+      "artifact_url": "https://github.com/bayleafwalker/vuoro/releases/download/vuoro-budget-v0.1.1/vuoro_budget-0.1.1-py3-none-any.whl",
+      "artifact_sha256": "8b22155bc55a3dc9be7c1e40030b94aec88584eca7df8a54c01c20dce04832d3",
       "distribution": "vuoro-budget",
-      "distribution_version": "0.1.0"
+      "distribution_version": "0.1.1"
     }
   ],
   "runtime_descriptors": [
