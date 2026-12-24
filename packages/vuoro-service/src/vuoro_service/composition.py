@@ -1417,16 +1417,16 @@ def _load_budget_adapter(pin: AdapterPin):
     return importlib.import_module(pin.adapter_module), register
 
 
-def _budget_dispatch_scope_verifier(pin: AdapterPin) -> BudgetDispatchScopeVerifier:
+def _budget_dispatch_scope_verifier(pin: AdapterPin, *, work_proof_enabled: bool = False) -> BudgetDispatchScopeVerifier:
     adapter, _ = _load_budget_adapter(pin)
     try:
-        return BudgetDispatchScopeVerifier(adapter.scope_document, adapter.assert_identity_scope)
+        return BudgetDispatchScopeVerifier(adapter.scope_document, adapter.assert_identity_scope, work_proof_enabled)
     except (AttributeError, TypeError) as error:
         raise CompositionError("budget dispatch owner scope verifier is unavailable") from error
 
 
 def _compose_budget(pin: AdapterPin, registry: CatalogRegistry, environ: Mapping[str, str],
-                    work_application: Any, *, dispatch_owner_sink=None) -> DomainCompatibility:
+                    work_application: Any, *, dispatch_owner_sink=None, work_proof_owner_sink=None) -> DomainCompatibility:
     """Compose the released budget owner with explicit runtime role and schema."""
     adapter, register = _load_budget_adapter(pin)
     dsn = _runtime_env("VUORO_BUDGET_RUNTIME_DSN", environ)
@@ -1447,6 +1447,11 @@ def _compose_budget(pin: AdapterPin, registry: CatalogRegistry, environ: Mapping
     )
     if dispatch_config:
         dispatch_owner_sink(application.authorize_dispatch)
+        if work_proof_owner_sink is not None:
+            proof_reader = getattr(application, "authorize_work_proof", None)
+            if not callable(proof_reader):
+                raise CompositionError("budget owner Work proof reader is unavailable in the pinned release")
+            work_proof_owner_sink(proof_reader)
     from vuoro_service.catalog import OperationRejectedError
     from vuoro_service.contracts import OperationDefinition
     register(registry, application, operation_definition_factory=OperationDefinition,
@@ -1569,6 +1574,12 @@ def create_composed_app(
     )
     gateway_key_value = environ.get("VUORO_GATEWAY_PUBLIC_KEY_FILE")
     budget_dispatch_enabled = bool(environ.get("VUORO_BUDGET_DISPATCH_ENROLLMENTS_FILE"))
+    work_proof_setting = environ.get("VUORO_BUDGET_DISPATCH_WORK_PROOF_ENABLED", "false")
+    if work_proof_setting not in {"true", "false"}:
+        raise CompositionError("invalid budget Work proof setting")
+    budget_work_proof_enabled = work_proof_setting == "true"
+    if budget_work_proof_enabled and not budget_dispatch_enabled:
+        raise CompositionError("budget Work proof needs explicit owner enrollment")
     if budget_dispatch_enabled and (gateway_key_value is None or not any(pin.domain == "budget" for pin in manifest.adapters)):
         raise CompositionError("budget dispatch requires the hosted gateway and immutable budget owner composition")
     kubernetes_identity_file = environ.get("VUORO_KUBERNETES_IDENTITY_FILE")
@@ -1591,7 +1602,7 @@ def create_composed_app(
                 "gateway assertion identity mode requires hosted project bindings"
             )
         dispatch_verifier = (
-            _budget_dispatch_scope_verifier(manifest.pin("budget")) if budget_dispatch_enabled else None
+            _budget_dispatch_scope_verifier(manifest.pin("budget"), work_proof_enabled=budget_work_proof_enabled) if budget_dispatch_enabled else None
         )
         resolver = _gateway_assertion_resolver(
             environ,
@@ -1721,9 +1732,11 @@ def create_composed_app(
     if any(pin.domain == "lane" for pin in manifest.adapters):
         domains["lane"] = _compose_lane(manifest.pin("lane"), registry, environ)
     dispatch_owners = []
+    work_proof_owners = []
     if any(pin.domain == "budget" for pin in manifest.adapters):
         domains["budget"] = _compose_budget(manifest.pin("budget"), registry, environ, work_application,
-                                            dispatch_owner_sink=dispatch_owners.append)
+                                            dispatch_owner_sink=dispatch_owners.append,
+                                            work_proof_owner_sink=work_proof_owners.append if budget_work_proof_enabled else None)
     incompatible = [name for name, state in domains.items() if state.state != "compatible"]
     if incompatible:
         raise CompositionError("runtime compatibility failed for: " + ", ".join(incompatible))
@@ -1753,6 +1766,7 @@ def create_composed_app(
         readiness_check=work_application.served_runtime_ready,
         repository_authorities=repository_authorities,
         budget_dispatch_authorizer=dispatch_owners[0] if dispatch_owners else None,
+        budget_work_proof_authorizer=work_proof_owners[0] if work_proof_owners else None,
     )
     from fastapi import FastAPI
 

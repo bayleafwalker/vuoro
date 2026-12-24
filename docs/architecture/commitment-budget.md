@@ -316,7 +316,7 @@ fixture databases were stopped and removed.
 ## Dedicated budget dispatch identity
 
 The optional dispatch composition introduces the reserved `budget:dispatch`
-authority for three exact operations:
+authority for three exact catalog operations:
 
 - `budget.reservation.reserve-v1`
 - `budget.reservation.mark-dispatched-v1`
@@ -328,7 +328,7 @@ This is a distinct gateway-signed identity type. Its closed
 `attempt_id`, `invocation_id`, `client_id`, `grant_id`, `lease_id`, positive
 `lease_generation` and `budget_id`. The signed `budget-dispatch-assertion/v1`
 claim includes that exact scope, a fresh nonce, exact operation,
-`phase` (`check` or `dispatch`), and SHA-256 of the precise invocation body.
+`phase` (`check` or `dispatch` for catalog effects), and SHA-256 of the precise invocation body.
 The ordinary gateway issuer, subject epoch, workspace, audience, request
 correlation, signature and replay rules still apply. The generic service
 shell never grants `budget:read`, `budget:reserve`, or general work authority
@@ -362,7 +362,7 @@ that the gateway intends to forward. It reads the explicit enrollment, work
 item, actual correlated run receipt and current active non-stale lease under
 the owner APIs, including the exact lease ID and generation. The fixed internal
 receipt reader carries only the read capability required by Sprintctl for
-those three owner reads; the external dispatcher never receives it. It then
+those owner reads; the external dispatcher never receives it. It then
 checks the actual budget commitment and, for an existing reservation, the
 immutable reservation's budget, item, run and attempt. The closed response
 binds the scope digest, request ID, body digest, operation, nonce and short
@@ -406,3 +406,43 @@ service version, source labels, attached SBOM and provenance. Qualified
 existing conflicting alias refuses publication. Use the qualified immutable
 digest in the reviewed owner deployment. The default and lane publishers
 continue to select their existing composition.
+
+
+### Exact Work proof read for an enrolled dispatcher
+
+The optional owner composition can expose a separate fixed read-only adjunct
+only when `VUORO_BUDGET_DISPATCH_WORK_PROOF_ENABLED=true` is explicitly set with
+its existing hosted gateway and enrollment file. The default composition and
+older budget owner releases do not support this endpoint. Publish and pin a
+successor budget owner and service release before commissioning it. Existing
+released composition manifests remain immutable until the successor artifacts
+are actually published and attested.
+
+The gateway sends an authenticated `budget:dispatch` assertion with the
+existing closed scope, `phase=proof`, exact `operation=work.proof.read-v1`,
+request body digest and nonce. This phase is accepted exclusively at
+`POST /internal/budget-dispatch/v1/work-proof`; it is unavailable in the
+catalog, the generic invocation endpoint and the independently deployed edge.
+It requires the verified OAuth `vuoro:work.claim` scope. The body is a closed
+`budget-dispatch-work-proof-request/v1` document containing the exact scope,
+request ID, current catalog revision and nonce. The owner rereads its current
+explicit enrollment, verifies the exact commitment/item binding, and resolves
+the actual immutable invocation receipt and current active lease through
+Sprintctl. A final `work.run.resolve-v2` read also refuses a superseded run,
+even if its old lease is still active. The strict budget effect path performs
+this same current run check.
+
+The reply `budget-dispatch-work-proof/v1` contains `scope_digest`, `request_id`,
+`body_sha256`, `nonce`, epoch-second `checked_at` and `expires_at`, the exact
+closed `run` and `receipt` owner facts, and a narrow `lease` projection with
+`repo_id`, integer `item_id`, `evaluated_at` and `current_lease`. The current
+lease contains `lease_id`, integer `generation`, integer `item_id`, `run_id`,
+`principal_id`, `workspace_id`, `state`, Boolean `stale`, nullable `ended_at`
+and `superseded_by`, and `expires_at`. Run and lease timestamps retain the
+owner wire format. No item body, outcome report or lease history is released.
+Expiry is bounded by the current owner enrollment, signed assertion, lease
+expiry and five seconds after the observation. The reads are current
+observations across owner calls; the actual effect must independently
+revalidate its current run, lease and enrollment. This endpoint neither
+creates a correlation receipt nor renews a lease, reserves or dispatches a
+budget, or gives the caller arbitrary Work authority.

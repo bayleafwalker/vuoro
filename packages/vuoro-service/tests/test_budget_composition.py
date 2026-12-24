@@ -152,6 +152,8 @@ def test_budget_dispatch_scope_verifier_comes_from_exact_installed_owner(tmp_pat
     verifier = _budget_dispatch_scope_verifier(pin)
     assert verifier.scope_document is scope_document
     assert verifier.assert_identity_scope is assert_identity_scope
+    assert verifier.work_proof_enabled is False
+    assert _budget_dispatch_scope_verifier(pin, work_proof_enabled=True).work_proof_enabled is True
     monkeypatch.delattr(vuoro_adapter, "scope_document")
     with pytest.raises(CompositionError, match="owner scope verifier is unavailable"):
         _budget_dispatch_scope_verifier(pin)
