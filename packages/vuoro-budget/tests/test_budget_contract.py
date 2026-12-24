@@ -114,7 +114,42 @@ def test_generated_operation_manifest_and_schema_require_reviewed_digests(monkey
     with pytest.raises(RuntimeError, match="manifest digest"):
         adapter._generated_contract_schemas()
     monkeypatch.setattr(adapter, "_BUDGET_MANIFEST_SHA256",
-                        "a0d90463745f20210b31abdaa1a2927ccab3466c79cbf284cbdfb4528f044a19")
+                        "38c90007bb0689f5be425c8326b6c33aa3e9aa1b4810f79d73a646b12a06c20a")
     monkeypatch.setattr(adapter, "_BUDGET_SCHEMA_SHA256", "0" * 64)
     with pytest.raises(RuntimeError, match="schema digest"):
         adapter._generated_contract_schemas()
+
+
+def test_budget_generated_binding_order_is_independent_of_directory_enumeration(tmp_path, monkeypatch):
+    import ast
+    from hashlib import sha256
+    import shutil
+    from vuoro_contracts import ContractBundle
+
+    repository = Path(__file__).resolve().parents[3]
+    monkeypatch.syspath_prepend(str(repository / "scripts/contracts"))
+    import generate_budget
+
+    committed = Path(__file__).parents[1] / "generated"
+    candidate = tmp_path / "generated"
+    shutil.copytree(committed, candidate)
+    manifest = json.loads((candidate / "operation-manifest.json").read_bytes())
+    package = generate_budget.generate.python_package_name(manifest["contractId"])
+    relative = f"clients/python/{package}/validated_client.py"
+    client = candidate / relative
+    prefix = "    native_bindings = "
+    lines = client.read_text().splitlines(keepends=True)
+    index = next(i for i, line in enumerate(lines) if line.startswith(prefix))
+    mapping = ast.literal_eval(lines[index][len(prefix):].strip())
+    assert list(mapping) == sorted(manifest["operations"])
+    # Model the different directory iteration order observed on GitHub Actions.
+    lines[index] = prefix + repr(dict(reversed(mapping.items()))) + "\n"
+    client.write_text("".join(lines))
+    integrity_path = candidate / "integrity.json"
+    integrity = json.loads(integrity_path.read_bytes())
+    integrity["files"][relative] = sha256(client.read_bytes()).hexdigest()
+    integrity_path.write_bytes(generate_budget.generate._json_bytes(integrity))
+    ContractBundle.load(candidate, integrity_sha256=sha256(integrity_path.read_bytes()).hexdigest())
+    assert client.read_bytes() != (committed / relative).read_bytes()
+    generate_budget.order_native_bindings(candidate)
+    assert generate_budget.generate.inventory_tree(candidate) == generate_budget.generate.inventory_tree(committed)
