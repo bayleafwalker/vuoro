@@ -78,9 +78,16 @@ Changed sources, missing bytes and the index are explicit:
   goes on reporting it as missing.
 - `index_complete` is false when a version in the search scope should have
   extracted text but has none, including a PDF stored without `pypdf`.
+  `artifacts_without_text` counts every ready artifact version in the scope
+  that has no text, also of types that are never extracted.
+  `texts_partly_indexed` counts the texts in the scope longer than 200,000
+  characters. Only their start is searched, so `index_complete` is false too.
   `rebuild_index` (administrator, not served) re-extracts text from the stored
   bytes and changes no history. A version keeps its text when no new text can
   be extracted, and is listed under `not_rebuilt` or `missing_objects`.
+- A search hit's `anchor` is the place of its snippet in that exact version: a
+  `page`, or a `line` and the nearest Markdown `heading`. It is null when only
+  the title matched.
 - After a delete, `changes_since` keeps the identifiers of earlier events and
   returns their payload as `{}`. The stored event, outbox and audit rows are
   unchanged, because deletion recovery compares them.

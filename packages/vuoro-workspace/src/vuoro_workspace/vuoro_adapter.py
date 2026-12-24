@@ -125,6 +125,8 @@ _RELATION = {
                 "repository": {"type": "string", "minLength": 1},
                 "commit": {"type": "string", "minLength": 1},
                 "path": {"type": "string", "minLength": 1},
+                "section": {"type": "string", "minLength": 1, "maxLength": 300,
+                            "description": "Section slug at that commit, as vuoro-knowledge get returns it."},
             },
             "required": ["repository", "commit", "path"],
             "additionalProperties": False,
@@ -287,6 +289,18 @@ _DOWNLOAD_RESULT = {
     "in_force": _IN_FORCE,
     "content_base64": {"type": "string", "contentEncoding": "base64"},
 }
+# Where the snippet is in that exact version: a page, or a line and the nearest
+# Markdown heading. Null when only the title matched or it cannot be placed.
+_ANCHOR = {
+    "type": ["object", "null"],
+    "properties": {
+        "page": {"type": ["integer", "null"], "minimum": 1},
+        "line": {"type": ["integer", "null"], "minimum": 1},
+        "heading": {"type": ["string", "null"]},
+    },
+    "required": ["page", "line", "heading"],
+    "additionalProperties": False,
+}
 _SEARCH_HIT = {
     "type": "object",
     "properties": {
@@ -298,10 +312,11 @@ _SEARCH_HIT = {
         "extraction_state": {"type": ["string", "null"]},
         "rank": {"type": "number"},
         "snippet": {"type": ["string", "null"]},
+        "anchor": _ANCHOR,
         "in_force": _IN_FORCE,
     },
     "required": ["kind", "id", "version_id", "title", "publication_state", "extraction_state", "rank", "snippet",
-                 "in_force"],
+                 "anchor", "in_force"],
     "additionalProperties": False,
 }
 _CHANGE = {
@@ -482,7 +497,9 @@ _OPERATIONS: tuple[dict[str, Any], ...] = (
                                "results": {"type": "array", "items": _SEARCH_HIT, "maxItems": 100},
                                "total": {"type": "integer", "minimum": 0},
                                "index_watermark": {"type": "integer", "minimum": 0},
-                               "index_complete": {"type": "boolean"}}),
+                               "index_complete": {"type": "boolean"},
+                               "artifacts_without_text": {"type": "integer", "minimum": 0},
+                               "texts_partly_indexed": {"type": "integer", "minimum": 0}}),
         handler="workspace_search",
     ),
     _spec(
