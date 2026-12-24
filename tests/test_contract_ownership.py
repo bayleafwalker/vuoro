@@ -38,6 +38,7 @@ UNITS = {
     "vuoro-service:composition": ("composition", {
         "vuoro-service", "vuoro-client", "vuoro-workspace", "sprintctl", "auditctl"}),
     "vuoro-evidence": ("evidence", set()),
+    "vuoro-budget": ("budget", {"vuoro-schema-runtime"}),
     "vuoro-knowledge": ("knowledge", set()),
     "vuoro-workspace": ("knowledge", {"vuoro-adapter-kit", "vuoro-schema-runtime", "vuoro-service"}),
     "vuoro-reconciler": ("authority", set()),
@@ -54,7 +55,7 @@ DYNAMIC = {"vuoro_service/composition.py", "vuoro_reconciler/cli.py", "vuoro_wor
 COMPOSITION = re.compile(r"vuoro_service/(?:composition|cli)\.py|vuoro_service/ops/")
 # Only these may bring domains together.
 INTEGRATORS = {"composition", "ui", "execution"}
-DOMAINS = {"work", "evidence", "authority", "knowledge", "ui", "execution"}
+DOMAINS = {"work", "evidence", "authority", "budget", "knowledge", "ui", "execution"}
 
 
 def unit_of(relative: str) -> str:

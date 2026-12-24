@@ -1,6 +1,6 @@
 # Packaging boundary
 
-Vuoro has one repository and thirteen Python distributions under `packages/`.
+Vuoro has one repository and fourteen Python distributions under `packages/`.
 They share protocol vocabulary through versioned schemas, not through a combined
 application package.
 
@@ -22,6 +22,7 @@ for that package's tag. "Service image" means the root `Dockerfile` installs it.
 | `vuoro-worker` | Self-hosted Managed Agents poller with an internal MCP server | no, has its own `Dockerfile` | no | Opens no public endpoint |
 | `vuoro-knowledge` | Documentation resolution and provenance over Git | no | no | Reads the checkouts it is given and writes nothing to them |
 | `vuoro-workflow` | Host-local CI and release workflow observations | no | no | Observations grant no authority |
+| `vuoro-budget` | Shared commitment budgets, reservations and the spend-control inventory | no | no | Owns the `commitment` schema; only `vuoro-budget migrate` runs DDL; stops no provider |
 
 ## `vuoro-client`
 

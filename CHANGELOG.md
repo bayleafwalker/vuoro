@@ -5,6 +5,11 @@ recorded here.
 
 ## Unreleased
 
+- vuoro-budget (new, unreleased, not served): one shared spending budget per
+  commitment. Concurrent attempts reserve against it atomically on PostgreSQL,
+  missing bills stay unknown and keep their hold, and cancellation states
+  explain in-flight work. Includes a spend-control inventory by provider and
+  execution route.
 - vuoro-contracts adds shared scoped references, error classification with
   effect certainty and retry guidance, and versioned digests of JSON meaning,
   each with Python and TypeScript vectors. Existing types and digests are

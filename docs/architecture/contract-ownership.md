@@ -17,6 +17,7 @@ the test lists them.
 |---|---|---|
 | Work items, runs, operator requests | Sprintctl | `contracts/operator-requests`, work references in `contracts/domain` |
 | Evidence | Auditctl, `vuoro-evidence` | `auditctl-event` and artifact references |
+| Commitment budgets and reservations | `vuoro-budget` | none yet; it stores Sprintctl identifiers |
 | Protected effects | `vuoro-reconciler`, target owners | none; no shared type grants authority |
 | Knowledge | `vuoro-workspace`, `vuoro-knowledge` | none yet |
 | Tool and UI surfaces | `vuoro-mcp-edge`, Vuoro Cloud | they read the contracts above |

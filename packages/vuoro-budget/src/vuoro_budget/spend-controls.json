@@ -1,0 +1,677 @@
+{
+  "schema": "vuoro-spend-controls/v1",
+  "rows": [
+    {
+      "id": "claude-code-interactive",
+      "provider": "anthropic",
+      "route": "claude-code-interactive",
+      "use": "in-use",
+      "control_type": "quota",
+      "scope": "account usage window",
+      "reporting_delay_seconds": null,
+      "enforcement_delay_seconds": null,
+      "configurable_controls": [
+        {
+          "id": "usage-credit-limit",
+          "control_type": "enforced_cap",
+          "scope": "account, calendar month, usage credits only",
+          "how": "A monthly spend limit on usage credits. It does not cover work inside the plan allowance."
+        }
+      ],
+      "attempt_cap": null,
+      "bypass_paths": [
+        "Usage credits continue past the window when they are switched on.",
+        "Every other Claude surface signed in to the account draws on the same window.",
+        "Signing in with an API key moves the session to per-token billing."
+      ],
+      "unknowns": [
+        "Whether usage credits, auto-reload or a monthly spend limit are switched on for the account was not checked.",
+        "How long a crossed window takes to stop a running turn is not documented."
+      ],
+      "evidence": [
+        {
+          "source": "bayleafwalker/agentops docs/evidence/2026-11-03-routing-estate.md",
+          "observed_on": "2026-11-03",
+          "about": "route",
+          "supports": [
+            "use"
+          ],
+          "statement": "Interactive Claude Code answered a marker request; the record says this proves no quota or invoice."
+        },
+        {
+          "source": "https://code.claude.com/docs/en/costs",
+          "observed_on": "2026-12-23",
+          "about": "in-effect",
+          "supports": [
+            "quota"
+          ],
+          "statement": "Subscription plans stop at a session or weekly usage window that is shared across models and shows its reset time."
+        },
+        {
+          "source": "https://support.claude.com/en/articles/12429409-manage-extra-usage-for-paid-claude-plans",
+          "observed_on": "2026-12-23",
+          "about": "usage-credit-limit",
+          "supports": [
+            "enforcement"
+          ],
+          "statement": "Usage credits continue past plan limits until the monthly spend limit is reached or the balance runs out with auto-reload off."
+        },
+        {
+          "source": "https://code.claude.com/docs/en/costs",
+          "observed_on": "2026-12-23",
+          "about": "route",
+          "supports": [],
+          "statement": "The session cost figure is computed locally at list price and is not the bill."
+        }
+      ]
+    },
+    {
+      "id": "claude-code-headless",
+      "provider": "anthropic",
+      "route": "claude-code-headless",
+      "use": "in-use",
+      "control_type": "quota",
+      "scope": "account usage window",
+      "reporting_delay_seconds": null,
+      "enforcement_delay_seconds": null,
+      "configurable_controls": [
+        {
+          "id": "usage-credit-limit",
+          "control_type": "enforced_cap",
+          "scope": "account, calendar month, usage credits only",
+          "how": "A monthly spend limit on usage credits. It does not cover work inside the plan allowance."
+        }
+      ],
+      "attempt_cap": {
+        "mechanism": "claude -p --max-budget-usd",
+        "currency": "USD",
+        "overshoot_kind": "undocumented",
+        "overshoot": "Spend can pass the cap; the amount is not documented. The count is a list-price estimate, not the bill."
+      },
+      "bypass_paths": [
+        "Resuming the session starts the flag's count again.",
+        "A process the run starts that launches its own claude is not documented as counted.",
+        "Usage credits continue past the window when they are switched on."
+      ],
+      "unknowns": [
+        "Whether usage credits, auto-reload or a monthly spend limit are switched on for the account was not checked.",
+        "No use of --max-budget-usd was found in agentops or lanectl.",
+        "The size of the overshoot in money is not documented."
+      ],
+      "evidence": [
+        {
+          "source": "bayleafwalker/agentops model-routing.json",
+          "observed_on": "2026-09-28",
+          "about": "route",
+          "supports": [
+            "use"
+          ],
+          "statement": "The configured models were verified with claude -p --model probes."
+        },
+        {
+          "source": "https://code.claude.com/docs/en/costs",
+          "observed_on": "2026-12-23",
+          "about": "in-effect",
+          "supports": [
+            "quota"
+          ],
+          "statement": "Subscription plans stop at a session or weekly usage window that is shared across models and shows its reset time."
+        },
+        {
+          "source": "https://support.claude.com/en/articles/12429409-manage-extra-usage-for-paid-claude-plans",
+          "observed_on": "2026-12-23",
+          "about": "usage-credit-limit",
+          "supports": [
+            "enforcement"
+          ],
+          "statement": "Usage credits continue past plan limits until the monthly spend limit is reached or the balance runs out with auto-reload off."
+        },
+        {
+          "source": "https://code.claude.com/docs/en/cli-reference",
+          "observed_on": "2026-12-23",
+          "about": "attempt-cap",
+          "supports": [
+            "enforcement"
+          ],
+          "statement": "--max-budget-usd stops a print-mode run once estimated spend reaches the amount. Subagent spend counts. Spend can pass the cap."
+        },
+        {
+          "source": "https://code.claude.com/docs/en/cli-reference",
+          "observed_on": "2026-12-23",
+          "about": "attempt-cap",
+          "supports": [],
+          "statement": "The flag compares a client-side cost estimate, which can differ from the bill, and does not count totals restored by --continue or --resume."
+        }
+      ]
+    },
+    {
+      "id": "claude-code-cloud",
+      "provider": "anthropic",
+      "route": "claude-code-cloud",
+      "use": "in-use",
+      "control_type": "quota",
+      "scope": "account usage window",
+      "reporting_delay_seconds": null,
+      "enforcement_delay_seconds": null,
+      "configurable_controls": [],
+      "attempt_cap": null,
+      "bypass_paths": [
+        "A session keeps running after the machine that started it goes away.",
+        "Usage credits continue past the window when they are switched on."
+      ],
+      "unknowns": [
+        "The estate record says credit-billed and the vendor page says plan limits. Which pool pays was not verified.",
+        "Whether usage credits, auto-reload or a monthly spend limit are switched on for the account was not checked."
+      ],
+      "evidence": [
+        {
+          "source": "bayleafwalker/agentops docs/architecture/2026-09-27-agentic-ecosystem-and-split-horizon.md",
+          "observed_on": "2026-09-27",
+          "about": "route",
+          "supports": [
+            "use"
+          ],
+          "statement": "Cloud sessions are started with claude --cloud and described as credit-billed."
+        },
+        {
+          "source": "https://code.claude.com/docs/en/claude-code-on-the-web",
+          "observed_on": "2026-12-23",
+          "about": "in-effect",
+          "supports": [
+            "quota"
+          ],
+          "statement": "Cloud sessions share rate limits with all other Claude and Claude Code usage in the account; there is no separate charge for the VM."
+        }
+      ]
+    },
+    {
+      "id": "claude-routines",
+      "provider": "anthropic",
+      "route": "claude-routines",
+      "use": "in-use",
+      "control_type": "quota",
+      "scope": "account usage window",
+      "reporting_delay_seconds": null,
+      "enforcement_delay_seconds": null,
+      "configurable_controls": [],
+      "attempt_cap": null,
+      "bypass_paths": [
+        "A schedule keeps starting sessions with no attempt or reservation behind them."
+      ],
+      "unknowns": [
+        "No per-run cap was found; the vendor page for routines was not read.",
+        "Whether usage credits, auto-reload or a monthly spend limit are switched on for the account was not checked."
+      ],
+      "evidence": [
+        {
+          "source": "bayleafwalker/agentops docs/architecture/2026-09-27-agentic-ecosystem-and-split-horizon.md",
+          "observed_on": "2026-09-27",
+          "about": "route",
+          "supports": [
+            "use"
+          ],
+          "statement": "Scheduled and fired hosted sessions are listed as an execution route."
+        },
+        {
+          "source": "bayleafwalker/agentops docs/dispatch/handoffs/2026-09-26-program-long-goal-handler.v2.md",
+          "observed_on": "2026-09-26",
+          "about": "in-effect",
+          "supports": [
+            "quota"
+          ],
+          "statement": "Fired routines were observed to draw on the five-hour plan window."
+        }
+      ]
+    },
+    {
+      "id": "anthropic-messages-api",
+      "provider": "anthropic",
+      "route": "messages-api",
+      "use": "code-only",
+      "control_type": "unknown",
+      "scope": "organization or workspace, calendar month",
+      "reporting_delay_seconds": 86400,
+      "enforcement_delay_seconds": null,
+      "configurable_controls": [
+        {
+          "id": "monthly-limit",
+          "control_type": "enforced_cap",
+          "scope": "organization or workspace, calendar month",
+          "how": "A monthly spend limit in the Claude Console. It bounds the month, not one attempt."
+        },
+        {
+          "id": "email-alert",
+          "control_type": "alert",
+          "scope": "organization or workspace",
+          "how": "Email alerts. They stop nothing."
+        }
+      ],
+      "attempt_cap": null,
+      "bypass_paths": [
+        "Another workspace or key in the organization is outside a workspace limit.",
+        "A limit on the default workspace may not count or stop some usage, including Console and Managed Agents usage."
+      ],
+      "unknowns": [
+        "Code calls this route; whether it is in current use was not established.",
+        "The organization's tier was not checked. A Custom tier has no monthly cap.",
+        "Whether an organization or workspace limit is set was not checked.",
+        "How quickly a crossed limit stops requests is not documented."
+      ],
+      "evidence": [
+        {
+          "source": "bayleafwalker/bindery-ra2-adapter docs/architecture/ra2-channel.md",
+          "observed_on": "2026-12-23",
+          "about": "route",
+          "supports": [
+            "use"
+          ],
+          "statement": "The game adapter calls the Messages API through the Anthropic SDK."
+        },
+        {
+          "source": "https://platform.claude.com/docs/en/api/rate-limits",
+          "observed_on": "2026-12-23",
+          "about": "monthly-limit",
+          "supports": [
+            "enforcement"
+          ],
+          "statement": "Start, Build and Scale tiers carry a monthly spend cap; at the cap requests return HTTP 429 until the next month. A lower limit set by the organization returns HTTP 400."
+        },
+        {
+          "source": "https://platform.claude.com/docs/en/manage-claude/workspaces",
+          "observed_on": "2026-12-23",
+          "about": "email-alert",
+          "supports": [
+            "alert"
+          ],
+          "statement": "Email alerts at a chosen amount are a separate setting from a workspace spend limit."
+        },
+        {
+          "source": "https://platform.claude.com/docs/en/manage-claude/usage-cost-analytics-api",
+          "observed_on": "2026-12-23",
+          "about": "route",
+          "supports": [
+            "delay"
+          ],
+          "statement": "Usage and cost data can take up to 24 hours to refresh, and values can change later with no fixed closing date."
+        }
+      ]
+    },
+    {
+      "id": "anthropic-managed-agents",
+      "provider": "anthropic",
+      "route": "managed-agents",
+      "use": "code-only",
+      "control_type": "unknown",
+      "scope": "organization, calendar month",
+      "reporting_delay_seconds": 86400,
+      "enforcement_delay_seconds": null,
+      "configurable_controls": [],
+      "attempt_cap": {
+        "mechanism": "session budget (max_list_cost)",
+        "currency": "USD",
+        "overshoot_kind": "requests",
+        "overshoot": "At most one model request per thread, plus the tool calls and running time of that request. List cost, not contracted price."
+      },
+      "bypass_paths": [
+        "A budget can only be attached when the session is created; a session without one cannot get one later.",
+        "Removing the budget resumes the paused session with no cap.",
+        "A deployment copies its budget to each session, so it does not bound the deployment's total."
+      ],
+      "unknowns": [
+        "There is no public record of a registered agent.",
+        "The poller does not set a session budget."
+      ],
+      "evidence": [
+        {
+          "source": "packages/vuoro-worker/README.md",
+          "observed_on": "2026-12-23",
+          "about": "route",
+          "supports": [
+            "use"
+          ],
+          "statement": "The poller exists and has not been exercised against the vendor."
+        },
+        {
+          "source": "https://platform.claude.com/docs/en/managed-agents/budgets",
+          "observed_on": "2026-12-23",
+          "about": "attempt-cap",
+          "supports": [
+            "enforcement"
+          ],
+          "statement": "A session budget stops new model requests once list cost reaches it. It is checked between requests, so one request per thread can finish past it."
+        },
+        {
+          "source": "https://platform.claude.com/docs/en/manage-claude/usage-cost-analytics-api",
+          "observed_on": "2026-12-23",
+          "about": "route",
+          "supports": [
+            "delay"
+          ],
+          "statement": "Usage and cost data can take up to 24 hours to refresh, and values can change later."
+        }
+      ]
+    },
+    {
+      "id": "codex-cli",
+      "provider": "openai",
+      "route": "codex-cli",
+      "use": "in-use",
+      "control_type": "quota",
+      "scope": "account usage window",
+      "reporting_delay_seconds": null,
+      "enforcement_delay_seconds": null,
+      "configurable_controls": [],
+      "attempt_cap": null,
+      "bypass_paths": [
+        "At the limit, eligible requests can automatically use credits already on the account.",
+        "A session with an API key is billed at API prices and is outside the plan allowance."
+      ],
+      "unknowns": [
+        "The plan, any credit balance and any credit purchase setting were not checked.",
+        "What happens to a running turn at the limit is not documented on the page read.",
+        "No per-run money cap was found."
+      ],
+      "evidence": [
+        {
+          "source": "bayleafwalker/agentops docs/evidence/2026-11-03-routing-estate.md",
+          "observed_on": "2026-11-03",
+          "about": "route",
+          "supports": [
+            "use"
+          ],
+          "statement": "Codex CLI is configured on the workstation and the development host."
+        },
+        {
+          "source": "https://learn.chatgpt.com/docs/pricing",
+          "observed_on": "2026-12-23",
+          "about": "in-effect",
+          "supports": [
+            "quota"
+          ],
+          "statement": "Codex usage draws on the plan allowance; weekly limits may apply and some plans have a five-hour window."
+        }
+      ]
+    },
+    {
+      "id": "codex-cloud",
+      "provider": "openai",
+      "route": "codex-cloud",
+      "use": "in-use",
+      "control_type": "quota",
+      "scope": "account usage window",
+      "reporting_delay_seconds": null,
+      "enforcement_delay_seconds": null,
+      "configurable_controls": [],
+      "attempt_cap": null,
+      "bypass_paths": [
+        "At the limit, eligible requests can automatically use credits already on the account.",
+        "Tasks run on hosted machines, so stopping the local client is not known to stop them."
+      ],
+      "unknowns": [
+        "The plan and any credit balance were not checked.",
+        "No per-task money cap was found."
+      ],
+      "evidence": [
+        {
+          "source": "bayleafwalker/agentops docs/evidence/2026-11-03-routing-estate.md",
+          "observed_on": "2026-11-03",
+          "about": "route",
+          "supports": [
+            "use"
+          ],
+          "statement": "A native cloud task reached READY and returned its marker."
+        },
+        {
+          "source": "https://learn.chatgpt.com/docs/pricing",
+          "observed_on": "2026-12-23",
+          "about": "in-effect",
+          "supports": [
+            "quota"
+          ],
+          "statement": "Local messages and cloud chats share the plan's usage allowance; cloud tasks may use more of it."
+        }
+      ]
+    },
+    {
+      "id": "openai-api",
+      "provider": "openai",
+      "route": "api",
+      "use": "not-evidenced",
+      "control_type": "unknown",
+      "scope": "project or organization, calendar month",
+      "reporting_delay_seconds": null,
+      "enforcement_delay_seconds": null,
+      "configurable_controls": [
+        {
+          "id": "project-hard-limit",
+          "control_type": "enforced_cap",
+          "scope": "project or organization, calendar month",
+          "how": "Only with Enforce a hard limit switched on."
+        },
+        {
+          "id": "api-key-hard-limit",
+          "control_type": "enforced_cap",
+          "scope": "one API key, calendar month",
+          "how": "A monthly hard limit in the settings of the key, where the project offers it. It bounds the month, not one attempt."
+        },
+        {
+          "id": "spend-alert",
+          "control_type": "alert",
+          "scope": "project or organization",
+          "how": "The default behaviour of a spend limit."
+        }
+      ],
+      "attempt_cap": null,
+      "bypass_paths": [
+        "With the hard limit off, the limit is only an alert.",
+        "Other projects are outside a project limit.",
+        "A replaced or rotated key does not take over the limit; it has to be set again."
+      ],
+      "unknowns": [
+        "No use of this route was found in the estate records read.",
+        "Whether a limit exists and whether it is enforced was not checked.",
+        "The enforcement delay is not quantified."
+      ],
+      "evidence": [
+        {
+          "source": "https://help.openai.com/en/articles/9186755-managing-projects-in-the-api-platform",
+          "observed_on": "2026-12-23",
+          "about": "spend-alert",
+          "supports": [
+            "alert"
+          ],
+          "statement": "A spend limit alerts at 100 percent by default, and requests continue."
+        },
+        {
+          "source": "https://help.openai.com/en/articles/9186755-managing-projects-in-the-api-platform",
+          "observed_on": "2026-12-23",
+          "about": "project-hard-limit",
+          "supports": [
+            "enforcement"
+          ],
+          "statement": "Requests fail after tracked spending reaches the limit only when Enforce a hard limit is on. Enforcement is not instantaneous and spending can pass the limit."
+        },
+        {
+          "source": "https://help.openai.com/en/articles/9186755-managing-projects-in-the-api-platform",
+          "observed_on": "2026-12-23",
+          "about": "api-key-hard-limit",
+          "supports": [
+            "enforcement"
+          ],
+          "statement": "Where available, a key can have a monthly hard limit in USD. After enforcement takes effect its requests fail with HTTP 429. Enforcement can take time, so spend can exceed the amount."
+        }
+      ]
+    },
+    {
+      "id": "opencode-go",
+      "provider": "opencode",
+      "route": "opencode-go",
+      "use": "in-use",
+      "control_type": "quota",
+      "scope": "account allowance: five-hour, weekly and monthly",
+      "reporting_delay_seconds": null,
+      "enforcement_delay_seconds": null,
+      "configurable_controls": [],
+      "attempt_cap": null,
+      "bypass_paths": [
+        "With Use balance on, requests past the allowance fall back to pay-as-you-go balance instead of being blocked.",
+        "Free models continue past the limit.",
+        "Interactive use and other hosts draw on the same allowance."
+      ],
+      "unknowns": [
+        "Whether Use balance is on was not checked.",
+        "How fast the usage meter updates is not documented.",
+        "lanectl reserves output tokens against its own estimate of this allowance. That limits what lanectl starts; it stops nothing at the provider."
+      ],
+      "evidence": [
+        {
+          "source": "bayleafwalker/agentops docs/evidence/2026-11-03-routing-estate.md",
+          "observed_on": "2026-11-03",
+          "about": "route",
+          "supports": [
+            "use"
+          ],
+          "statement": "OpenCode Go models answered on the workstation and the development host."
+        },
+        {
+          "source": "https://opencode.ai/docs/go/",
+          "observed_on": "2026-12-23",
+          "about": "in-effect",
+          "supports": [
+            "quota"
+          ],
+          "statement": "The allowance has five-hour, weekly and monthly limits; a used-up meter reads rate-limited. Models share the allowance."
+        }
+      ]
+    },
+    {
+      "id": "opencode-console",
+      "provider": "opencode",
+      "route": "opencode-console",
+      "use": "not-evidenced",
+      "control_type": "unknown",
+      "scope": "workspace or member, calendar month",
+      "reporting_delay_seconds": null,
+      "enforcement_delay_seconds": null,
+      "configurable_controls": [
+        {
+          "id": "console-budget",
+          "control_type": "enforced_cap",
+          "scope": "workspace or member, calendar month",
+          "how": "A budget in the OpenCode Console."
+        }
+      ],
+      "attempt_cap": null,
+      "bypass_paths": [
+        "Auto top-up buys more credit when the balance runs low.",
+        "OpenCode Go falls back to this balance when Use balance is on."
+      ],
+      "unknowns": [
+        "Whether any budget or auto top-up is set was not checked.",
+        "No direct use of this route was found in the estate records read."
+      ],
+      "evidence": [
+        {
+          "source": "https://opencode.ai/docs/zen/",
+          "observed_on": "2026-12-23",
+          "about": "route",
+          "supports": [],
+          "statement": "Pay-as-you-go balance, charged per request, with optional auto top-up."
+        },
+        {
+          "source": "https://opencode.ai/docs/console/budgets/",
+          "observed_on": "2026-12-23",
+          "about": "console-budget",
+          "supports": [
+            "enforcement"
+          ],
+          "statement": "With a budget set, new requests are rejected with HTTP 429 at the limit. Requests in progress finish, so spend can end slightly above it."
+        }
+      ]
+    },
+    {
+      "id": "litellm-proxy",
+      "provider": "litellm",
+      "route": "proxy",
+      "use": "not-evidenced",
+      "control_type": "unknown",
+      "scope": "unknown",
+      "reporting_delay_seconds": null,
+      "enforcement_delay_seconds": null,
+      "configurable_controls": [],
+      "attempt_cap": null,
+      "bypass_paths": [
+        "Not checked, because no use was found."
+      ],
+      "unknowns": [
+        "The vendor pages read did not say how a key budget is enforced at request time, so no control is claimed."
+      ],
+      "evidence": [
+        {
+          "source": "Text search of the public bayleafwalker/agentops and bayleafwalker/vuoro repositories",
+          "observed_on": "2026-12-23",
+          "about": "route",
+          "supports": [],
+          "statement": "No record of a LiteLLM deployment was found there."
+        }
+      ]
+    },
+    {
+      "id": "llama-swap",
+      "provider": "local",
+      "route": "llama-swap",
+      "use": "in-use",
+      "control_type": "unknown",
+      "scope": "local workstation",
+      "reporting_delay_seconds": null,
+      "enforcement_delay_seconds": null,
+      "configurable_controls": [],
+      "attempt_cap": null,
+      "bypass_paths": [
+        "Any process on the workstation can call the endpoint directly."
+      ],
+      "unknowns": [
+        "Energy, hardware and opportunity cost are not measured. The cost is unknown, not zero.",
+        "No public record says whether anything limits use of this route."
+      ],
+      "evidence": [
+        {
+          "source": "bayleafwalker/agentops docs/evidence/2026-11-03-routing-estate.md",
+          "observed_on": "2026-11-03",
+          "about": "route",
+          "supports": [
+            "use"
+          ],
+          "statement": "The local worker-fast model served a bounded clerical pilot."
+        }
+      ]
+    },
+    {
+      "id": "agy-cli",
+      "provider": "agy",
+      "route": "cli",
+      "use": "not-evidenced",
+      "control_type": "unknown",
+      "scope": "unknown",
+      "reporting_delay_seconds": null,
+      "enforcement_delay_seconds": null,
+      "configurable_controls": [],
+      "attempt_cap": null,
+      "bypass_paths": [
+        "Not checked."
+      ],
+      "unknowns": [
+        "Provider, billing route and controls were not established."
+      ],
+      "evidence": [
+        {
+          "source": "bayleafwalker/agentops docs/architecture/2026-09-27-agentic-ecosystem-and-split-horizon.md",
+          "observed_on": "2026-09-27",
+          "about": "route",
+          "supports": [],
+          "statement": "Named among the installed harnesses, with no provider, account or run recorded."
+        }
+      ]
+    }
+  ]
+}

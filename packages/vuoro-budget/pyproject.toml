@@ -1,0 +1,29 @@
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[project]
+name = "vuoro-budget"
+version = "0.1.0"
+description = "Shared commitment budgets: atomic reservations for concurrent attempts, reported cost, residual exposure and a spend-control inventory."
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+  "psycopg[binary]>=3.2,<4",
+  "vuoro-schema-runtime",
+]
+
+[project.scripts]
+vuoro-budget = "vuoro_budget.cli:main"
+
+[project.optional-dependencies]
+# vuoro-evidence is test-only: it proves that an attempt's cost fits the
+# existing OutcomeObservation cost fields. The packages never import each other.
+test = ["pytest>=8.3,<9", "vuoro-evidence"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/vuoro_budget"]
+
+[tool.uv.sources]
+vuoro-schema-runtime = { workspace = true }
+vuoro-evidence = { workspace = true }
