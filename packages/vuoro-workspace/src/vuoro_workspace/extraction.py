@@ -10,7 +10,7 @@ from __future__ import annotations
 import io
 import re
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, Mapping, Sequence
 
 from .objectstore import TEXT_TYPES
 
@@ -22,7 +22,10 @@ EXTRACTABLE_TYPES = TEXT_TYPES | {"application/pdf"}
 # Stored extracted text is capped (the schema CHECKs it); only a 200k-char
 # prefix is indexed, because a PostgreSQL tsvector is limited to 1 MB.
 MAX_TEXT_CHARS = 1_000_000
-_HEADING_RE = re.compile(r"^(#{1,6})\s+(.+?)\s*#*\s*$", re.MULTILINE)
+MAX_HEADING_CHARS = 300
+_HEADING_RE = re.compile(r"(#{1,6})[ \t]+(?=\S)")
+_FENCE_RE = re.compile(r" {0,3}(`{3,}|~{3,})(.*)", re.DOTALL)
+_SNIPPET_SPLIT_RE = re.compile(r"(<b>|</b>|\s+)")
 
 
 @dataclass(frozen=True, slots=True)
@@ -42,10 +45,59 @@ def _bounded(state: str, text: str, anchors: list[dict[str, Any]]) -> Extraction
 
 
 def _markdown_anchors(text: str) -> list[dict[str, Any]]:
-    return [
-        {"kind": "heading", "level": len(m.group(1)), "text": m.group(2), "offset": m.start()}
-        for m in _HEADING_RE.finditer(text)
-    ]
+    """ATX headings outside fenced code. Linear in the text: search runs it too."""
+    anchors: list[dict[str, Any]] = []
+    fence = ""
+    offset = 0
+    for line in text.split("\n"):
+        mark = _FENCE_RE.match(line)
+        if fence:
+            if mark and mark.group(1).startswith(fence) and not mark.group(2).strip():
+                fence = ""
+        elif mark and not (mark.group(1)[0] == "`" and "`" in mark.group(2)):
+            fence = mark.group(1)
+        elif heading := _HEADING_RE.match(line):
+            title = line[heading.end():].strip()
+            bare = title.rstrip("#")
+            if bare != title and (not bare or bare[-1].isspace()):
+                title = bare.rstrip()
+            if title:
+                anchors.append({"kind": "heading", "level": len(heading.group(1)), "text": title, "offset": offset})
+        offset += len(line) + 1
+    return anchors
+
+
+def locate(text: str, snippet: str | None, *, markdown: bool = False,
+           stored: Sequence[Mapping[str, Any]] = ()) -> dict[str, Any] | None:
+    """Where the first highlighted word of a ``ts_headline`` snippet is in ``text``.
+
+    ``{"page": n}`` for a paged document, otherwise ``{"line": n, "heading":
+    nearest Markdown heading or None}``; the keys that do not apply are None.
+    None when the snippet highlights nothing (the match was in the title) or
+    cannot be placed: a wrong location is worse than none.
+    """
+    if not snippet or "<b>" not in snippet:
+        return None
+    pattern, marked = [], False
+    for part in _SNIPPET_SPLIT_RE.split(snippet.strip()):
+        if part == "<b>" and not marked:
+            pattern.append("()")
+            marked = True
+        elif part.isspace():
+            # ts_headline prints a markup tag as a space.
+            pattern.append(r"(?:\s|<[^<>]*>)+")
+        elif part not in ("<b>", "</b>"):
+            pattern.append(re.escape(part))
+    found = re.search("".join(pattern), text)
+    if found is None:
+        return None
+    position = found.start(1)
+    pages = [a["page"] for a in stored if a.get("kind") == "page" and a["offset"] <= position]
+    if pages:
+        return {"page": pages[-1], "line": None, "heading": None}
+    headings = [a["text"] for a in _markdown_anchors(text) if a["offset"] <= position] if markdown else []
+    return {"page": None, "line": text.count("\n", 0, position) + 1,
+            "heading": headings[-1][:MAX_HEADING_CHARS] if headings else None}
 
 
 def _pdf(data: bytes) -> Extraction:
