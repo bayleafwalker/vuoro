@@ -27,8 +27,17 @@ def _assert_python_release_order(workflow: str) -> None:
     assert 'raise SystemExit({"expected": expected, "actual": actual})' in workflow
     preparation = workflow.index("name: Prepare the pinned contract compiler and decoder")
     sync = workflow.index("uv sync --all-packages --all-extras --locked")
+    owner_fetch = workflow.index(
+        'name: Fetch and isolate the immutable work owner for budget dispatch qualification\n'
+        '        shell: bash\n        run: |\n          set -euo pipefail\n'
+        '          "$qualified_python" scripts/fetch_pinned_adapters.py packages/vuoro-service/composition/adapter-pins.json dist/adapters\n'
+        '          uv pip install --no-config --no-deps --python "$qualified_python" \\\n'
+        '            --target "$RUNNER_TEMP/budget-work-owner" dist/adapters/sprintctl-*.whl\n'
+    )
     full_suite = workflow.index(
-        'name: Run the complete repository test suite\n        run: uv run --locked --all-packages --all-extras --python "$qualified_python" pytest\n'
+        'name: Run the complete repository test suite\n        run: >-\n'
+        '          PYTHONPATH="$RUNNER_TEMP/budget-work-owner${PYTHONPATH:+:$PYTHONPATH}"\n'
+        '          uv run --locked --all-packages --all-extras --python "$qualified_python" pytest\n'
     )
     for command in (line for line in workflow.splitlines() if "uv run" in line):
         assert "--locked" in command and "--all-packages" in command and "--all-extras" in command
@@ -47,7 +56,7 @@ def _assert_python_release_order(workflow: str) -> None:
         "name: Publish the GitHub release after attestation and draft creation"
     )
 
-    assert preparation < sync < build < full_suite < release_gate < served_gate
+    assert preparation < sync < build < owner_fetch < full_suite < release_gate < served_gate
     assert served_gate < selection < schema_assets < tag_gate < attestation < release_create < release_finalize
     assert workflow.count("uv build --package") == 7
     assert '"vuoro-budget-v*"' in workflow
@@ -55,8 +64,14 @@ def _assert_python_release_order(workflow: str) -> None:
     budget_gate = workflow.index("name: Qualify the commitment budget owner against disposable PostgreSQL")
     assert served_gate < budget_gate < selection
     assert "scripts/validate_release_contract.py dist/vuoro-budget/*.whl --release" in workflow
-    assert "VUORO_BUDGET_REQUIRE_PG=1 VUORO_BUDGET_TEST_PG_BIN=/usr/lib/postgresql/16/bin" in workflow
-    assert "pytest packages/vuoro-budget/tests -ra" in workflow
+    assert 'VUORO_BUDGET_REQUIRE_PG: "1"' in workflow
+    assert 'VUORO_BUDGET_REQUIRE_SPRINTCTL: "1"' in workflow
+    budget_suite = workflow.index(
+        '          VUORO_BUDGET_REQUIRE_PG=1 VUORO_BUDGET_TEST_PG_BIN=/usr/lib/postgresql/16/bin \\\n'
+        '            PYTHONPATH="$RUNNER_TEMP/budget-work-owner${PYTHONPATH:+:$PYTHONPATH}" \\\n'
+        '            uv run --locked --all-packages --all-extras --python "$qualified_python" pytest packages/vuoro-budget/tests -ra\n'
+    )
+    assert budget_gate < budget_suite < selection
     assert "uv build --package vuoro-contracts --wheel --out-dir dist/vuoro-contracts --no-create-gitignore" in workflow
     assert 'dist/vuoro-contracts/*.whl' in workflow
     assert 'wheels=(dist/vuoro-client/*.whl dist/vuoro-contracts/*.whl dist/vuoro-service/*.whl dist/vuoro-schema-runtime/*.whl dist/vuoro-adapter-kit/*.whl)' in workflow
@@ -463,8 +478,14 @@ def test_python_release_is_github_only_and_publishes_the_created_release() -> No
             "uv sync --all-packages --all-extras --locked", "uv sync --all-packages"
         ),
         lambda workflow: workflow.replace(
-            'run: uv run --locked --all-packages --all-extras --python "$qualified_python" pytest', 'run: uv run --locked --python "$qualified_python" pytest tests/test_release_workflow.py'
+            'uv run --locked --all-packages --all-extras --python "$qualified_python" pytest\n',
+            'uv run --locked --python "$qualified_python" pytest tests/test_release_workflow.py\n',
         ),
+        lambda workflow: workflow.replace("scripts/fetch_pinned_adapters.py", "scripts/fetch_unverified_adapters.py"),
+        lambda workflow: workflow.replace('--target "$RUNNER_TEMP/budget-work-owner"', '--target "$RUNNER_TEMP/unbound-owner"'),
+        lambda workflow: workflow.replace('PYTHONPATH="$RUNNER_TEMP/budget-work-owner${PYTHONPATH:+:$PYTHONPATH}"', 'PYTHONPATH="$PYTHONPATH"', 1),
+        lambda workflow: workflow.replace('PYTHONPATH="$RUNNER_TEMP/budget-work-owner${PYTHONPATH:+:$PYTHONPATH}" \\\n', 'PYTHONPATH="$PYTHONPATH" \\\n'),
+        lambda workflow: workflow.replace('VUORO_BUDGET_REQUIRE_SPRINTCTL: "1"', 'VUORO_BUDGET_REQUIRE_SPRINTCTL: "0"'),
         lambda workflow: workflow.replace(
             "      - name: Publish the GitHub release after attestation and draft creation\n",
             "      - uses: pypa/gh-action-pypi-publish@release/v1\n"
@@ -496,6 +517,11 @@ def test_python_release_is_github_only_and_publishes_the_created_release() -> No
     ids=(
         "partial-sync",
         "partial-suite",
+        "unverified-owner-fetch",
+        "foreign-owner-target",
+        "missing-full-suite-owner-import",
+        "missing-budget-suite-owner-import",
+        "optional-owner-qualification",
         "early-publisher",
         "post-gate-rebuild",
         "hyphenated-wheel-stem",

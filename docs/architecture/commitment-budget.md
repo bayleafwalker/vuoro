@@ -144,9 +144,14 @@ It declares the versioned `budget.*-v1` operations and four authorities:
 `budget:limit-set`, `budget:cost-report`, `budget:reserve`, and `budget:read`.
 The service can compose this catalog only when an immutable composition manifest
 selects the released `vuoro-budget` adapter and exact companion dependency locks.
-The checked-in canonical manifest remains unchanged until the generated contract
-wheel is released and its source revision and SHA-256 are available. Runtime
-environment settings cannot add the domain. `packages/vuoro-budget/contracts` defines its generated owner
+The canonical `adapter-pins.json` remains the three-domain default. The separate
+`packages/vuoro-service/composition/budget-adapter-pins.json` variant adds exactly
+one released owner lock and descriptor to that same closure. It pins the
+published [vuoro-budget 0.1.1 wheel](https://github.com/bayleafwalker/vuoro/releases/tag/vuoro-budget-v0.1.1),
+source commit `49eb9d5f15a2d94ab2b1e7efabb103cdd63a9ef1`, and SHA-256
+`8b22155bc55a3dc9be7c1e40030b94aec88584eca7df8a54c01c20dce04832d3`.
+The release asset digest matches the downloaded wheel and its verified
+repository attestation, bound to the release tag, exact source revision and canonical package-publish workflow. Runtime environment settings cannot add the domain. `packages/vuoro-budget/contracts` defines its generated owner
 operation schema and CI plus wheel release checks compile it with the pinned
 contract toolchain. The schema includes owner rejection statuses 403, 404, 409,
 and 422. Generic service invocation decoding and input validation may return 400;
@@ -218,16 +223,186 @@ For deployment after the released wheel is available:
    `VUORO_BUDGET_SCHEMA=commitment` for the service, then roll the service.
    Startup checks budget API/schema and configured runtime role; it never
    migrates.
-4. After publication of `vuoro-budget` 0.1.0, record the actual owner commit,
-   wheel URL and digest as an adapter lock in
-   `packages/vuoro-service/composition/adapter-pins.json`, reference its exact
-   `vuoro-schema-runtime` shared dependency lock, and add the budget descriptor.
-   Fetch and attest the actual wheel before releasing the service. Until then,
-   the canonical service release remains the existing three-domain composition.
-   Give that service release a new version and add its tenant runtime schema map
-   row for the unchanged pinned Sprintctl work schema; that map tracks work
-   schema compatibility, while budget startup separately checks its own API,
-   schema and non-DDL runtime role.
-5. Make the dispatching component reserve before it starts an attempt and call
-   `mark_dispatched` before it contacts the provider. Until then the budget
-   limits only callers who use it.
+4. Build the explicitly selected budget composition using the existing
+   composition-file build argument, with the verified released owner wheel.
+   This produces a separate candidate image. Preserve the canonical
+   three-domain composition and normal release path.
+
+   ```sh
+   docker build --build-arg VUORO_COMPOSITION_FILE=packages/vuoro-service/composition/budget-adapter-pins.json \
+     -t vuoro-service:budget-candidate .
+   ```
+
+   The supported local equivalent installs the exact image requirements and
+   local service/evidence/edge source, then fetches, verifies, installs and
+   attests the six release pins using the same scripts as the Dockerfile.
+
+   ```sh
+   # Run inside a fresh isolated Python 3.12 environment, from the repository root.
+   python -m pip install --require-hashes --no-deps -r deploy/image/requirements.txt
+   python -m pip install --no-deps ./packages/vuoro-service ./packages/vuoro-evidence ./packages/vuoro-mcp-edge
+   python scripts/fetch_pinned_adapters.py packages/vuoro-service/composition/budget-adapter-pins.json /private/fixture/wheels
+   python scripts/install_pinned_adapters.py packages/vuoro-service/composition/budget-adapter-pins.json /private/fixture/wheels
+   python -m pip check
+   python scripts/attest_installed_composition.py packages/vuoro-service/composition/budget-adapter-pins.json /private/fixture/wheels /private/fixture/installed-composition.json
+   ```
+
+   Configure the selected manifest, wheel directory and installed attestation
+   in `VUORO_COMPOSITION_MANIFEST`, `VUORO_ADAPTER_WHEEL_DIR` and
+   `VUORO_INSTALLED_COMPOSITION_PATH` alongside the existing Work, Audit and
+   Knowledge configuration. Qualify against a fresh PostgreSQL 16 fixture
+   using all four owners' explicit migration entrypoints, separate runtime
+   logins and actual Work owner registration/lease state. Before publishing
+   a budget-enabled service release, assign a new service version and add its
+   tenant runtime schema map row for the unchanged pinned Sprintctl work
+   schema. That map tracks Work schema compatibility; the budget startup
+   separately checks its API, schema and non-DDL runtime role.
+5. Enroll the actual dispatching component under a current, independently
+   verified run/attempt/lease capability with the exact budget, work item,
+   provider route and owner grant. It may reserve before starting an attempt
+   and mark dispatched before contacting the provider. The budget limits
+   callers that use that path; enrollment and recipient qualification still
+   govern protected provider entry.
+
+## Dispatch authority enrollment
+
+The existing gateway assertion verifier validates a signed invocation/attempt
+pair, authenticated principal, epoch, workspace, repository, OAuth client and
+grant, and request-bound replay protection. The owner adapter independently
+checks the actual Sprintctl run-invocation receipt and current associated
+lease before reserve, mark and receipt. Plain static identity files cannot
+supply that verified correlation. The existing released run-delegation
+authority only exposes its bounded Work operations.
+
+A dispatch-only capability requires its gateway or owner credential issuer
+to explicitly enroll the exact budget ID, repository, work item, run,
+attempt, invocation, current lease ID and generation, and immutable principal,
+workspace, client and grant binding. Restrict its operation set to reserve,
+mark-dispatched and operation-receipt, with independently verified owner
+currentness and request integrity. Generic `budget:read` also authorizes
+commitment status and generic `budget:reserve` also covers finish/cancel;
+granting those authorities alone would exceed a dispatch-only credential.
+Limit changes and cost reporting remain separately enrolled owner duties.
+The published 0.1.0 owner composition does not enroll any such credentials or widen
+the existing gateway, static or delegated authority vocabularies.
+
+## Independent local qualification
+
+The six actual pinned wheels were installed and attested using the supported
+local path above. The default five-wheel composition was independently
+attested before adding the optional owner. The default manifest later
+started with the optional wheel installed and budget runtime variables
+present and still served only three domains and 164 operations. The selected installed factory
+started against fresh PostgreSQL 16 with explicit owner migrations Work 35,
+Audit 3, Knowledge 1 and CommitmentBudget 1 and distinct non-DDL runtime
+roles. A mismatched configured budget runtime role refused startup. The
+actual four-domain handshake was compatible, with a 173-operation catalog
+including all nine budget operations. Actual Sprintctl 0.34.0 created a
+correlated work run and current lease. A local static bearer could create
+and inspect its owner budget but reserve was refused.
+
+The actual signed-gateway verifier was independently exercised against the
+same composed registry using synthetic issuer keys and correlated owner
+state. Reserve, mark and receipt succeeded; wrong attempt, wrong grant and
+closed current lease were refused. Signed generic read/reserve authorities
+could read commitment status while limit change and cost report were
+refused, demonstrating the need for the separate narrow issuance and
+operation-enrollment contract described above. The fixture used the actual
+released owner and service registry, local ASGI HTTP requests and a private
+disposable PostgreSQL socket. It did not qualify an external gateway issuer,
+network/TLS, deployed credential enrollment or an image publication. All
+fixture databases were stopped and removed.
+
+## Dedicated budget dispatch identity
+
+The optional dispatch composition introduces the reserved `budget:dispatch`
+authority for three exact operations:
+
+- `budget.reservation.reserve-v1`
+- `budget.reservation.mark-dispatched-v1`
+- `budget.reservation.operation-receipt-v1`
+
+This is a distinct gateway-signed identity type. Its closed
+`budget-dispatch-scope/v1` document contains `enrollment_id`, `principal_id`,
+`workspace_id`, canonical `repo_id`, decimal-string `work_item_id`, `run_id`,
+`attempt_id`, `invocation_id`, `client_id`, `grant_id`, `lease_id`, positive
+`lease_generation` and `budget_id`. The signed `budget-dispatch-assertion/v1`
+claim includes that exact scope, a fresh nonce, exact operation,
+`phase` (`check` or `dispatch`), and SHA-256 of the precise invocation body.
+The ordinary gateway issuer, subject epoch, workspace, audience, request
+correlation, signature and replay rules still apply. The generic service
+shell never grants `budget:read`, `budget:reserve`, or general work authority
+through this identity. Legacy explicitly entrusted budget authorities retain
+their operation contracts.
+
+An owner-managed, atomically replaced, read-only enrollment file is explicitly
+selected by `VUORO_BUDGET_DISPATCH_ENROLLMENTS_FILE` only in the hosted gateway
+composition with a released budget-owner pin that supports this protocol. Its
+closed `budget-dispatch-enrollments/v1` document contains an `enrollments`
+array, each row containing the exact `scope`, Boolean `active`, and Unix
+seconds `expires_at`. The owner rereads it on every preflight and operation;
+removal, deactivation, expiration, malformed file or missing scope refuses.
+No external caller creates or modifies enrollment through this endpoint. The
+owner must establish the exact scope from its approved work and budget
+records before supplying the file. The file is the explicit entitlement;
+OAuth membership and a caller-provided selector alone cannot establish one.
+This initial composition has no automatic enrollment writer.
+
+The service shell installs the closed scope verifier from the version-checked
+optional owner adapter only when the hosted budget dispatch composition is
+explicitly enabled. Both a selected owner contract and that explicit verifier
+are required for the reserved identity. The independently deployed protocol
+edge, default three-domain shell and released non-dispatch budget owner remain
+outside this enablement. The owner adapter also evaluates the exact scope at
+each authorization and effect boundary.
+
+The private `/internal/budget-dispatch/v1/authorize` route accepts only a
+fresh direct signed check assertion and the identical invocation envelope
+that the gateway intends to forward. It reads the explicit enrollment, work
+item, actual correlated run receipt and current active non-stale lease under
+the owner APIs, including the exact lease ID and generation. The fixed internal
+receipt reader carries only the read capability required by Sprintctl for
+those three owner reads; the external dispatcher never receives it. It then
+checks the actual budget commitment and, for an existing reservation, the
+immutable reservation's budget, item, run and attempt. The closed response
+binds the scope digest, request ID, body digest, operation, nonce and short
+validity. A failed or absent preflight is not entitlement. The gateway may
+send one exact dispatch assertion only after a successful current owner read.
+The budget adapter repeats owner/enrollment checks on every operation,
+including after the gateway preflight. Existing `operation-receipt` journal
+absence continues to be ambiguous and never authorizes or confirms an effect.
+
+This is an application-invariant boundary: the budget transaction remains its
+own owner commit. The Sprintctl lease observation and budget transaction are
+separate owner operations, so no atomic cross-owner revocation guarantee is
+claimed. The dispatcher must still revalidate work ownership at its provider
+effect boundary, use canonical idempotency keys, and reconcile a lost response
+through the exact owner receipt before deciding whether to contact a provider.
+The narrow identity does not authorize commitment status, limit changes,
+cost reports, cancellation or finishing a hold. Those remain explicitly
+entrusted owner operations.
+
+Composition startup is unchanged when the enrollment path is absent, and the
+public catalog and migration schema remain unchanged. The optional service 0.1.119 composition pins the released `vuoro-budget` 0.1.1
+adapter and retains the existing Work schema target 35 and supported range 32–35.
+Budget schema 1 remains current. Production enablement requires a published
+service release, the separate immutable budget-enabled image, actual owner-managed
+enrollment and the matching explicitly enabled Cloud gateway release. The dispatcher must
+use the dedicated authenticated Cloud adjunct with its exact enrollment rather
+than an ordinary bearer assigned generic budget authorities. The owner-private
+route and authenticated runtime routing need operational qualification before
+real spend.
+
+## Attested optional budget image publication
+
+`publish-budget-service-image.yaml` publishes a separate budget-enabled
+registry index after verifying the exact service release wheel and its
+GitHub publisher attestation. A manually selected existing service tag
+uses the clean canonical tagged source while the attestation identifies
+the reviewed publication workflow. The image embeds the selected optional
+composition and is checked by digest, including all installed owner wheels,
+service version, source labels, attached SBOM and provenance. Qualified
+`budget-vuoro-service-v*` and `budget-sha-*` aliases are distinct and an
+existing conflicting alias refuses publication. Use the qualified immutable
+digest in the reviewed owner deployment. The default and lane publishers
+continue to select their existing composition.

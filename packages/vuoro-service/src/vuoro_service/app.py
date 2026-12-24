@@ -35,6 +35,13 @@ from vuoro_service.contracts import (
     InvocationResponse,
     ServiceReleaseIdentity,
 )
+from vuoro_service.budget_dispatch_identity import (
+    AUTHORITY as BUDGET_DISPATCH_AUTHORITY,
+    BudgetDispatchIdentity,
+    CHECK_PATH as BUDGET_DISPATCH_CHECK_PATH,
+    OPERATIONS as BUDGET_DISPATCH_OPERATIONS,
+)
+from vuoro_service.schema_errors import first_failure
 from vuoro_service.identity import (
     Identity,
     IdentityResolutionError,
@@ -157,6 +164,7 @@ def create_app(
     rate_limiter: RateLimiter | None = None,
     metrics: RequestMetrics | None = None,
     repository_authorities: RepositoryAuthorities | None = None,
+    budget_dispatch_authorizer=None,
 ) -> FastAPI:
     settings = settings or ServiceSettings()
     registry = registry or CatalogRegistry()
@@ -284,6 +292,60 @@ def create_app(
             registry.catalog().model_dump(mode="json"),
             headers={"ETag": etag},
         )
+
+    if budget_dispatch_authorizer is not None:
+        @app.post(BUDGET_DISPATCH_CHECK_PATH, include_in_schema=False)
+        async def budget_dispatch_owner_check(request: Request) -> JSONResponse:
+            denied = JSONResponse({"code": "budget-dispatch-unavailable"}, 403, headers={"Cache-Control": "no-store"})
+            try:
+                import asyncio
+                import json
+
+                if request.url.query or not _protocol_supported(settings, request):
+                    return denied
+                raw = bytearray()
+                async for chunk in request.stream():
+                    if len(raw) + len(chunk) > 32768:
+                        return denied
+                    raw.extend(chunk)
+                def unique(pairs):
+                    result = {}
+                    for key, value in pairs:
+                        if key in result:
+                            raise ValueError("duplicate member")
+                        result[key] = value
+                    return result
+                envelope = InvocationRequest.model_validate(json.loads(raw, object_pairs_hook=unique))
+                request.state.vuoro_invocation_request_id = envelope.request_id
+                request.state.vuoro_invocation_body = bytes(raw)
+                identity = identity_resolver(request)
+                if inspect.isawaitable(identity):
+                    identity = await identity
+                if not isinstance(identity, BudgetDispatchIdentity) or identity.environment != settings.environment_name:
+                    return denied
+                binding = repository_authorities.route(envelope.repo_id) if repository_authorities and envelope.repo_id else None
+                repo_id = binding.owner_repo_id if binding else envelope.repo_id
+                if repository_authorities and binding is None:
+                    return denied
+                operation = registry.get(envelope.operation)
+                if (operation is None or operation.definition.owning_domain != "budget" or not operation.definition.repo_scoped
+                        or operation.definition.required_authority != BUDGET_DISPATCH_OPERATIONS.get(envelope.operation)
+                        or not identity.permits(envelope.operation, envelope.arguments, repo_id, phase="check")
+                        or (envelope.catalog_revision and envelope.catalog_revision != registry.revision)
+                        or (operation.definition.idempotency == "required" and not envelope.idempotency_key)
+                        or (operation.definition.idempotency == "not-allowed" and envelope.idempotency_key)
+                        or first_failure(operation.definition.input_schema, envelope.arguments) is not None):
+                    return denied
+                context = InvocationContext(identity=identity, request_id=envelope.request_id,
+                    basis_revision=envelope.basis_revision, catalog_revision=registry.revision,
+                    idempotency_requirement=operation.definition.idempotency, idempotency_key=envelope.idempotency_key,
+                    repo_id=repo_id, authority_repo_uuid=binding.authority_repo_uuid if binding else None)
+                result = await asyncio.to_thread(budget_dispatch_authorizer, envelope.operation, envelope.arguments,
+                                                 context, phase="check")
+                return JSONResponse(result, headers={"Cache-Control": "no-store"})
+            except Exception:
+                # The check discloses neither missing owner records nor internal failures.
+                return denied
 
     async def _dispatch(
         request: Request,
@@ -430,7 +492,24 @@ def create_app(
                 http_status=403,
             )
         authority = operation.definition.required_authority
-        if authority and authority not in identity.authorities:
+        if BUDGET_DISPATCH_AUTHORITY in identity.authorities and not isinstance(identity, BudgetDispatchIdentity):
+            return _invocation_response(
+                request_id=request_id, operation=operation_name, revision=revision,
+                status="rejected", error_code="budget-dispatch-operation-not-allowed",
+                error_message="budget dispatch identity is unavailable",
+                http_status=403,
+            )
+        if isinstance(identity, BudgetDispatchIdentity):
+            if (budget_dispatch_authorizer is None or operation.definition.owning_domain != "budget"
+                    or not operation.definition.repo_scoped or authority != BUDGET_DISPATCH_OPERATIONS.get(operation_name)
+                    or not identity.permits(operation_name, arguments, repo_id)):
+                return _invocation_response(
+                    request_id=request_id, operation=operation_name, revision=revision,
+                    status="rejected", error_code="budget-dispatch-operation-not-allowed",
+                    error_message="budget dispatch identity does not permit this operation and scope",
+                    http_status=403,
+                )
+        elif authority and authority not in identity.authorities:
             return _invocation_response(
                 request_id=request_id,
                 operation=operation_name,

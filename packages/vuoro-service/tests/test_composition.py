@@ -587,7 +587,7 @@ def test_checked_in_adapter_artifact_urls_are_source_named_or_exact_semver_relea
         assert pin.source_revision[:7] in tag or exact_owner_semver
 
 
-@pytest.mark.parametrize("manifest_name", ["adapter-pins.json", "lane-adapter-pins.json"])
+@pytest.mark.parametrize("manifest_name", ["adapter-pins.json", "lane-adapter-pins.json", "budget-adapter-pins.json"])
 def test_checked_in_work_pin_is_the_schema35_release(manifest_name: str) -> None:
     # Sprintctl 0.34.0 stops dependents of a withdrawn or rejected item while preserving Work35.
     pin = CompositionManifest.load(ROOT / "composition" / manifest_name).pin("work")

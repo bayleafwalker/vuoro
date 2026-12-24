@@ -228,9 +228,14 @@ jobs:
       - name: Install disposable PostgreSQL 16 tools
         run: sudo apt-get update && sudo apt-get install -y postgresql-16
       - run: uv sync --all-packages --all-extras
+      - name: Fetch and isolate the immutable work owner for budget dispatch qualification
+        run: |
+          python scripts/fetch_pinned_adapters.py packages/vuoro-service/composition/adapter-pins.json dist/adapters
+          uv pip install --no-config --no-deps --target "$RUNNER_TEMP/budget-work-owner" dist/adapters/sprintctl-*.whl
       - name: Budget store, migrations, concurrency and spend-control inventory
         run: >-
-          VUORO_BUDGET_REQUIRE_PG=1 VUORO_BUDGET_TEST_PG_BIN=/usr/lib/postgresql/16/bin
+          VUORO_BUDGET_REQUIRE_PG=1 VUORO_BUDGET_REQUIRE_SPRINTCTL=1 VUORO_BUDGET_TEST_PG_BIN=/usr/lib/postgresql/16/bin
+          PYTHONPATH="$RUNNER_TEMP/budget-work-owner${PYTHONPATH:+:$PYTHONPATH}"
           uv run --package vuoro-budget --extra test pytest packages/vuoro-budget/tests -ra
       - run: uv build --package vuoro-budget --wheel --out-dir dist/vuoro-budget
   test:
@@ -886,6 +891,39 @@ jobs:
           docker run --rm --entrypoint python vuoro-service:lane-ci -m pip check
           docker run -i --rm --entrypoint python vuoro-service:lane-ci - < scripts/validate_service_image_preview.py
           docker run --rm vuoro-service:lane-ci mcp-serve --help
+
+  budget-service-image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: docker/setup-buildx-action@v4
+      - name: Build the optional budget composition
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          platforms: linux/amd64
+          push: false
+          load: true
+          tags: vuoro-service:budget-ci
+          build-args: |
+            PYTHON_BASE_IMAGE=python:3.12-slim-bookworm@sha256:632b142d1919e68b62ff253ce73cec78dc0ea7ae7809f096f50e36311ac3d0b2
+            VUORO_COMPOSITION_FILE=packages/vuoro-service/composition/budget-adapter-pins.json
+          cache-from: type=gha,scope=budget-service-image
+          cache-to: type=gha,scope=budget-service-image,mode=max
+      - name: Check exact optional closure and existing image invariants
+        shell: bash
+        run: |
+          set -euo pipefail
+          manifest_sha=$(sha256sum packages/vuoro-service/composition/budget-adapter-pins.json | cut -d ' ' -f1)
+          service_version=$(python3 -c 'import tomllib; print(tomllib.load(open("packages/vuoro-service/pyproject.toml","rb"))["project"]["version"])')
+          docker run -i --rm --entrypoint python vuoro-service:budget-ci \
+            - "$manifest_sha" budget "$service_version" < scripts/validate_lane_service_image.py
+          mapfile -t names < <(python3 scripts/validate_service_image.py workspace-names)
+          docker run -i --rm --entrypoint python vuoro-service:budget-ci \
+            - check "${names[@]}" < scripts/validate_service_image.py
+          docker run --rm --entrypoint python vuoro-service:budget-ci -m pip check
+          docker run -i --rm --entrypoint python vuoro-service:budget-ci - < scripts/validate_service_image_preview.py
+          docker run --rm vuoro-service:budget-ci mcp-serve --help
 
   mcp-strict-client:
     # The resultType/cacheScope regression reached production because

@@ -6,9 +6,11 @@ to a deployable manifest, wheelhouse or image and carries no release evidence.
 
 from __future__ import annotations
 
+from importlib.metadata import version
 import json
 from pathlib import Path
 from types import SimpleNamespace
+import tomllib
 
 import pytest
 
@@ -16,6 +18,7 @@ from vuoro_service.catalog import CatalogRegistry
 from vuoro_service.composition import (
     CompositionError,
     CompositionManifest,
+    _budget_dispatch_scope_verifier,
     _compose_budget,
 )
 
@@ -31,19 +34,64 @@ DESCRIPTOR = {
 }
 
 
-def _source_pin(tmp_path: Path):
-    raw = json.loads((ROOT / "composition/adapter-pins.json").read_text())
-    # Explicit non-deployable source fixture. This fake identity is used only
-    # for the manifest parser; the adapter is imported from the workspace source.
-    raw["release_locks"].append({
+def test_checked_in_budget_variant_extends_the_exact_default_composition():
+    default_path = ROOT / "composition/adapter-pins.json"
+    variant_path = ROOT / "composition/budget-adapter-pins.json"
+    default = json.loads(default_path.read_text())
+    variant = json.loads(variant_path.read_text())
+    assert variant["schema_version"] == default["schema_version"]
+    assert variant["release_locks"][:-1] == default["release_locks"]
+    assert variant["runtime_descriptors"][:-1] == default["runtime_descriptors"]
+    assert {row["domain"] for row in default["runtime_descriptors"]} == {"work", "audit", "knowledge"}
+    assert {row["domain"] for row in variant["runtime_descriptors"]} == {"work", "audit", "knowledge", "budget"}
+    assert variant["release_locks"][-1] == {
+        "lock_id": "budget-adapter", "lock_kind": "adapter",
+        "source_repository": "https://github.com/bayleafwalker/vuoro",
+        "source_revision": "49eb9d5f15a2d94ab2b1e7efabb103cdd63a9ef1",
+        "artifact_url": (
+            "https://github.com/bayleafwalker/vuoro/releases/download/"
+            "vuoro-budget-v0.1.1/vuoro_budget-0.1.1-py3-none-any.whl"
+        ),
+        "artifact_sha256": "8b22155bc55a3dc9be7c1e40030b94aec88584eca7df8a54c01c20dce04832d3",
+        "distribution": "vuoro-budget", "distribution_version": "0.1.1",
+    }
+    assert variant["runtime_descriptors"][-1] == dict(DESCRIPTOR, lock_id="budget-adapter")
+    composition = CompositionManifest.load(variant_path)
+    pin = composition.pin("budget")
+    assert pin.distribution_version == "0.1.1"
+    assert tuple(dep.distribution for dep in pin.dependencies) == ("vuoro-schema-runtime",)
+    import runpy
+    scripts = ROOT.parents[1] / "scripts"
+    fetched = runpy.run_path(str(scripts / "fetch_pinned_adapters.py"))["artifact_pins"](variant)
+    installed = runpy.run_path(str(scripts / "attest_installed_composition.py"))["_pinned"](variant)
+    assert {row["distribution"] for _, row in fetched} == {
+        "sprintctl", "auditctl", "vuoro-workspace", "vuoro-adapter-kit", "vuoro-schema-runtime", "vuoro-budget",
+    }
+    assert {row["distribution"] for row in installed} == {row["distribution"] for _, row in fetched}
+
+
+def _source_lock():
+    # Source qualification uses the current workspace version. The released
+    # composition lock remains independently asserted above until publication.
+    source_version = tomllib.loads((ROOT.parent / "vuoro-budget/pyproject.toml").read_text())["project"]["version"]
+    assert version("vuoro-budget") == source_version
+    return {
         "lock_id": DESCRIPTOR["lock_id"], "lock_kind": "adapter",
         "source_repository": "https://github.com/bayleafwalker/vuoro",
         "source_revision": "a" * 40,
-        "artifact_url": "https://github.com/bayleafwalker/vuoro/releases/download/source-fixture/vuoro_budget-0.1.0-py3-none-any.whl",
+        "artifact_url": (
+            "https://github.com/bayleafwalker/vuoro/releases/download/source-fixture/"
+            f"vuoro_budget-{source_version}-py3-none-any.whl"
+        ),
         "artifact_sha256": "b" * 64,
-        "distribution": "vuoro-budget", "distribution_version": "0.1.0",
-    })
-    raw["runtime_descriptors"].append(DESCRIPTOR)
+        "distribution": "vuoro-budget", "distribution_version": source_version,
+    }
+
+
+def _source_pin(tmp_path: Path, descriptor=DESCRIPTOR):
+    raw = json.loads((ROOT / "composition/adapter-pins.json").read_text())
+    raw["release_locks"].append(_source_lock())
+    raw["runtime_descriptors"].append(descriptor)
     path = tmp_path / "source-only-no-deploy-manifest.json"
     path.write_text(json.dumps(raw))
     return CompositionManifest.load(path).pin("budget")
@@ -96,6 +144,19 @@ def test_budget_source_owner_registers_catalog_and_uses_read_only_compatibility(
     assert calls[0][3]._work is work
 
 
+def test_budget_dispatch_scope_verifier_comes_from_exact_installed_owner(tmp_path, monkeypatch):
+    from vuoro_budget import vuoro_adapter
+    from vuoro_budget.dispatch_scope import assert_identity_scope, scope_document
+
+    pin = _source_pin(tmp_path)
+    verifier = _budget_dispatch_scope_verifier(pin)
+    assert verifier.scope_document is scope_document
+    assert verifier.assert_identity_scope is assert_identity_scope
+    monkeypatch.delattr(vuoro_adapter, "scope_document")
+    with pytest.raises(CompositionError, match="owner scope verifier is unavailable"):
+        _budget_dispatch_scope_verifier(pin)
+
+
 def test_release_validators_accept_budget_only_from_an_explicit_manifest_descriptor(tmp_path):
     import importlib.util
 
@@ -111,15 +172,7 @@ def test_release_validators_accept_budget_only_from_an_explicit_manifest_descrip
     assert {descriptor["domain"] for descriptor in raw["runtime_descriptors"]} == {
         "work", "audit", "knowledge"
     }
-    lock = {
-        "lock_id": DESCRIPTOR["lock_id"], "lock_kind": "adapter",
-        "source_repository": "https://github.com/bayleafwalker/vuoro",
-        "source_revision": "a" * 40,
-        "artifact_url": "https://github.com/bayleafwalker/vuoro/releases/download/source-fixture/vuoro_budget-0.1.0-py3-none-any.whl",
-        "artifact_sha256": "b" * 64,
-        "distribution": "vuoro-budget", "distribution_version": "0.1.0",
-    }
-    raw["release_locks"].append(lock)
+    raw["release_locks"].append(_source_lock())
     raw["runtime_descriptors"].append(DESCRIPTOR)
     # This fixture is parser input only, never a release lock or deployable pin.
     assert "vuoro-budget" in {pin["distribution"] for _, pin in load("fetch_pinned_adapters").artifact_pins(raw)}
@@ -132,18 +185,6 @@ def test_release_validators_accept_budget_only_from_an_explicit_manifest_descrip
     ("schema_version", "future-schema"),
 ])
 def test_budget_composition_refuses_foreign_owner_registration(tmp_path, field, value):
-    raw = json.loads((ROOT / "composition/adapter-pins.json").read_text())
     descriptor = dict(DESCRIPTOR, **{field: value})
-    raw["release_locks"].append({
-        "lock_id": DESCRIPTOR["lock_id"], "lock_kind": "adapter",
-        "source_repository": "https://github.com/bayleafwalker/vuoro",
-        "source_revision": "a" * 40,
-        "artifact_url": "https://github.com/bayleafwalker/vuoro/releases/download/source-fixture/vuoro_budget-0.1.0-py3-none-any.whl",
-        "artifact_sha256": "b" * 64,
-        "distribution": "vuoro-budget", "distribution_version": "0.1.0",
-    })
-    raw["runtime_descriptors"].append(descriptor)
-    path = tmp_path / "source-only-no-deploy-manifest.json"
-    path.write_text(json.dumps(raw))
     with pytest.raises(CompositionError, match="supported owner adapter contract"):
-        _compose_budget(CompositionManifest.load(path).pin("budget"), CatalogRegistry(), {}, object())
+        _compose_budget(_source_pin(tmp_path, descriptor), CatalogRegistry(), {}, object())
