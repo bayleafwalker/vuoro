@@ -52,7 +52,7 @@ FULL_ONLY_STEPS = {
     "Exercise pinned released audit adapter", "Exercise complete released three-domain catalog",
 }
 CI_JOBS = {
-    "budget-store", "contract-foundation",
+    "budget-service-image", "budget-store", "contract-foundation",
     "contracts-production-toolchain", "ec00-browser-connect", "ec00-large-cas", "ec00-offline-packages",
     "ec00-transport-failures", "lane-service-image", "mcp-strict-client", "native-settlement-demo",
     "service-image", "settlement-scenario", "test", "workspace-store",

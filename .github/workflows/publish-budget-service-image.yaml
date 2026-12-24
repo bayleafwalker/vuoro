@@ -1,0 +1,131 @@
+name: Publish optional budget service image
+
+on:
+  push:
+    tags: ['vuoro-service-v*']
+  workflow_dispatch:
+    inputs:
+      service_tag:
+        description: Exact existing published Vuoro service tag
+        required: true
+        type: string
+
+permissions:
+  attestations: write
+  contents: read
+  id-token: write
+  packages: write
+
+concurrency:
+  group: publish-budget-image-${{ github.event_name == 'workflow_dispatch' && inputs.service_tag || github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  publish-budget:
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: source
+        name: Resolve the exact released package source and verify its publisher attestation
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REQUESTED_SERVICE_TAG: ${{ inputs.service_tag }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag="$GITHUB_REF_NAME"
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            test "$GITHUB_REF" = refs/heads/main
+            tag="$REQUESTED_SERVICE_TAG"
+          fi
+          [[ "$tag" =~ ^vuoro-service-v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          sha=$(git rev-parse "refs/tags/$tag^{commit}")
+          git merge-base --is-ancestor "$sha" origin/main
+          version="${tag#vuoro-service-v}"
+          source_dir="$RUNNER_TEMP/budget-release-source"
+          git worktree add --detach "$source_dir" "$sha"
+          test -z "$(git -C "$source_dir" status --porcelain)"
+          python - "$source_dir" "$version" <<'PY'
+          import json, pathlib, sys, tomllib
+          root=pathlib.Path(sys.argv[1])
+          service=tomllib.loads((root/'packages/vuoro-service/pyproject.toml').read_text())['project']
+          manifest=json.loads((root/'packages/vuoro-service/composition/budget-adapter-pins.json').read_text())
+          assert service['version']==sys.argv[2]
+          assert sorted(item['domain'] for item in manifest['runtime_descriptors'])==['audit','budget','knowledge','work']
+          PY
+          # Package publication on the same tag may still be running. Do not
+          # build a registry image until that exact service wheel is attested.
+          destination="$RUNNER_TEMP/budget-release-wheel"
+          mkdir "$destination"
+          wheel="vuoro_service-$version-py3-none-any.whl"
+          for attempt in $(seq 1 90); do
+            if gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json isDraft,assets --jq 'select(.isDraft == false) | .assets[].name' 2>/dev/null | grep -Fxq "$wheel"; then
+              gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern "$wheel" --dir "$destination"
+              break
+            fi
+            sleep 20
+          done
+          test -s "$destination/$wheel"
+          gh attestation verify "$destination/$wheel" --repo "$GITHUB_REPOSITORY" \
+            --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/publish-python-packages.yaml" \
+            --source-digest "$sha" --source-ref "refs/tags/$tag" --deny-self-hosted-runners
+          manifest_sha=$(sha256sum "$source_dir/packages/vuoro-service/composition/budget-adapter-pins.json" | cut -d' ' -f1)
+          {
+            printf 'tag=%s\n' "$tag"
+            printf 'sha=%s\n' "$sha"
+            printf 'version=%s\n' "$version"
+            printf 'path=%s\n' "$source_dir"
+            printf 'manifest_sha=%s\n' "$manifest_sha"
+          } >> "$GITHUB_OUTPUT"
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/setup-buildx-action@v4
+      - id: push
+        uses: docker/build-push-action@v7
+        with:
+          context: ${{ steps.source.outputs.path }}
+          platforms: linux/amd64
+          push: true
+          provenance: mode=max
+          sbom: true
+          build-args: |
+            PYTHON_BASE_IMAGE=python:3.12-slim-bookworm@sha256:632b142d1919e68b62ff253ce73cec78dc0ea7ae7809f096f50e36311ac3d0b2
+            VUORO_COMPOSITION_FILE=packages/vuoro-service/composition/budget-adapter-pins.json
+          labels: |
+            org.opencontainers.image.revision=${{ steps.source.outputs.sha }}
+            org.opencontainers.image.version=${{ steps.source.outputs.version }}
+            io.vuoro.composition.sha256=${{ steps.source.outputs.manifest_sha }}
+          tags: ghcr.io/${{ github.repository_owner }}/vuoro-service:budget-candidate-sha-${{ steps.source.outputs.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Attest the exact candidate registry index
+        uses: actions/attest@v4
+        with:
+          subject-name: ghcr.io/${{ github.repository_owner }}/vuoro-service
+          subject-digest: ${{ steps.push.outputs.digest }}
+          push-to-registry: true
+      - name: Qualify the exact installed composition and publish distinct budget aliases
+        env:
+          GH_TOKEN: ${{ github.token }}
+          IMAGE_DIGEST: ${{ steps.push.outputs.digest }}
+          SOURCE_TAG: ${{ steps.source.outputs.tag }}
+          SOURCE_SHA: ${{ steps.source.outputs.sha }}
+          SOURCE_ROOT: ${{ steps.source.outputs.path }}
+        run: |
+          python3 scripts/publish_budget_image.py \
+            --repository "$GITHUB_REPOSITORY" --digest "$IMAGE_DIGEST" \
+            --source-sha "$SOURCE_SHA" --ref "$SOURCE_TAG" \
+            --publisher-sha "$GITHUB_SHA" --publisher-ref "$GITHUB_REF" \
+            --source-root "$SOURCE_ROOT" --receipt budget-image-publication.json
+      - name: Retain complete or partial publication receipt
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: budget-image-publication-${{ github.run_id }}-${{ github.run_attempt }}
+          path: budget-image-publication.json
+          if-no-files-found: warn
