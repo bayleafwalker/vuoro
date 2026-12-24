@@ -1,6 +1,6 @@
 """The knowledge domain (vuoro-workspace) is a required composition domain.
 
-The checked-in manifest pins the released vuoro-workspace 0.1.3 owner. These
+The checked-in manifest pins the released vuoro-workspace 0.1.4 owner. These
 tests prove that the runtime gate, the fetcher and the attester all require
 work, audit and knowledge and refuse anything else. The served
 knowledge operations themselves are exercised end to end in
@@ -67,7 +67,7 @@ def test_runtime_fetcher_and_attester_accept_the_three_domain_manifest(tmp_path:
     assert pin.distribution == "vuoro-workspace"
     assert {dep.distribution for dep in pin.dependencies} == {"vuoro-adapter-kit", "vuoro-schema-runtime"}
     fetched = {pin["artifact_url"].rsplit("/", 1)[-1] for _, pin in _script("fetch_pinned_adapters").artifact_pins(raw)}
-    assert "vuoro_workspace-0.1.3-py3-none-any.whl" in fetched
+    assert "vuoro_workspace-0.1.4-py3-none-any.whl" in fetched
     assert {entry["distribution"] for entry in _script("attest_installed_composition")._pinned(raw)} >= {
         "vuoro-workspace"
     }

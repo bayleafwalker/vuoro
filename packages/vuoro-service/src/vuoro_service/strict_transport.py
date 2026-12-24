@@ -31,7 +31,7 @@ from vuoro_service.catalog import CatalogRegistry, RegisteredOperation
 CONTRACT_ID = "vuoro-service/strict-transport/v1"
 CONTRACT_VERSION = "1.0.0"
 #: The bytes that were reviewed. A regenerated contract needs new values here.
-MANIFEST_SHA256 = "5a43d7cdc70caa3f446085bf781a79ec6195a9e603e6b33ee5d1be49b18e46e9"
+MANIFEST_SHA256 = "388ca0e159bacb6d337cabb32e080d9a778f4254aa9aa71777bc45bfe5914264"
 SCHEMA_SHA256 = "e2e9ba53c56f38fdbb1b3e49cb098ec242e43e2f2fa5a0fcc05258c96770b0ec"
 
 HANDSHAKE_PATH = "/api/strict/v1/handshake"

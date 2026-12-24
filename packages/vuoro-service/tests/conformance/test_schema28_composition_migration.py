@@ -39,8 +39,10 @@ pytestmark = pytest.mark.essential_safety
 # Sprintctl 0.32.0 adds five operator-request operations.
 # vuoro-workspace 0.1.2 changes two knowledge result schemas and adds no operation.
 # vuoro-workspace 0.1.3 adds two knowledge reads and extends five knowledge descriptors.
-CATALOG_REVISION = '2059f7cbde940b6f344def2096dbe2cdcfc3676e455bbd440ef666269aa236ef'
-CATALOG_TOTAL = 164
+# vuoro-workspace 0.1.4 extends four knowledge descriptors and adds no operation.
+# Sprintctl 0.35.0 adds two effect reads and three project dependency operations.
+CATALOG_REVISION = '9104d6ed725fdfa0411afc696231391940288da3f14a69c5ab8d282cac3aa8a0'
+CATALOG_TOTAL = 169
 INBOX_OPERATIONS = ('work.agent.register-v1', 'work.agent.observe-v1', 'work.agent.retire-v1',
                     'work.agent.list-v1', 'work.agent.describe-v1', 'work.message.send-v1',
                     'work.message.read-v1', 'work.message.status-v1', 'work.message.receipt-v1',
@@ -49,6 +51,8 @@ INBOX_OPERATIONS = ('work.agent.register-v1', 'work.agent.observe-v1', 'work.age
 NEW_TABLES = ('operator_request', 'operator_request_dependant', 'operator_request_event', 'operator_continuation_receipt')
 SCHEMA32_35_TABLES = ('operator_request_recipient_binding', 'operator_request_delivery',
                       'operator_request_delivery_key', 'agent_capability_revision', 'work_archive_restore')
+# Schema 37 adds edges between repositories; 36 and 38 add no table here.
+SCHEMA37_TABLES = ('project_dep',)
 NAMES = ('VUORO_SCHEMA27_MIGRATION_PG_URL', 'VUORO_SCHEMA27_RUNTIME_PG_URL',
          'VUORO_SCHEMA27_OWNER_PYTHON', 'VUORO_SCHEMA28_MANIFEST', 'VUORO_SCHEMA28_WHEEL_DIR',
          'VUORO_SCHEMA28_ATTESTATION', 'VUORO_SCHEMA27_AUDIT_MIGRATION_PG_URL',
@@ -180,12 +184,12 @@ from sprintctl import pg,pg_migrations
 s=pg.get_connection(os.environ['SCHEMA27_PROOF_DSN'])
 try:pg_migrations.require_compatible_schema(s)
 except pg_migrations.RemoteSchemaCompatibilityError:pass
-else:raise SystemExit('old owner accepted schema35')
+else:raise SystemExit('old owner accepted schema38')
 finally:s.conn.close()
 '''
 
 
-def test_actual_old_closure_refusal_explicit35_cli_migration_and_runtime_ddl_denial(
+def test_actual_old_closure_refusal_explicit38_cli_migration_and_runtime_ddl_denial(
     tmp_path, monkeypatch,
 ):
     if not all(os.environ.get(x) for x in NAMES):
@@ -269,7 +273,7 @@ def test_actual_old_closure_refusal_explicit35_cli_migration_and_runtime_ddl_den
                 "SELECT tablename FROM pg_tables WHERE schemaname='work' ORDER BY tablename")]
             rows = {}
             for table in tables:
-                if table in ('schema_version', 'operator_continuation_receipt', *SCHEMA32_35_TABLES) or (source_schema == 27 and table in NEW_TABLES):
+                if table in ('schema_version', 'operator_continuation_receipt', *SCHEMA32_35_TABLES, *SCHEMA37_TABLES) or (source_schema == 27 and table in NEW_TABLES):
                     continue
                 values = conn.execute(sql.SQL('SELECT to_jsonb(t) FROM {} t').format(sql.Identifier(table))).fetchall()
                 projected = [r[0] for r in values]
@@ -345,19 +349,19 @@ def test_actual_old_closure_refusal_explicit35_cli_migration_and_runtime_ddl_den
     migrated = remote_schema('migrate', migration)
     assert migrated.returncode == 0, 'explicit remote-schema migrate refused'
     migrated = json.loads(migrated.stdout)
-    assert migrated['from_version'] == source_schema and migrated['to_version'] == 35
-    assert migrated['applied_versions'] == list(range(source_schema + 1, 36))
+    assert migrated['from_version'] == source_schema and migrated['to_version'] == 38
+    assert migrated['applied_versions'] == list(range(source_schema + 1, 39))
     again = remote_schema('migrate', migration)
     assert again.returncode == 0 and json.loads(again.stdout)['applied_versions'] == []
     grants()
     checked = remote_schema('check', runtime)
     assert checked.returncode == 0 and json.loads(checked.stdout)['compatible'] is True
     assert legacy_rows() == before
-    added_tables = set(SCHEMA32_35_TABLES) | ({*NEW_TABLES} if source_schema == 27 else {'operator_continuation_receipt'})
+    added_tables = set(SCHEMA32_35_TABLES) | set(SCHEMA37_TABLES) | ({*NEW_TABLES} if source_schema == 27 else {'operator_continuation_receipt'})
     with psycopg.connect(migration) as conn:
         tables = {r[0] for r in conn.execute("SELECT tablename FROM pg_tables WHERE schemaname='work'")}
         assert tables == set(before) | added_tables | {'schema_version'}
-        for table in SCHEMA32_35_TABLES:
+        for table in (*SCHEMA32_35_TABLES, *SCHEMA37_TABLES):
             assert conn.execute(sql.SQL('SELECT count(*) FROM {}').format(sql.Identifier('work', table))).fetchone()[0] == 0
     if source_schema == 28:
         assert old_state['lease_id']
@@ -472,7 +476,7 @@ def test_actual_old_closure_refusal_explicit35_cli_migration_and_runtime_ddl_den
                             'FROM pg_roles WHERE rolname=current_user').fetchone()
         assert not any(role)
         assert not conn.execute("SELECT pg_has_role(current_user,%s,'MEMBER')", (migration_role,)).fetchone()[0]
-        assert conn.execute('SELECT version FROM schema_version').fetchone()[0] == 35
+        assert conn.execute('SELECT version FROM schema_version').fetchone()[0] == 38
         assert not conn.execute("SELECT has_schema_privilege(current_user,'work','CREATE')").fetchone()[0]
         for table in NEW_TABLES[:-1]:
             assert conn.execute('SELECT has_table_privilege(current_user,%s,%s)',
@@ -520,7 +524,7 @@ def test_actual_old_closure_refusal_explicit35_cli_migration_and_runtime_ddl_den
         request_page = invoke('work.request.list-v1', {'limit': 20}, 'x' * 40)
         assert request_page['requests'] == [] and request_page['next_after_request_id'] is None
 
-        # Exercise the released 0.34.0 owner through the composed service with
+        # Exercise the released 0.35.0 owner through the composed service with
         # only the separately provisioned DML runtime role. Byte-limited pages
         # may be short but each cursor must advance to the last returned note.
         parent = invoke('work.run.register-v1', {
@@ -661,7 +665,7 @@ def test_actual_old_closure_refusal_explicit35_cli_migration_and_runtime_ddl_den
                             (instance_id,)).fetchone()[0] == 1
     child_env['SCHEMA27_PROOF_DSN'] = runtime
     result = subprocess.run([old_python, '-I', '-c', OLD_REFUSAL], env=child_env, capture_output=True, text=True)
-    assert result.returncode == 0, 'old owner did not refuse postmigration schema35'
+    assert result.returncode == 0, 'old owner did not refuse postmigration schema38'
     assert legacy_rows() == after
     assert audit_rows() == audit_before
 

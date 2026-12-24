@@ -15,9 +15,9 @@ from vuoro_workspace import FsObjectStore
 from vuoro_workspace.vuoro_adapter import KnowledgeApplication, register_knowledge_catalog
 
 
-EXPECTED_TOTAL = 164
-EXPECTED_REVISION = "2b500c7f081e580f91e1925fe4e813aa865ae5f3796f99467eb6ab70c84b3d42"
-EXPECTED_DOMAIN_COUNTS = {"work": 138, "audit": 5, "knowledge": 21}
+EXPECTED_TOTAL = 169
+EXPECTED_REVISION = "fbce68056b6225ea73504e5cfcd4984f272e48a90e068015ceb8d6067ac35361"
+EXPECTED_DOMAIN_COUNTS = {"work": 143, "audit": 5, "knowledge": 21}
 
 # Sprintctl 0.31.4 changed only the end anchor on these input properties.
 STRICT_IDEMPOTENCY_OPERATIONS = frozenset({
@@ -44,6 +44,27 @@ TARGET_CHANGED_SCHEMA = {"type": ["boolean", "null"]}
 IN_FORCE_SHA256 = "fd5a977a7ec2d83bc5de54c6c56edbc03d12827743fca23df1e5fcf2c3fe4771"
 CONTEXT_INPUT_SHA256 = "2db2254bbc89f46cb5493dfcf3fbf1a60213604073c6f200bf6da2a0d7d9c9d2"
 
+# Sprintctl 0.35.0 adds one optional result property to each of these.
+_POSITIVE_COUNT = {"type": "integer", "minimum": 1}
+SPRINTCTL_035_RESULT_PROPERTIES = {
+    "work.archive.export-v1": ("omitted_project_dependencies", _POSITIVE_COUNT),
+    "work.archive.restore-v1": ("omitted_project_dependencies", _POSITIVE_COUNT),
+    "work.completion.assess-v1": ("remote_blocker_count", _POSITIVE_COUNT),
+    "work.project.next-work-explain": ("summary", {"type": "object"}),
+    "work.read.next-work": (
+        "waiting_on_other_repositories", {"type": "array", "items": {"type": "object"}},
+    ),
+}
+
+# vuoro-workspace 0.1.4 lets a repository relation name a section, and search
+# returns where each hit is and how much artifact text it covers.
+SECTION_INPUT_SHA256 = "730b05101245ff7896156369d158930cad5a1a2aeff3ef69460ccd0f864cb866"
+ANCHOR_SHA256 = "59acdd5ed7538ea6c05fa456e3dab47ebaddb5e14c725e9913e301611fb9b292"
+SECTION_OPERATIONS = (
+    "knowledge.artifact.begin-v1", "knowledge.item.create-v1", "knowledge.revision.draft-v1",
+)
+SEARCH_COUNTS = ("artifacts_without_text", "texts_partly_indexed")
+
 REVIEWED_ADDITIONS = {
     "knowledge.workspace.affected-v1": "692dcc48ba4787476ee8bed2864a1ea1a8db9171600ef0e511ec7593ddfce6b7",
     "knowledge.workspace.context-v1": "486fdb0ca7a13ecd9de213d7ba856a215ce7b30ae5b0d74d4a8890cdc87bf8f3",
@@ -59,13 +80,18 @@ REVIEWED_ADDITIONS = {
     "work.archive.export-v1": "0539f1e8083c40fb6f95a6e73a287a12215be3d916df7bf450e674857212ca07",
     "work.archive.restore-v1": "e6ac75da4498724f7962ed3ee547f272f227b83dfbc0e384e2238b5936c82606",
     "work.archive.restored-source-v1": "e63dc5b5601da0babfa59c4c93813733262fb28cc0e4470065e02ed19a461efe",
+    "work.effect.basis-v2": "95be86524bac5c12edc83d02833c74906c3df076b97e4f04b7a7cbd16fc6ac77",
+    "work.effect.export-proposal-v4": "f3c29b7c61d9ab3d882f31a92a7ef901679c33c2791262580d2711152a0a83d7",
+    "work.project.dep.add-v1": "c6d48977709cb2881bba3317e59866d199f313a2fd089821a38b2d205d7ab638",
+    "work.project.dep.list-v1": "2f074df9746b0639e8143211d2f3ebbebf66064a910980df642de054a767011c",
+    "work.project.dep.remove-v1": "644580242094970d37757ba50dd28c3084bfa849d48e7f9add130ca28ad7d267",
 }
 
 
 class WorkStub:
     # Registration-only synthetic fixture. The real PostgreSQL migration and
-    # compatibility handshake are exercised by the schema35 conformance gate.
-    store = SimpleNamespace(remote_schema_version=35)
+    # compatibility handshake are exercised by the schema38 conformance gate.
+    store = SimpleNamespace(remote_schema_version=38)
 
     @staticmethod
     def maintenance_resource_schema_available() -> bool:
@@ -94,15 +120,38 @@ def main() -> int:
     spec = importlib.util.spec_from_file_location("service103_catalog_guard", path)
     guard = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(guard)
+    # Reverse the Sprintctl 0.35.0 result properties first, so that the digests
+    # below still bind the earlier descriptors.
+    reversed_catalog = deepcopy(catalog)
+    by_name = {entry["name"]: entry["result_schema"] for entry in reversed_catalog["operations"]}
+    for name, (field, expected) in SPRINTCTL_035_RESULT_PROPERTIES.items():
+        schema = by_name[name]
+        if name == "work.completion.assess-v1":
+            schema = schema["properties"]["owner_facts"]
+        assert schema["properties"].pop(field) == expected, name
+        assert field not in schema.get("required", ()), name
+    operations = {entry["name"]: entry for entry in reversed_catalog["operations"]}
+    for name in SECTION_OPERATIONS:
+        relation = operations[name]["input_schema"]["properties"]["relations"]["items"]
+        target = relation["properties"]["target_ref"]
+        assert guard.digest(target["properties"].pop("section")) == SECTION_INPUT_SHA256, name
+        assert "section" not in target.get("required", ()), name
+    search = operations["knowledge.workspace.search-v1"]["result_schema"]
+    for field in SEARCH_COUNTS:
+        assert search["properties"].pop(field) == {"type": "integer", "minimum": 0}, field
+        search["required"].remove(field)
+    hit = search["properties"]["results"]["items"]
+    assert guard.digest(hit["properties"].pop("anchor")) == ANCHOR_SHA256
+    hit["required"].remove("anchor")
     additions = {
         entry["name"]: guard.digest(entry)
-        for entry in catalog["operations"] if entry["name"] in REVIEWED_ADDITIONS
+        for entry in reversed_catalog["operations"] if entry["name"] in REVIEWED_ADDITIONS
     }
     assert additions == REVIEWED_ADDITIONS, additions
     legacy_catalog = {
         **catalog,
         "operations": deepcopy([
-            entry for entry in catalog["operations"] if entry["name"] not in REVIEWED_ADDITIONS
+            entry for entry in reversed_catalog["operations"] if entry["name"] not in REVIEWED_ADDITIONS
         ]),
     }
     # Reverse only the reviewed change before checking the historical descriptors.

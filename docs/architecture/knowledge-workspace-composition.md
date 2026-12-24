@@ -29,7 +29,7 @@ records how the domain is bound, configured, migrated and released.
   required domain beside `work` and `audit`. The runtime gate
   (`composition.py`) and the fetch and attest scripts all refuse any
   manifest that does not pin exactly these three. The checked-in manifest
-  pins the released `vuoro-workspace` 0.1.3 wheel (see "Release and pin").
+  pins the released `vuoro-workspace` 0.1.4 wheel (see "Release and pin").
 - **Operations.** Vuoro-service 0.1.96 served 18 operations, `knowledge.<noun>.<verb>-v1`, none
   of them repo-scoped:
 
@@ -325,10 +325,10 @@ Schema coexistence does not import or migrate the legacy service's data.
   `.github/workflows/publish-python-packages.yaml`. That workflow also runs
   the workspace tests against a disposable PostgreSQL 16, then attests the
   wheel and publishes it as a GitHub release.
-- Pinned release: `vuoro-workspace-v0.1.3`, built from source revision
-  `b0a9fa5e5019cd75a92d6caf3ceef6980fbec079`. The wheel is
-  `vuoro_workspace-0.1.3-py3-none-any.whl`, SHA-256
-  `106f1a7423d8d8f7fa84fda1614082ca2909699e069dc80297da1263d2244787`.
+- Pinned release: `vuoro-workspace-v0.1.4`, built from source revision
+  `0856ccce63561c2c1438a510cb4ffc66d8ae5c3a`. The wheel is
+  `vuoro_workspace-0.1.4-py3-none-any.whl`, SHA-256
+  `c805491fc9795ee27c1c535f15dba603d9fda2ae3e71d517cdd8706ac5c9c1c3`.
 - The image installs that wheel `--no-deps` from the hash-verified lock,
   alongside the other owner wheels. The install attestation covers it. Every
   third-party runtime distribution comes from `deploy/image/requirements.txt`
