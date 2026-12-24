@@ -64,8 +64,11 @@ the final cost, while any report or reservation is unsettled.
 
 If a reservation turns out to cover such a report, record its final bill as a
 higher revision that names the reservation. Until then the report and the hold
-both count. An estimate, a partial bill or an unknown cost cannot be linked,
-because the reservation's own final bill would hide that this one is missing.
+both count. An estimate, a partial bill, an unknown cost or a bill in another
+currency cannot be linked, because the hold would then stand in for a cost it
+was not sized for. A linked bill cannot be revised to one of these either. If
+the provider reopens it, record a new report on the same reservation: the hold
+comes back until that one is final.
 
 A report of unknown cost recorded directly against a reservation does not block
 new ones: the hold stands in for it, however small the hold is. Recording such

@@ -297,8 +297,8 @@ class BudgetStore:
         report on the reservation is final.
         A correction is a higher ``revision`` of the same ``report_ref``.
         Leave ``reservation_id`` out for spend that no reservation covers. If a
-        reservation turns out to cover it, a higher revision that is final may
-        name it; until then both the report and the hold count.
+        reservation turns out to cover it, a higher revision that is final and
+        in the budget currency may name it; until then both the report and the hold count.
         """
         _need((amount is None) == (currency is None), "amount and currency are both known or both unknown")
         _need(basis in ("billed", "estimated"), "basis must be billed or estimated")
@@ -315,7 +315,7 @@ class BudgetStore:
 
         def apply(cur: Any) -> dict[str, Any]:
             self._advisory(cur, _REPORT_LOCK, identity)
-            self._lock(cur, caller, budget_id)
+            budget = self._lock(cur, caller, budget_id)
             existing = self._all(cur, "SELECT * FROM {s}.cost_report WHERE workspace_id=%s AND provider=%s "
                                  "AND report_ref=%s", identity)
             for row in existing:
@@ -325,8 +325,10 @@ class BudgetStore:
                 if row["budget_id"] != budget_id or (earlier is not None and earlier != later):
                     raise BudgetError(REPORT_CONFLICT, "this provider report is already recorded elsewhere")
                 # An unfinished one would vanish behind the reservation's own final bill.
-                _need(earlier == later or (final if later == reservation_id else row["final"]),
-                      "only a final bill can be linked to a reservation after it was recorded without one")
+                linked = content if later == reservation_id else row
+                _need(earlier == later or (linked["final"] and linked["currency"] == budget["currency"]),
+                      "only a final bill in the budget currency can be linked to a reservation after it was "
+                      "recorded without one")
                 if row["revision"] == revision:
                     if any(row[name] != value for name, value in content.items()):
                         raise BudgetError(REPORT_CONFLICT, "this revision is already recorded with other content; "

@@ -308,7 +308,8 @@ def test_a_bill_recorded_without_its_reservation_can_be_linked_later(bench):
 
 
 @pytest.mark.parametrize("report", [
-    {"amount": "7", "final": False, "basis": "estimated"}, {"amount": "7", "final": False}, {"amount": None}])
+    {"amount": "7", "final": False, "basis": "estimated"}, {"amount": "7", "final": False}, {"amount": None},
+    {"amount": "7", "currency": "EUR"}])
 def test_linking_cannot_hide_that_a_final_bill_is_missing(bench, report):
     budget = bench.budget("100")
     done = bench.finished(budget, "10")
@@ -323,6 +324,26 @@ def test_linking_cannot_hide_that_a_final_bill_is_missing(bench, report):
     refused("invalid-argument", bench.bill, budget, done, ref="stray", revision=3, **report)
     status = bench.status(budget)
     assert (status["admission"], status["committed"]) == ("open", "10")
+
+
+def test_the_linking_rule_looks_at_the_later_revision_whichever_arrives_first(bench):
+    budget = bench.budget("100")
+    done, other = bench.finished(budget, "10", 1), bench.finished(budget, "10", 2)
+    bench.bill(budget, done, "3", "good", revision=2)
+    bench.bill(budget, None, "1", "good", revision=1, final=False)
+    bench.bill(budget, other, "3", "bad", revision=2, final=False)
+    refused("invalid-argument", bench.bill, budget, None, "3", "bad", revision=1)
+
+
+def test_a_reopened_bill_is_recorded_as_a_new_report_and_restores_the_hold(bench):
+    budget = bench.budget("100")
+    done = bench.finished(budget, "10")
+    bench.bill(budget, None, "3", "stray", final=False)
+    bench.bill(budget, done, "3", "stray", revision=2)
+    assert bench.row(budget, done)["committed"] == "3"
+    bench.bill(budget, done, None, "stray-reopened")
+    row = bench.row(budget, done)
+    assert (row["cost_state"], row["committed"]) == ("partial", "10")
 
 
 @pytest.mark.parametrize("basis", ["billed", "estimated"])
