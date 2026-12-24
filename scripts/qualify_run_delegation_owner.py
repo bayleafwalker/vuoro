@@ -38,16 +38,17 @@ def main():
     from sprintctl.pg_testing import assert_disposable_connection, new_test_repo_id, cleanup_test_repositories
     from sprintctl.vuoro_adapter import register_work_catalog
     from tests.pg.test_run_delegation import _world, _mint, _key
+    from vuoro_service._connect import connect as guarded_connect
     from vuoro_service.app import ServiceSettings, create_app
     from vuoro_service.catalog import CatalogRegistry
     from vuoro_service.identity import StaticBearerIdentityResolver
     from vuoro_service.run_delegation import DelegatedBearerIdentityResolver
 
     repo_id = new_test_repo_id("service-delegation")
-    with psycopg.connect(os.environ["SPRINTCTL_TEST_PG_URL"], row_factory=dict_row) as conn:
+    with guarded_connect(psycopg.connect, os.environ["SPRINTCTL_TEST_PG_URL"], row_factory=dict_row) as conn:
         assert_disposable_connection(conn)
         def connect():
-            fresh = psycopg.connect(os.environ["SPRINTCTL_TEST_PG_URL"], row_factory=dict_row)
+            fresh = guarded_connect(psycopg.connect, os.environ["SPRINTCTL_TEST_PG_URL"], row_factory=dict_row)
             assert_disposable_connection(fresh)
             fresh.rollback()
             return fresh

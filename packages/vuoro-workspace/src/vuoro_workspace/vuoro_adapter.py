@@ -56,6 +56,7 @@ from vuoro_adapter_kit import object_schema
 
 from . import context as C
 from . import errors as E
+from ._connect import connect as guarded_connect
 from .errors import WorkspaceError
 from .ids import normalize
 from .migrations import DEFAULT_SCHEMA, DOMAIN_API_VERSION, SchemaCompatibilityError, compatibility
@@ -785,11 +786,9 @@ class KnowledgeApplication:
         def connect() -> Any:
             import psycopg
 
-            return psycopg.connect(
-                **connection_parameters(dsn, connect_timeout=connect_timeout,
-                                        statement_timeout_ms=statement_timeout_ms),
-                autocommit=True,
-            )
+            params = guarded_connect(connection_parameters, dsn, connect_timeout=connect_timeout,
+                                     statement_timeout_ms=statement_timeout_ms)
+            return guarded_connect(psycopg.connect, **params, autocommit=True)
 
         return cls(connect, object_store, **kwargs)
 
