@@ -448,6 +448,18 @@ def test_a_call_the_catalog_or_contract_refuses_is_not_sent(name, arguments, opt
     assert "typed-by-caller" not in str(error)
 
 
+@pytest.mark.parametrize("schema", [
+    {"properties": {"value": False}}, {"patternProperties": {"^v": False}}, {"allOf": [False]},
+    {"if": True, "then": False},
+])
+def test_a_value_refused_by_a_false_schema_is_not_sent(schema):
+    """Such a schema rejects without naming a rule."""
+    service = Service(operations=[operation(WRITE, "write", "optional", input_schema=schema)])
+    error = failed(service, WRITE, {"value": 1})
+    assert error.code == "schema-validation-failed" and error.classification.effect == "none"
+    assert not service.invocations
+
+
 def test_an_unsupported_schema_feature_is_refused_before_sending():
     service = Service(operations=[operation(WRITE, "write", "optional",
                                             required_client_schema_features=["wake-v1"])])

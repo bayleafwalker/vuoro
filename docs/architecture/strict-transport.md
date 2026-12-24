@@ -105,6 +105,8 @@ route claim from the issuer.
   its schema, or a schema that applies itself to the same value. Nothing is
   fetched for a reference. Operations that need schema features the client lacks
   are not checked; calling them is refused.
+- Schemas are evaluated in the caller's process, outside the deadline. A service
+  can send one that takes very long, so select only services you trust.
 - Errors are not chained to those of the HTTP library, because these hold the
   request and with it the credential.
 - A `vuoro-client-profile/v2` document with `"transport": "strict-transport/v1"`
