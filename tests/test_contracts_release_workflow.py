@@ -95,6 +95,7 @@ def assert_reusable(flow: dict) -> None:
     steps = job["steps"]
     assert all("continue-on-error" not in s for s in steps)
     restore = next(s for s in steps if s.get("name") == "Restore locked contract toolchain and test environments")
+    budget = next(s for s in steps if s.get("name") == "Check committed budget contract with the pinned compiler")
     production = next(s for s in steps if s.get("name") == "Run exact production compiler and SDK contract gates")
     mcp_projection = next(s for s in steps if s.get("name") == "Run MCP definition-only projection gate")
     build = next(s for s in steps if "uv build --package vuoro-contracts " in s.get("run", ""))
@@ -102,14 +103,20 @@ def assert_reusable(flow: dict) -> None:
     ordinary = next(s for s in steps if s.get("name") == "Run repository release gates")
     candidate = next(s for s in steps if s.get("id") == "candidate")
     upload = next(s for s in steps if s.get("id") == "upload")
-    assert steps.index(restore) < steps.index(production) < steps.index(mcp_projection) < steps.index(build) < steps.index(consumer) < steps.index(ordinary) < steps.index(candidate) < steps.index(upload)
-    for step in (restore, production, mcp_projection, build, consumer, candidate, upload):
+    assert steps.index(restore) < steps.index(budget) < steps.index(production) < steps.index(mcp_projection) < steps.index(build) < steps.index(consumer) < steps.index(ordinary) < steps.index(candidate) < steps.index(upload)
+    for step in (restore, budget, production, mcp_projection, build, consumer, candidate, upload):
         assert "if" not in step
     assert ordinary["if"] == "${{ inputs.run-repository-suite }}"
     full = script(job)
     assert full.count("uv build --package vuoro-contracts ") == 1
     for token in ("20261001/cpython-3.13.16%2B20261001-x86_64-unknown-linux-gnu-install_only_stripped.tar.gz", "ffcb50e716789d1a6e1db5e745d4d194ac8ed9b015ccf5eabcaccb179a25e4a8", "f8188f8dec8f4ae9865dc6789323327c50bb275a5a301373d675464fdbbf933f", 'sha256sum --check', 'node --version', 'v24.21.0', '11.19.0', '--locked', '--ignore-scripts --no-audit --no-fund', '--python "$qualified_python"'):
         assert token in restore["run"]
+    for token in ("set -euo pipefail", "VUORO_CONTRACT_NODE", "VUORO_CONTRACT_PYTHON", "PYTHONDONTWRITEBYTECODE=1",
+                  "git diff --exit-code HEAD -- packages/vuoro-budget/contracts packages/vuoro-budget/generated",
+                  "scripts/contracts/generate_budget.py --check", '"$independent/ruff.toml"',
+                  'scripts/contracts/generate_budget.py --output "$independent/generated" --check'):
+        assert token in budget["run"]
+    assert "--write" not in budget["run"]
     for token in ("VUORO_CONTRACT_NODE", "VUORO_CONTRACT_PYTHON", "VUORO_CONTRACT_DECODER", "PYTHONDONTWRITEBYTECODE", "tool-artifacts.json", "assert actual == expected", "packages/vuoro-contracts/tests", "packages/vuoro-client/tests/test_generated_contract_boundary.py", "packages/vuoro-service/tests/test_generated_contract_foundation.py", '(283, 0, 0, 0)', '--junitxml="$RUNNER_TEMP/contracts-pytest.xml"'):
         assert token in production["run"]
     for token in ("VUORO_CONTRACT_NODE", "VUORO_CONTRACT_PYTHON", "VUORO_CONTRACT_DECODER", "test_mcp_projection.py", '(10, 0, 0, 0)', '--junitxml="$RUNNER_TEMP/contracts-mcp-projection.xml"'):
@@ -155,7 +162,7 @@ def test_ci_calls_same_source_reusable_without_duplicate_producer() -> None:
 
 
 def test_reviewed_contract_aware_publisher_successor_and_its_oracle_are_pinned() -> None:
-    expected = {".github/workflows/publish-python-packages.yaml": "1f210a57e3ade97c41b46e1585f9acca50ee847b1a883574857b3108d3c6577a", "tests/test_release_workflow.py": "4b007976ebddfb8a161baacfc57ea5e0fb72c799141a3f02666cc54504620c6b"}
+    expected = {".github/workflows/publish-python-packages.yaml": "c66435c351783cfe0065f181e52b29083b34374e52f131bda7fda6d15bb7bb2e", "tests/test_release_workflow.py": "4b007976ebddfb8a161baacfc57ea5e0fb72c799141a3f02666cc54504620c6b"}
     for path, digest in expected.items():
         assert hashlib.sha256((ROOT / path).read_bytes()).hexdigest() == digest
     recovery = (ROOT / "docs/plans/2026-10-25-vuoro-client-0.1.5-release-recovery.md").read_text()
@@ -208,7 +215,7 @@ def test_publisher_graph_oracle_rejects_authority_mutations(case: str) -> None:
         assert_publisher(bad)
 
 
-@pytest.mark.parametrize("case", ["conditional-production", "short-corpus", "missing-decoder", "unqualified-python", "early-candidate", "no-repository-suite", "extra-ignore", "mutable-wheel", "missing-artifact-id"])
+@pytest.mark.parametrize("case", ["conditional-production", "short-corpus", "missing-decoder", "unqualified-python", "early-candidate", "no-repository-suite", "extra-ignore", "mutable-wheel", "missing-artifact-id", "missing-budget-gate", "mutable-budget-gate"])
 def test_producer_oracle_rejects_incomplete_qualification(case: str) -> None:
     flow = load(REUSABLE)
     assert_reusable(flow)
@@ -217,7 +224,13 @@ def test_producer_oracle_rejects_incomplete_qualification(case: str) -> None:
     steps = job["steps"]
     production = next(s for s in steps if s.get("name") == "Run exact production compiler and SDK contract gates")
     ordinary = next(s for s in steps if s.get("name") == "Run repository release gates")
-    if case == "conditional-production":
+    if case in {"missing-budget-gate", "mutable-budget-gate"}:
+        budget = next(s for s in steps if s.get("name") == "Check committed budget contract with the pinned compiler")
+        if case == "missing-budget-gate":
+            steps.remove(budget)
+        else:
+            budget["run"] = budget["run"].replace("--check", "--write")
+    elif case == "conditional-production":
         production["if"] = "${{ inputs.run-repository-suite }}"
     elif case == "short-corpus":
         production["run"] = production["run"].replace("(283, 0, 0, 0)", "(1, 0, 0, 0)")

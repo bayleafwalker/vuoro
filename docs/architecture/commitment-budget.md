@@ -143,9 +143,14 @@ The owner adapter source is in `packages/vuoro-budget/src/vuoro_budget/vuoro_ada
 It declares the versioned `budget.*-v1` operations and four authorities:
 `budget:limit-set`, `budget:cost-report`, `budget:reserve`, and `budget:read`.
 This catalog is owner source only; it is not yet a released service catalog or
-composition pin. Repository TypeSpec/EC-00 does not currently define this
-owner-domain catalog, so do not claim generated contract conformance for these
-operations until that process is selected and its vectors are added.
+composition pin. `packages/vuoro-budget/contracts` defines its generated owner
+operation schema and CI plus wheel release checks compile it with the pinned
+contract toolchain. The schema includes owner rejection statuses 403, 404, 409,
+and 422. Generic service invocation decoding and input validation may return 400;
+that transport failure is separate from the budget owner's operation response.
+The contract represents positive PostgreSQL `BIGINT` work item IDs as canonical
+decimal strings so JavaScript clients retain exact values. `BudgetApplication`
+converts the string to a Python integer only at the owner boundary.
 
 The adapter requires an injected `OwnerResolver`. `SprintctlOwnerResolver`
 uses the owner application's `work.read.item`,
@@ -169,20 +174,18 @@ exercise the adapter and store, including the resolver's owner-call sequence.
 
 Remaining composition steps:
 
-1. Release `vuoro-budget`: add it to the publishing workflow and to
-   `scripts/validate_release_contract.py`.
-2. Select the budget owner contract process, generate/qualify its versioned
-   operation contract, and release the adapter wheel. The adapter currently
-   remains source until this is done.
-3. Implement and commission the production `OwnerResolver` through the
+1. Release and pin the generated budget adapter wheel through the service's
+   production composition boundary. The adapter currently remains source until
+   this is done.
+2. Implement and commission the production `OwnerResolver` through the
    Sprintctl/service ownership boundary. Request IDs and identity attempt
    claims are not authoritative lookup results.
-4. Pin the released wheel and descriptor in
+3. Pin the released wheel and descriptor in
    `packages/vuoro-service/composition/adapter-pins.json` and update the
    release catalog checks and served conformance tests.
-5. In the deployment, run `vuoro-budget migrate` with the migration role, apply
+4. In the deployment, run `vuoro-budget migrate` with the migration role, apply
    the statements from `vuoro-budget runtime-grants`, then roll the service. A
    service started before that refuses to serve this domain.
-6. Make the dispatching component reserve before it starts an attempt and call
+5. Make the dispatching component reserve before it starts an attempt and call
    `mark_dispatched` before it contacts the provider. Until then the budget
    limits only callers who use it.
