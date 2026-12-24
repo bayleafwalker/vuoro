@@ -43,6 +43,13 @@ namespace Budget {
   model FinishInput { reservation_id: NonemptyText; repo_id: NonemptyText; work_item_id: PositiveInt64Decimal; attempt_id: AttemptId; run_id: RunId; provider_end: "completed" | "failed" | "cancelled"; }
   model CostInput { budget_id: NonemptyText; repo_id: NonemptyText; work_item_id: PositiveInt64Decimal; attempt_id?: AttemptId | null; provider: NonemptyText; report_ref: NonemptyText; basis: NonemptyText; amount?: Amount | null; currency?: Currency | null; final: boolean; evidence_ref: NonemptyText; @minValue(1) revision: int32; reservation_id?: NonemptyText | null; }
   model StatusInput { budget_id: NonemptyText; repo_id: NonemptyText; work_item_id: PositiveInt64Decimal; }
+  @pattern("^(?!vk1:)[A-Za-z0-9._:-]{8,128}$(?![\\s\\S])")
+  @minLength(8) @maxLength(128) scalar DirectOperationKey extends string;
+  model OperationReceiptInput { operation: "reserve" | "mark-dispatched"; operation_key: DirectOperationKey;
+    budget_id: NonemptyText; repo_id: NonemptyText; work_item_id: PositiveInt64Decimal;
+    attempt_id: AttemptId; run_id: RunId; reservation_id?: NonemptyText; }
+  model OperationReceiptResult { state: "confirmed"; operation: "reserve" | "mark-dispatched"; reservation_id: NonemptyText;
+    current_phase: "held" | "dispatched" | "finished" | "released" | "expired"; cancel_requested: boolean; }
 
   model Commitment { repo_id: NonemptyText; work_item_id: PositiveInt64Decimal; }
   model BilledCost {
@@ -83,4 +90,5 @@ namespace Budget {
   @route("/budget/reservation/cancel") @post op cancel(@body input: ReservationInput): JsonResponse<200, PhaseResult> | BadRequest | Forbidden | NotFound | Conflict | Unprocessable;
   @route("/budget/cost/record-cost") @post op recordCost(@body input: CostInput): JsonResponse<200, CostResult> | BadRequest | Forbidden | NotFound | Conflict | Unprocessable;
   @route("/budget/commitment/status") @post op status(@body input: StatusInput): JsonResponse<200, StatusResult> | BadRequest | Forbidden | NotFound | Conflict | Unprocessable;
+  @route("/budget/reservation/operation-receipt") @post op operationReceipt(@body input: OperationReceiptInput): JsonResponse<200, OperationReceiptResult> | BadRequest | Forbidden | NotFound | Conflict | Unprocessable;
 }

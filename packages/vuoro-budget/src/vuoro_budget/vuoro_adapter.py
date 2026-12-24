@@ -58,7 +58,8 @@ class SprintctlOwnerResolver:
 
     def __call__(self, *, context: Any, repo_id: str, work_item_id: int,
                  attempt_id: str | None, run_id: str | None,
-                 require_active_lease: bool) -> OwnerScope:
+                 require_active_lease: bool, workspace_id: str,
+                 principal_id: str) -> OwnerScope:
         from dataclasses import replace
 
         if not callable(getattr(self._work, "invoke", None)):
@@ -78,10 +79,13 @@ class SprintctlOwnerResolver:
         if item.get("repo_id") != repo_id:
             raise PermissionError("Sprintctl item belongs to another repository")
         identity = context.identity
+        expected_workspace_id, expected_principal_id = workspace_id, principal_id
         workspace_id = getattr(identity, "workspace_id", None)
         principal_id = getattr(identity, "principal_id", None)
         if not isinstance(workspace_id, str) or not isinstance(principal_id, str):
             raise PermissionError("budget owner proof requires a bound principal and workspace")
+        if workspace_id != expected_workspace_id or principal_id != expected_principal_id:
+            raise PermissionError("budget scope does not match the authenticated principal")
         if attempt_id is None and run_id is None:
             return OwnerScope(workspace_id, principal_id, repo_id, work_item_id)
         invocation_id = getattr(identity, "invocation_id", None)
@@ -95,8 +99,10 @@ class SprintctlOwnerResolver:
             "run_id": run_id, "invocation_id": invocation_id, "attempt_id": verified_attempt,
         })
         binding = receipt.get("owner_binding")
-        if (receipt.get("repo_id") != repo_id or receipt.get("owner_record_id") != run_id
+        if (receipt.get("repo_id") != repo_id or receipt.get("invocation_id") != invocation_id
+                or receipt.get("owner_record_kind") != "run" or receipt.get("owner_record_id") != run_id
                 or receipt.get("attempt_id") != verified_attempt or not isinstance(binding, Mapping)
+                or binding.get("repo_id") != repo_id
                 or binding.get("workspace_id") != workspace_id
                 or binding.get("principal_id") != principal_id
                 or binding.get("principal_epoch") != epoch
@@ -105,12 +111,14 @@ class SprintctlOwnerResolver:
             raise PermissionError("Sprintctl receipt does not bind this run to the current invocation")
         leases = invoke("work.lease.read-v1", {"item_id": work_item_id})
         rows = leases.get("leases")
-        if not isinstance(rows, list):
+        if (leases.get("repo_id") != repo_id or leases.get("item_id") != work_item_id
+                or not isinstance(rows, list)):
             raise PermissionError("Sprintctl lease response is incomplete")
         associated = [row for row in rows if isinstance(row, Mapping)
                       and row.get("run_id") == run_id and row.get("item_id") == work_item_id
                       and row.get("principal_id") == principal_id
-                      and row.get("workspace_id") == workspace_id]
+                      and row.get("workspace_id") == workspace_id
+                      and isinstance(row.get("lease_id"), str)]
         if not associated:
             raise PermissionError("Sprintctl has no lease associating this run with the work item")
         if require_active_lease:
@@ -118,7 +126,8 @@ class SprintctlOwnerResolver:
             if (not isinstance(current, Mapping) or current.get("run_id") != run_id
                     or current.get("item_id") != work_item_id or current.get("principal_id") != principal_id
                     or current.get("workspace_id") != workspace_id or current.get("state") != "active"
-                    or current.get("stale") is not False):
+                    or current.get("stale") is not False
+                    or not any(row.get("lease_id") == current.get("lease_id") for row in associated)):
                 raise PermissionError("Sprintctl run does not hold the current active work lease")
         return OwnerScope(workspace_id, principal_id, repo_id, work_item_id, verified_attempt)
 
@@ -132,10 +141,11 @@ _OPERATION_METADATA = {
     "cancel": ("budget.reservation.cancel-v1", AUTHORITIES["reserve"], "write", "required"),
     "recordCost": ("budget.cost.record-cost-v1", AUTHORITIES["cost"], "write", "required"),
     "status": ("budget.commitment.status-v1", AUTHORITIES["read"], "read", "not-allowed"),
+    "operationReceipt": ("budget.reservation.operation-receipt-v1", AUTHORITIES["read"], "read", "not-allowed"),
 }
 _REPO = r"^[a-z0-9][a-z0-9._:/-]{0,511}$"
-_BUDGET_MANIFEST_SHA256 = "454e2df4e93e898a4db2d0405c8cd6b071497fee85b45f1fd4fb890aa5b9db57"
-_BUDGET_SCHEMA_SHA256 = "0de457fd658a6c3492bb2438d4c70ce18e3a1dc614ebcaa5163049d8a7ea8b92"
+_BUDGET_MANIFEST_SHA256 = "a3a270c2ea44f78a489b5d5f3f3cb956279098e31da6b2e93f4afa1476ff1582"
+_BUDGET_SCHEMA_SHA256 = "612b34424549beb6da17fef4415901ecec82d48d96f540b6a6b0b23a48c7df3e"
 
 
 def _generated_contract_schemas() -> tuple[dict[str, Any], dict[str, Any]]:
@@ -150,7 +160,7 @@ def _generated_contract_schemas() -> tuple[dict[str, Any], dict[str, Any]]:
         raise RuntimeError("generated budget operation manifest digest does not match the reviewed contract")
     manifest = json.loads(manifest_bytes)
     if (manifest.get("contractId") != "vuoro-budget/commitment/v1"
-            or manifest.get("contractVersion") != "1.0.0"
+            or manifest.get("contractVersion") != "1.1.0"
             or set(manifest.get("operations", {})) != set(_OPERATION_METADATA)
             or manifest.get("schemaBundle", {}).get("path") != "schema/contract.schema.json"):
         raise RuntimeError("generated budget contract identity or operation set does not match the adapter")
@@ -290,11 +300,17 @@ class BudgetApplication:
     def _invoke(self, name: str, a: Mapping[str, Any], context: Any) -> dict[str, Any]:
         authority = (AUTHORITIES["limit"] if name in {"create", "set-limit"}
                     else AUTHORITIES["cost"] if name == "record-cost"
-                    else AUTHORITIES["read"] if name == "status"
+                    else AUTHORITIES["read"] if name in {"status", "operation-receipt"}
                     else AUTHORITIES["reserve"])
         held = frozenset(getattr(getattr(context, "identity", None), "authorities", ()))
         if authority not in held:
             raise PermissionError(f"budget operation requires {authority}")
+        if name == "operation-receipt":
+            caller, repo_id, work_id, attempt_id = self._scope(context, a, attempt=True, require_active_lease=True)
+            with self._store() as store:
+                return store.operation_receipt(caller, operation=a["operation"], operation_key=a["operation_key"],
+                    budget_id=a["budget_id"], repo_id=repo_id, work_item_id=work_id, attempt_id=attempt_id,
+                    run_id=a["run_id"], reservation_id=a.get("reservation_id"))
         if name in {"create", "set-limit", "status", "record-cost", "reserve"}:
             caller, repo_id, work_id, attempt_id = self._scope(
                 context, a, attempt=name == "reserve",

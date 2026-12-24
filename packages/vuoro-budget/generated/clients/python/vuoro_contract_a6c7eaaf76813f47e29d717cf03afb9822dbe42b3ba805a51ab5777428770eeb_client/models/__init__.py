@@ -16,6 +16,12 @@ from .error_result import ErrorResult
 from .finish_input import FinishInput
 from .finish_input_provider_end import FinishInputProviderEnd
 from .known_totals import KnownTotals
+from .operation_receipt_input import OperationReceiptInput
+from .operation_receipt_input_operation import OperationReceiptInputOperation
+from .operation_receipt_result import OperationReceiptResult
+from .operation_receipt_result_current_phase import OperationReceiptResultCurrentPhase
+from .operation_receipt_result_operation import OperationReceiptResultOperation
+from .operation_receipt_result_state import OperationReceiptResultState
 from .phase_result import PhaseResult
 from .reservation_input import ReservationInput
 from .reservation_residual import ReservationResidual
@@ -48,6 +54,12 @@ __all__ = (
     "FinishInput",
     "FinishInputProviderEnd",
     "KnownTotals",
+    "OperationReceiptInput",
+    "OperationReceiptInputOperation",
+    "OperationReceiptResult",
+    "OperationReceiptResultCurrentPhase",
+    "OperationReceiptResultOperation",
+    "OperationReceiptResultState",
     "PhaseResult",
     "ReservationInput",
     "ReservationResidual",
