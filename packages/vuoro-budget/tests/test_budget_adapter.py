@@ -91,7 +91,7 @@ def test_authenticated_same_scope_create_preserves_exact_decimal_and_caller():
     store = Store()
     app = BudgetApplication(lambda: store, resolver)
     context = Context(identity=Identity(authorities=frozenset({"budget:limit-set"})))
-    result = app._invoke("create", {"repo_id": "repo-1", "work_item_id": 7, "currency": "USD",
+    result = app._invoke("create", {"repo_id": "repo-1", "work_item_id": "7", "currency": "USD",
                                      "limit": "10.250000000001", "idempotency_key": "budget-key-1"}, context)
     caller, values = store.calls[0]
     assert (caller.workspace_id, caller.principal_id) == ("ws-1", "agent-1")
@@ -100,9 +100,9 @@ def test_authenticated_same_scope_create_preserves_exact_decimal_and_caller():
 
 
 @pytest.mark.parametrize("context,args", [
-    (Context(identity=Identity(workspace_id="ws-other")), {"repo_id": "repo-1", "work_item_id": 7}),
-    (Context(identity=Identity(principal_id="agent-other")), {"repo_id": "repo-1", "work_item_id": 7}),
-    (Context(repo_id="repo-other"), {"repo_id": "repo-1", "work_item_id": 7}),
+    (Context(identity=Identity(workspace_id="ws-other")), {"repo_id": "repo-1", "work_item_id": "7"}),
+    (Context(identity=Identity(principal_id="agent-other")), {"repo_id": "repo-1", "work_item_id": "7"}),
+    (Context(repo_id="repo-other"), {"repo_id": "repo-1", "work_item_id": "7"}),
 ])
 def test_resolver_cannot_authorize_claims_from_another_authenticated_scope(context, args):
     def wrong_scope(**claims):
@@ -116,7 +116,7 @@ def test_resolver_cannot_authorize_claims_from_another_authenticated_scope(conte
 def test_missing_owner_resolver_fails_closed():
     app = BudgetApplication(Store, None)
     with pytest.raises(PermissionError, match="resolver is not configured"):
-        app._scope(Context(), {"repo_id": "repo-1", "work_item_id": 7})
+        app._scope(Context(), {"repo_id": "repo-1", "work_item_id": "7"})
 
 
 def test_attempt_must_be_resolved_by_owner_not_claimed_identity():
@@ -124,7 +124,7 @@ def test_attempt_must_be_resolved_by_owner_not_claimed_identity():
         return OwnerScope(**{key: ("att_00000000000000000000000001" if key == "attempt_id" else claims[key])
                               for key in ("workspace_id", "principal_id", "repo_id", "work_item_id", "attempt_id")})
     app = BudgetApplication(Store, owner)
-    args = {"repo_id": "repo-1", "work_item_id": 7, "attempt_id": "att_00000000000000000000000002"}
+    args = {"repo_id": "repo-1", "work_item_id": "7", "attempt_id": "att_00000000000000000000000002"}
     with pytest.raises(PermissionError, match="not owned"):
         app._scope(Context(), args, attempt=True)
 
@@ -134,14 +134,14 @@ def test_budget_id_is_bound_to_resolved_repository_and_work():
     app = BudgetApplication(lambda: store, resolver)
     context = Context(identity=Identity(authorities=frozenset({"budget:read"})))
     with pytest.raises(PermissionError, match="does not belong"):
-        app._invoke("status", {"repo_id": "repo-1", "work_item_id": 8, "budget_id": "bud-1"}, context)
+        app._invoke("status", {"repo_id": "repo-1", "work_item_id": "8", "budget_id": "bud-1"}, context)
 
 
 def test_wrong_authority_is_rejected_at_owner_boundary():
     app = BudgetApplication(Store, resolver)
     context = Context(identity=Identity(authorities=frozenset({"budget:read"})))
     with pytest.raises(PermissionError, match="budget:limit-set"):
-        app._invoke("create", {"repo_id": "repo-1", "work_item_id": 7, "currency": "USD",
+        app._invoke("create", {"repo_id": "repo-1", "work_item_id": "7", "currency": "USD",
                                 "limit": "1", "idempotency_key": "budget-key-1"}, context)
 
 
@@ -184,49 +184,49 @@ def test_real_catalog_registration_and_invocation_validates_inputs_outputs_and_c
             idempotency_requirement="required" if key else "not-allowed", idempotency_key=key, repo_id="repo-1")
 
     created = awaitable(registry.invoke(registry.get(create_name),
-        {"repo_id": "repo-1", "work_item_id": 7, "currency": "USD", "limit": "100"}, context("envelope-key-1")))
+        {"repo_id": "repo-1", "work_item_id": "7", "currency": "USD", "limit": "100"}, context("envelope-key-1")))
     assert created["budget_id"] and created["replayed"] is False
     replay = awaitable(registry.invoke(registry.get(create_name),
-        {"repo_id": "repo-1", "work_item_id": 7, "currency": "USD", "limit": "100"}, context("envelope-key-1")))
+        {"repo_id": "repo-1", "work_item_id": "7", "currency": "USD", "limit": "100"}, context("envelope-key-1")))
     assert replay["budget_id"] == created["budget_id"] and replay["replayed"] is True
     with pytest.raises(InvocationInputValidationError):
         awaitable(registry.invoke(registry.get(create_name),
-            {"repo_id": "repo-1", "work_item_id": 7, "currency": "USD", "limit": "100", "idempotency_key": "other-key"}, context("envelope-key-1")))
+            {"repo_id": "repo-1", "work_item_id": "7", "currency": "USD", "limit": "100", "idempotency_key": "other-key"}, context("envelope-key-1")))
     from budget_fixtures import attempt
     with pytest.raises(InvocationInputValidationError):
         awaitable(registry.invoke(registry.get("budget.reservation.reserve-v1"),
-            {"repo_id": "repo-1", "work_item_id": 7, "budget_id": created["budget_id"], "attempt_id": attempt(1),
+            {"repo_id": "repo-1", "work_item_id": "7", "budget_id": created["budget_id"], "attempt_id": attempt(1),
              "provider": "anthropic", "route": "messages-api", "amount": "80", "run_id": "run_claimed"},
             context("reserve-key-1", "budget:reserve")))
     held = awaitable(registry.invoke(registry.get("budget.reservation.reserve-v1"),
-        {"repo_id": "repo-1", "work_item_id": 7, "budget_id": created["budget_id"], "attempt_id": attempt(1),
+        {"repo_id": "repo-1", "work_item_id": "7", "budget_id": created["budget_id"], "attempt_id": attempt(1),
          "run_id": "run_00000000000000000000000001", "provider": "anthropic", "route": "messages-api", "amount": "80"}, context("reserve-key-1", "budget:reserve")))
     awaitable(registry.invoke(registry.get("budget.commitment.set-limit-v1"),
-        {"repo_id": "repo-1", "work_item_id": 7, "budget_id": created["budget_id"], "limit": "50", "expected_revision": 2},
+        {"repo_id": "repo-1", "work_item_id": "7", "budget_id": created["budget_id"], "limit": "50", "expected_revision": "2"},
         context("lower-limit-key-1")))
     status = awaitable(registry.invoke(registry.get("budget.commitment.status-v1"),
-        {"repo_id": "repo-1", "work_item_id": 7, "budget_id": created["budget_id"]}, context(None, "budget:read")))
+        {"repo_id": "repo-1", "work_item_id": "7", "budget_id": created["budget_id"]}, context(None, "budget:read")))
     assert status["available"] == "-30" and status["over_limit"] == "30"
     assert status["reservations"][0]["reservation_id"] == held["reservation_id"]
-    assert status["commitment"] == {"repo_id": "repo-1", "work_item_id": 7}
+    assert status["commitment"] == {"repo_id": "repo-1", "work_item_id": "7"}
     assert set(status["residual_exposure"]) == {"unbilled_holds", "beyond_reservations_known", "beyond_reservations_unknown", "overdue_bills"}
     awaitable(registry.invoke(registry.get("budget.reservation.mark-dispatched-v1"),
-        {"repo_id": "repo-1", "work_item_id": 7, "attempt_id": attempt(1), "run_id": "run_00000000000000000000000001", "reservation_id": held["reservation_id"]},
+        {"repo_id": "repo-1", "work_item_id": "7", "attempt_id": attempt(1), "run_id": "run_00000000000000000000000001", "reservation_id": held["reservation_id"]},
         context("dispatch-key-1", "budget:reserve")))
     awaitable(registry.invoke(registry.get("budget.reservation.mark-finished-v1"),
-        {"repo_id": "repo-1", "work_item_id": 7, "attempt_id": attempt(1), "run_id": "run_00000000000000000000000001", "reservation_id": held["reservation_id"], "provider_end": "completed"},
+        {"repo_id": "repo-1", "work_item_id": "7", "attempt_id": attempt(1), "run_id": "run_00000000000000000000000001", "reservation_id": held["reservation_id"], "provider_end": "completed"},
         context("finish-key-1", "budget:reserve")))
     awaitable(registry.invoke(registry.get("budget.cost.record-cost-v1"),
-        {"repo_id": "repo-1", "work_item_id": 7, "budget_id": created["budget_id"], "attempt_id": attempt(1),
+        {"repo_id": "repo-1", "work_item_id": "7", "budget_id": created["budget_id"], "attempt_id": attempt(1),
          "provider": "anthropic", "report_ref": "report-1", "basis": "billed", "amount": "75", "currency": "USD",
          "final": True, "evidence_ref": "evidence-1", "revision": 1, "reservation_id": held["reservation_id"]},
         context("cost-key-1", "budget:cost-report")))
     awaitable(registry.invoke(registry.get("budget.reservation.cancel-v1"),
-        {"repo_id": "repo-1", "work_item_id": 7, "attempt_id": attempt(1), "run_id": "run_00000000000000000000000001", "reservation_id": held["reservation_id"]},
+        {"repo_id": "repo-1", "work_item_id": "7", "attempt_id": attempt(1), "run_id": "run_00000000000000000000000001", "reservation_id": held["reservation_id"]},
         context("cancel-key-1", "budget:reserve")))
     with pytest.raises(OperationRejectedError) as denied:
         awaitable(registry.invoke(registry.get("budget.commitment.status-v1"),
-            {"repo_id": "repo-1", "work_item_id": 7, "budget_id": created["budget_id"]}, context(None, "budget:cost-report")))
+            {"repo_id": "repo-1", "work_item_id": "7", "budget_id": created["budget_id"]}, context(None, "budget:cost-report")))
     assert denied.value.http_status == 403
 
     async def post_service_invocation():
@@ -246,9 +246,9 @@ def test_real_catalog_registration_and_invocation_validates_inputs_outputs_and_c
                 json={"schema_version": "invocation/v1", "request_id": "http-budget-create",
                       "operation": create_name, "catalog_revision": registry.revision,
                       "idempotency_key": "http-envelope-key-1", "repo_id": "repo-1",
-                      "arguments": {"repo_id": "repo-1", "work_item_id": 8, "currency": "USD", "limit": "7"}})
+                      "arguments": {"repo_id": "repo-1", "work_item_id": "8", "currency": "USD", "limit": "7"}})
         assert response.status_code == 200
         assert response.json()["status"] == "accepted"
-        assert response.json()["result"]["revision"] == 1
+        assert response.json()["result"]["revision"] == "1"
 
     awaitable(post_service_invocation())

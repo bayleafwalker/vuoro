@@ -104,6 +104,13 @@ jobs:
           printf 'PYTHONDONTWRITEBYTECODE=1\n' >> "$GITHUB_ENV"
       - name: Synchronize the complete locked workspace
         run: uv sync --all-packages --all-extras --locked --python "$qualified_python"
+      - name: Check the generated commitment budget contract with the pinned compiler
+        shell: bash
+        run: |
+          set -euo pipefail
+          uv run --locked --all-packages --all-extras --python "$qualified_python" python \
+            scripts/contracts/generate.py --source packages/vuoro-budget/contracts \
+            --output packages/vuoro-budget/generated --contract-id vuoro-budget/commitment/v1
       - name: Build the complete release candidate once
         run: |
           uv build --package vuoro-client --wheel --out-dir dist/vuoro-client

@@ -201,6 +201,10 @@ jobs:
           export VUORO_CONTRACT_NODE="$node_bin"
           export VUORO_CONTRACT_PYTHON="${GITHUB_WORKSPACE}/tools/contracts/.venv/bin/python"
           export PYTHONPATH="${GITHUB_WORKSPACE}/packages/vuoro-contracts/src"
+          .venv/bin/python scripts/contracts/generate.py \
+            --source packages/vuoro-budget/contracts \
+            --output packages/vuoro-budget/generated \
+            --contract-id 'vuoro-budget/commitment/v1'
           first="$RUNNER_TEMP/contract-probe-v1"
           second="$RUNNER_TEMP/contract-probe-v2"
           .venv/bin/python scripts/contracts/generate.py \

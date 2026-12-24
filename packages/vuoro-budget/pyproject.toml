@@ -24,6 +24,9 @@ test = ["pytest>=8.3,<9", "vuoro-evidence"]
 [tool.hatch.build.targets.wheel]
 packages = ["src/vuoro_budget"]
 
+[tool.hatch.build.targets.wheel.force-include]
+generated = "vuoro_budget/contracts"
+
 [tool.uv.sources]
 vuoro-schema-runtime = { workspace = true }
 vuoro-evidence = { workspace = true }
