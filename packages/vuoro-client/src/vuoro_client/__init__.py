@@ -13,7 +13,7 @@ from vuoro_client.discovery import (
     parse_bootstrap_manifest,
     parse_discovery,
 )
-from vuoro_client.profile import Profile, ProfileError, load_profile
+from vuoro_client.profile import Profile, ProfileError, StrictProfile, load_profile, load_strict_profile
 from vuoro_client.errors import ClientIncompatibleError, InvocationRejectedError
 
 try:
@@ -33,8 +33,10 @@ __all__ = [
     "DiscoveryDocument",
     "Profile",
     "ProfileError",
+    "StrictProfile",
     "InvocationRejectedError",
     "load_profile",
+    "load_strict_profile",
     "parse_bootstrap_manifest",
     "parse_discovery",
     "__version__",

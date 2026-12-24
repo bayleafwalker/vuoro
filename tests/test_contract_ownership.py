@@ -33,7 +33,7 @@ UNITS = {
     "vuoro-contracts": ("contracts", set()),
     "vuoro-adapter-kit": ("contracts", {"sprintctl", "auditctl", "actionq", "kctl"}),
     "vuoro-schema-runtime": ("contracts", set()),
-    "vuoro-client": ("transport", set()),
+    "vuoro-client": ("transport", {"vuoro-contracts"}),
     "vuoro-service": ("shell", set()),
     "vuoro-service:composition": ("composition", {
         "vuoro-service", "vuoro-client", "vuoro-workspace", "vuoro-budget", "sprintctl", "auditctl"}),
