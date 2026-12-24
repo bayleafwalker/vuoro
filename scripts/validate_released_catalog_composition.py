@@ -15,9 +15,9 @@ from vuoro_workspace import FsObjectStore
 from vuoro_workspace.vuoro_adapter import KnowledgeApplication, register_knowledge_catalog
 
 
-EXPECTED_TOTAL = 169
-EXPECTED_REVISION = "fbce68056b6225ea73504e5cfcd4984f272e48a90e068015ceb8d6067ac35361"
-EXPECTED_DOMAIN_COUNTS = {"work": 143, "audit": 5, "knowledge": 21}
+EXPECTED_TOTAL = 170
+EXPECTED_REVISION = "f69ecf97030bea1cf9b24b2acc780c0ba15bab2c8ee0bc6e57220569fc301b8b"
+EXPECTED_DOMAIN_COUNTS = {"work": 144, "audit": 5, "knowledge": 21}
 
 # Sprintctl 0.31.4 changed only the end anchor on these input properties.
 STRICT_IDEMPOTENCY_OPERATIONS = frozenset({
@@ -56,6 +56,26 @@ SPRINTCTL_035_RESULT_PROPERTIES = {
     ),
 }
 
+# Sprintctl 0.36.0 ends attempt authorizations: opening one takes a lifetime,
+# and every schema of an authorization may carry its expiry.
+ATTEMPT_LIFETIME = {
+    "type": "integer", "minimum": 1, "maximum": 86400,
+    "description": "Seconds until redemption is refused. Defaults to the maximum; a longer one is refused.",
+}
+ATTEMPT_EXPIRY = {
+    "type": "string",
+    "description": "Owner-clock expiry, covered by authorization_digest. Absent on authorizations opened "
+                   "before 0.36.0, which do not expire.",
+}
+ATTEMPT_EXPIRY_PLACES = {
+    "work.effect.attempt-get-v1": 2,
+    "work.effect.attempt-open-v1": 2,
+    "work.effect.attempt-redeem-v1": 1,
+    "work.effect.attempt-report-applied-v1": 1,
+    "work.effect.attempt-seal-unused-v1": 1,
+}
+IDENTITY_AUTHORITIES = {"type": "array", "items": {"type": "string"}, "uniqueItems": True}
+
 # vuoro-workspace 0.1.4 lets a repository relation name a section, and search
 # returns where each hit is and how much artifact text it covers.
 SECTION_INPUT_SHA256 = "730b05101245ff7896156369d158930cad5a1a2aeff3ef69460ccd0f864cb866"
@@ -85,6 +105,7 @@ REVIEWED_ADDITIONS = {
     "work.project.dep.add-v1": "c6d48977709cb2881bba3317e59866d199f313a2fd089821a38b2d205d7ab638",
     "work.project.dep.list-v1": "2f074df9746b0639e8143211d2f3ebbebf66064a910980df642de054a767011c",
     "work.project.dep.remove-v1": "644580242094970d37757ba50dd28c3084bfa849d48e7f9add130ca28ad7d267",
+    "work.read.repositories": "cbb7010a55bdd6df53c2d124deb591292fbe6d08c62bf688f51354cb5fc0462d",
 }
 
 
@@ -96,6 +117,21 @@ class WorkStub:
     @staticmethod
     def maintenance_resource_schema_available() -> bool:
         return True
+
+
+def remove_attempt_expiry(node: object) -> int:
+    """Drop the reviewed optional expiry from every authorization schema below `node`."""
+    if isinstance(node, list):
+        return sum(remove_attempt_expiry(value) for value in node)
+    if not isinstance(node, dict):
+        return 0
+    removed = 0
+    properties = node.get("properties")
+    if isinstance(properties, dict) and properties.get("expires_at") == ATTEMPT_EXPIRY:
+        assert "expires_at" not in node.get("required", ())
+        del properties["expires_at"]
+        removed = 1
+    return removed + sum(remove_attempt_expiry(value) for value in node.values())
 
 
 def main() -> int:
@@ -120,9 +156,18 @@ def main() -> int:
     spec = importlib.util.spec_from_file_location("service103_catalog_guard", path)
     guard = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(guard)
-    # Reverse the Sprintctl 0.35.0 result properties first, so that the digests
-    # below still bind the earlier descriptors.
+    # Reverse the Sprintctl 0.36.0 and 0.35.0 properties first, so that the
+    # digests below still bind the earlier descriptors.
     reversed_catalog = deepcopy(catalog)
+    current = {entry["name"]: entry for entry in reversed_catalog["operations"]}
+    opened = current["work.effect.attempt-open-v1"]["input_schema"]
+    assert opened["properties"].pop("ttl_seconds") == ATTEMPT_LIFETIME
+    assert "ttl_seconds" not in opened["required"]
+    places = {name: remove_attempt_expiry(current[name]["result_schema"]) for name in ATTEMPT_EXPIRY_PLACES}
+    assert places == ATTEMPT_EXPIRY_PLACES, places
+    identity = current["work.identity.current"]["result_schema"]
+    assert identity["properties"].pop("authorities") == IDENTITY_AUTHORITIES
+    assert "authorities" not in identity["required"]
     by_name = {entry["name"]: entry["result_schema"] for entry in reversed_catalog["operations"]}
     for name, (field, expected) in SPRINTCTL_035_RESULT_PROPERTIES.items():
         schema = by_name[name]
