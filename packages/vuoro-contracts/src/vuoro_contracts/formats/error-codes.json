@@ -17,6 +17,8 @@
    "audit-receipt-lookup-invalid",
    "audit-stream-status-invalid",
    "basis-revision-mismatch",
+   "catalog-revision-invalid",
+   "catalog-revision-required",
    "context-not-found",
    "correlation-absent",
    "credential-shaped-value",
