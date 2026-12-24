@@ -159,6 +159,19 @@ def test_budget_dispatch_scope_verifier_comes_from_exact_installed_owner(tmp_pat
         _budget_dispatch_scope_verifier(pin)
 
 
+def test_the_work_proof_route_exists_only_with_its_authorizer():
+    from vuoro_service.app import ServiceSettings, create_app
+    from vuoro_service.budget_dispatch_identity import WORK_PROOF_PATH
+    from vuoro_service.identity import StaticBearerIdentityResolver
+
+    def paths(**extra):
+        app = create_app(settings=ServiceSettings(environment_name="test", compatibility_state="compatible"),
+                         registry=CatalogRegistry(), identity_resolver=StaticBearerIdentityResolver({}), **extra)
+        return {route.path for route in app.routes}
+
+    assert paths(budget_work_proof_authorizer=lambda context: {}) - paths() == {WORK_PROOF_PATH}
+
+
 def test_release_validators_accept_budget_only_from_an_explicit_manifest_descriptor(tmp_path):
     import importlib.util
 

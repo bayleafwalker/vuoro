@@ -179,7 +179,11 @@ def test_published_35_to_38_migration_preserves_rows_and_serves_next_work(tmp_pa
     assert "project_dep" not in refused.text
 
     grant("SELECT, INSERT, UPDATE", "work.project_dep")
-    with TestClient(factory()) as client:
+    app = factory()
+    # Nothing that a deployment has to switch on is served by default.
+    assert not [route.path for route in app.routes
+                if route.path.startswith(("/internal/budget-dispatch/", "/api/strict/"))]
+    with TestClient(app) as client:
         served = next_work(client)
     assert served.status_code == 200, served.json()
     read = served.json()["result"]

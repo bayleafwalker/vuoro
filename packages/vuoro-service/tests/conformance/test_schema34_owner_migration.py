@@ -283,10 +283,10 @@ def test_published_29_to_38_explicit_migration_preserves_rows_and_acls():
     )
     with psycopg.connect(migration) as conn:
         assert conn.execute("SELECT version FROM schema_version").fetchone()[0] == 31
-    # Each supported coordinate from 35 on is produced by its own migrations
-    # and is compatible there; the release runs on the data before the latest.
+    # Each supported schema is produced by its own migrations and is compatible
+    # there: a deployment pins the release before it migrates.
     at = 31
-    for target, applied in ((35, [32, 33, 34, 35]), (36, [36]), (37, [37]), (38, [38])):
+    for target, applied in ((version, [version]) for version in range(32, 39)):
         staged = _run(
             [new_cli, "remote-schema", "migrate", "--url", migration,
              "--target-version", str(target), "--json"]

@@ -10,11 +10,6 @@ recorded here.
   boundaries. The matching service endpoint is opt-in and requires its
   successor released owner composition.
 
-- vuoro-service can serve a strict transport under `/api/strict/v1`, on which
-  every invocation names the exact catalog revision. It is off unless
-  `VUORO_STRICT_TRANSPORT_ENABLED=true`. `/v1` is unchanged. See
-  `docs/architecture/strict-transport.md`.
-
 - vuoro-client adds `vuoro_client.strict.StrictVuoroClient` behind the `strict`
   extra, and `load_strict_profile` for the profile that selects it. The default
   client and its dependencies are unchanged. The extra needs a vuoro-contracts
@@ -124,6 +119,14 @@ recorded here.
   `texts_partly_indexed`; a repository relation accepts an optional `section`.
 - An unreachable audit database is now 503 `audit-database-unavailable`; nothing
   happened and the call may be retried.
+- The service can serve a strict transport under `/api/strict/v1`, on which
+  every invocation names the exact catalog revision. It is off unless
+  `VUORO_STRICT_TRANSPORT_ENABLED=true`. `/v1` is unchanged. See
+  `docs/architecture/strict-transport.md`.
+- The budget variant can serve the Work owner proof of vuoro-budget 0.1.2. It is
+  off unless `VUORO_BUDGET_DISPATCH_WORK_PROOF_ENABLED=true`, which also requires
+  the budget dispatch identity to be enabled.
+- Database connection errors and command-line usage errors use fixed text.
 - The catalog revision changes and the catalog has 169 operations. A client that
   holds the previous catalog gets `stale-catalog` once and must rediscover.
 
