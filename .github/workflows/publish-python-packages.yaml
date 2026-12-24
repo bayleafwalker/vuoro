@@ -109,8 +109,7 @@ jobs:
         run: |
           set -euo pipefail
           uv run --locked --all-packages --all-extras --python "$qualified_python" python \
-            scripts/contracts/generate.py --source packages/vuoro-budget/contracts \
-            --output packages/vuoro-budget/generated --contract-id vuoro-budget/commitment/v1
+            scripts/contracts/generate_budget.py --check
       - name: Build the complete release candidate once
         run: |
           uv build --package vuoro-client --wheel --out-dir dist/vuoro-client

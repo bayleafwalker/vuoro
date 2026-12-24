@@ -134,7 +134,7 @@ _OPERATION_METADATA = {
     "status": ("budget.commitment.status-v1", AUTHORITIES["read"], "read", "not-allowed"),
 }
 _REPO = r"^[a-z0-9][a-z0-9._:/-]{0,511}$"
-_BUDGET_MANIFEST_SHA256 = "88912a98b935595c01804bb3bafb1e6b8cac35a3f84bb01fcee840e9797f6e61"
+_BUDGET_MANIFEST_SHA256 = "a0d90463745f20210b31abdaa1a2927ccab3466c79cbf284cbdfb4528f044a19"
 _BUDGET_SCHEMA_SHA256 = "0de457fd658a6c3492bb2438d4c70ce18e3a1dc614ebcaa5163049d8a7ea8b92"
 
 
