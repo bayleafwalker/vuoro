@@ -2,6 +2,7 @@
 
 import importlib.util
 import json
+import re
 import shutil
 import subprocess
 import sys
@@ -223,3 +224,28 @@ class SupplyInventoryTests(unittest.TestCase):
     def test_duplicate_json_keys_refuse(self):
         with self.assertRaisesRegex(supply.SupplyError, "duplicate-json-key"):
             supply._json(b'{"version":1,"version":2}')
+
+
+def test_toolchain_digest_follows_only_the_generators_own_locked_packages(tmp_path: Path) -> None:
+    specification = importlib.util.spec_from_file_location("lock_generator", ROOT / "scripts/contracts/generate.py")
+    assert specification is not None and specification.loader is not None
+    generator = importlib.util.module_from_spec(specification)
+    specification.loader.exec_module(generator)
+    lock = (ROOT / "uv.lock").read_text()
+    shared = tmp_path / "shared"
+    shared.mkdir()
+
+    def digest(package: str | None = None) -> str:
+        changed = lock
+        if package:
+            changed = re.sub(rf'(name = "{package}"\nversion = ")', r"\g<1>9.", lock)
+            assert changed != lock
+        (tmp_path / "uv.lock").write_text(changed)
+        return generator._toolchain_digest(tmp_path / "tools/contracts", tmp_path, shared)
+
+    unchanged = digest()
+    # A release changes another package's entry; no retained bundle may break.
+    assert digest("vuoro-service") == unchanged
+    # Direct and indirect dependencies of the generator.
+    for package in ("vuoro-contracts", "jsonschema", "referencing", "rpds-py", "packaging"):
+        assert digest(package) != unchanged

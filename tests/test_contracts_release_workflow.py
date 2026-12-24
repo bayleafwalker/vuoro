@@ -117,7 +117,7 @@ def assert_reusable(flow: dict) -> None:
                   'scripts/contracts/generate_budget.py --output "$independent/generated" --check'):
         assert token in budget["run"]
     assert "--write" not in budget["run"]
-    for token in ("VUORO_CONTRACT_NODE", "VUORO_CONTRACT_PYTHON", "VUORO_CONTRACT_DECODER", "PYTHONDONTWRITEBYTECODE", "tool-artifacts.json", "assert actual == expected", "packages/vuoro-contracts/tests", "packages/vuoro-client/tests/test_generated_contract_boundary.py", "packages/vuoro-service/tests/test_generated_contract_foundation.py", '(283, 0, 0, 0)', '--junitxml="$RUNNER_TEMP/contracts-pytest.xml"'):
+    for token in ("VUORO_CONTRACT_NODE", "VUORO_CONTRACT_PYTHON", "VUORO_CONTRACT_DECODER", "PYTHONDONTWRITEBYTECODE", "tool-artifacts.json", "assert actual == expected", "packages/vuoro-contracts/tests", "packages/vuoro-client/tests/test_generated_contract_boundary.py", "packages/vuoro-service/tests/test_generated_contract_foundation.py", '(284, 0, 0, 0)', '--junitxml="$RUNNER_TEMP/contracts-pytest.xml"'):
         assert token in production["run"]
     for token in ("VUORO_CONTRACT_NODE", "VUORO_CONTRACT_PYTHON", "VUORO_CONTRACT_DECODER", "test_mcp_projection.py", '(10, 0, 0, 0)', '--junitxml="$RUNNER_TEMP/contracts-mcp-projection.xml"'):
         assert token in mcp_projection["run"]
@@ -233,7 +233,7 @@ def test_producer_oracle_rejects_incomplete_qualification(case: str) -> None:
     elif case == "conditional-production":
         production["if"] = "${{ inputs.run-repository-suite }}"
     elif case == "short-corpus":
-        production["run"] = production["run"].replace("(283, 0, 0, 0)", "(1, 0, 0, 0)")
+        production["run"] = production["run"].replace("(284, 0, 0, 0)", "(1, 0, 0, 0)")
     elif case == "missing-decoder":
         production["run"] = production["run"].replace("VUORO_CONTRACT_DECODER", "IGNORED_DECODER")
     elif case == "unqualified-python":
