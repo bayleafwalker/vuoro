@@ -1,0 +1,308 @@
+{
+ "handshake": [
+  200,
+  [
+   [
+    "content-type",
+    "application/json"
+   ]
+  ],
+  "{\"schema_version\":\"handshake/v1\",\"environment\":{\"name\":\"test\",\"environment_class\":\"local\",\"constraints\":[\"fixture\"],\"runbook_refs\":[]},\"service_version\":\"<version>\",\"api_versions\":{\"meta\":\"v1\",\"catalog\":\"v1\",\"invoke\":\"v1\"},\"schema_versions\":{\"handshake\":\"handshake/v1\",\"catalog\":\"operation-catalog/v1\",\"invocation\":\"invocation/v1\"},\"invocation_schema_versions\":[\"invocation/v1\"],\"client_protocol\":{\"minimum\":1,\"maximum\":1},\"catalog_revision\":\"46138484308fb6245ea1feec331e9c1223d9c729b288c0cab7c9a0089b7af211\",\"compatibility\":{\"state\":\"compatible\",\"domains\":{\"demo\":{\"api_version\":\"demo/v1\",\"schema_version\":\"demo/1\",\"state\":\"compatible\",\"reason\":null}}},\"service_release\":{\"distribution\":\"vuoro-service\",\"version\":\"<version>\"}}"
+ ],
+ "catalog": [
+  200,
+  [
+   [
+    "content-type",
+    "application/json"
+   ],
+   [
+    "etag",
+    "\"46138484308fb6245ea1feec331e9c1223d9c729b288c0cab7c9a0089b7af211\""
+   ]
+  ],
+  "{\"schema_version\":\"operation-catalog/v1\",\"revision\":\"46138484308fb6245ea1feec331e9c1223d9c729b288c0cab7c9a0089b7af211\",\"operations\":[{\"name\":\"demo.item.get-v1\",\"owning_domain\":\"demo\",\"input_schema\":{\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"type\":\"object\",\"required\":[\"value\"],\"properties\":{\"value\":{\"type\":\"integer\"}}},\"result_schema\":{\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"type\":\"object\"},\"required_authority\":\"demo:read\",\"execution_semantics\":\"read\",\"idempotency\":\"not-allowed\",\"repo_scoped\":false,\"deprecation\":{\"deprecated\":false,\"replacement\":null,\"sunset_at\":null},\"required_client_schema_features\":[\"json-schema-draft-2020-12\"]},{\"name\":\"demo.item.put-v1\",\"owning_domain\":\"demo\",\"input_schema\":{\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"type\":\"object\",\"required\":[\"value\"],\"properties\":{\"value\":{\"type\":\"integer\"}}},\"result_schema\":{\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"type\":\"object\"},\"required_authority\":\"demo:write\",\"execution_semantics\":\"write\",\"idempotency\":\"required\",\"repo_scoped\":true,\"deprecation\":{\"deprecated\":false,\"replacement\":null,\"sunset_at\":null},\"required_client_schema_features\":[\"json-schema-draft-2020-12\"]}]}"
+ ],
+ "catalog-not-modified": [
+  304,
+  [
+   [
+    "etag",
+    "\"46138484308fb6245ea1feec331e9c1223d9c729b288c0cab7c9a0089b7af211\""
+   ]
+  ],
+  ""
+ ],
+ "catalog-protocol-2": [
+  426,
+  [
+   [
+    "content-type",
+    "application/json"
+   ]
+  ],
+  "{\"error\":{\"code\":\"client-protocol-incompatible\",\"message\":\"client protocol is outside the supported range\",\"supported\":{\"minimum\":1,\"maximum\":1}}}"
+ ],
+ "revision-omitted": [
+  200,
+  [
+   [
+    "content-type",
+    "application/json"
+   ]
+  ],
+  "{\"schema_version\":\"invocation-result/v1\",\"request_id\":\"req-1\",\"operation\":\"demo.item.get-v1\",\"catalog_revision\":\"46138484308fb6245ea1feec331e9c1223d9c729b288c0cab7c9a0089b7af211\",\"status\":\"accepted\",\"result\":{\"ok\":true,\"note\":\"\u20ac\",\"count\":1152921504606846976},\"error\":null}"
+ ],
+ "revision-null": [
+  200,
+  [
+   [
+    "content-type",
+    "application/json"
+   ]
+  ],
+  "{\"schema_version\":\"invocation-result/v1\",\"request_id\":\"req-1\",\"operation\":\"demo.item.get-v1\",\"catalog_revision\":\"46138484308fb6245ea1feec331e9c1223d9c729b288c0cab7c9a0089b7af211\",\"status\":\"accepted\",\"result\":{\"ok\":true,\"note\":\"\u20ac\",\"count\":1152921504606846976},\"error\":null}"
+ ],
+ "revision-empty": [
+  200,
+  [
+   [
+    "content-type",
+    "application/json"
+   ]
+  ],
+  "{\"schema_version\":\"invocation-result/v1\",\"request_id\":\"req-1\",\"operation\":\"demo.item.get-v1\",\"catalog_revision\":\"46138484308fb6245ea1feec331e9c1223d9c729b288c0cab7c9a0089b7af211\",\"status\":\"accepted\",\"result\":{\"ok\":true,\"note\":\"\u20ac\",\"count\":1152921504606846976},\"error\":null}"
+ ],
+ "revision-current": [
+  200,
+  [
+   [
+    "content-type",
+    "application/json"
+   ]
+  ],
+  "{\"schema_version\":\"invocation-result/v1\",\"request_id\":\"req-1\",\"operation\":\"demo.item.get-v1\",\"catalog_revision\":\"46138484308fb6245ea1feec331e9c1223d9c729b288c0cab7c9a0089b7af211\",\"status\":\"accepted\",\"result\":{\"ok\":true,\"note\":\"\u20ac\",\"count\":1152921504606846976},\"error\":null}"
+ ],
+ "revision-stale": [
+  409,
+  [
+   [
+    "content-type",
+    "application/json"
+   ]
+  ],
+  "{\"schema_version\":\"invocation-result/v1\",\"request_id\":\"req-1\",\"operation\":\"demo.item.get-v1\",\"catalog_revision\":\"46138484308fb6245ea1feec331e9c1223d9c729b288c0cab7c9a0089b7af211\",\"status\":\"rejected\",\"result\":null,\"error\":{\"code\":\"stale-catalog\",\"message\":\"catalog revision changed; rediscover before retrying\"}}"
+ ],
+ "protocol-2": [
+  426,
+  [
+   [
+    "content-type",
+    "application/json"
+   ]
+  ],
+  "{\"schema_version\":\"invocation-result/v1\",\"request_id\":\"req-1\",\"operation\":\"demo.item.get-v1\",\"catalog_revision\":\"46138484308fb6245ea1feec331e9c1223d9c729b288c0cab7c9a0089b7af211\",\"status\":\"rejected\",\"result\":null,\"error\":{\"code\":\"client-protocol-incompatible\",\"message\":\"client protocol is outside the supported range\"}}"
+ ],
+ "strict-envelope": [
+  422,
+  [
+   [
+    "content-type",
+    "application/json"
+   ]
+  ],
+  "{\"schema_version\":\"invocation-result/v1\",\"request_id\":\"req-1\",\"operation\":\"demo.item.get-v1\",\"catalog_revision\":\"46138484308fb6245ea1feec331e9c1223d9c729b288c0cab7c9a0089b7af211\",\"status\":\"rejected\",\"result\":null,\"error\":{\"code\":\"invalid-invocation-envelope\",\"message\":\"invocation envelope is invalid\"}}"
+ ],
+ "extra-member": [
+  422,
+  [
+   [
+    "content-type",
+    "application/json"
+   ]
+  ],
+  "{\"schema_version\":\"invocation-result/v1\",\"request_id\":\"req-1\",\"operation\":\"demo.item.get-v1\",\"catalog_revision\":\"46138484308fb6245ea1feec331e9c1223d9c729b288c0cab7c9a0089b7af211\",\"status\":\"rejected\",\"result\":null,\"error\":{\"code\":\"invalid-invocation-envelope\",\"message\":\"invocation envelope is invalid\"}}"
+ ],
+ "not-json": [
+  422,
+  [
+   [
+    "content-type",
+    "application/json"
+   ]
+  ],
+  "{\"schema_version\":\"invocation-result/v1\",\"request_id\":\"invalid-request\",\"operation\":\"invalid-operation\",\"catalog_revision\":\"46138484308fb6245ea1feec331e9c1223d9c729b288c0cab7c9a0089b7af211\",\"status\":\"rejected\",\"result\":null,\"error\":{\"code\":\"invalid-invocation-envelope\",\"message\":\"invocation envelope is invalid\"}}"
+ ],
+ "too-large": [
+  413,
+  [
+   [
+    "content-type",
+    "application/json"
+   ]
+  ],
+  "{\"schema_version\":\"invocation-result/v1\",\"request_id\":\"invalid-request\",\"operation\":\"invalid-operation\",\"catalog_revision\":\"redacted\",\"status\":\"rejected\",\"result\":null,\"error\":{\"code\":\"request-too-large\",\"message\":\"invocation body exceeds the service limit\"}}"
+ ],
+ "unknown-operation": [
+  404,
+  [
+   [
+    "content-type",
+    "application/json"
+   ]
+  ],
+  "{\"schema_version\":\"invocation-result/v1\",\"request_id\":\"req-1\",\"operation\":\"demo.item.gone-v1\",\"catalog_revision\":\"46138484308fb6245ea1feec331e9c1223d9c729b288c0cab7c9a0089b7af211\",\"status\":\"rejected\",\"result\":null,\"error\":{\"code\":\"unknown-operation\",\"message\":\"operation is not present in the active catalog\"}}"
+ ],
+ "bad-arguments": [
+  422,
+  [
+   [
+    "content-type",
+    "application/json"
+   ]
+  ],
+  "{\"schema_version\":\"invocation-result/v1\",\"request_id\":\"req-1\",\"operation\":\"demo.item.get-v1\",\"catalog_revision\":\"46138484308fb6245ea1feec331e9c1223d9c729b288c0cab7c9a0089b7af211\",\"status\":\"rejected\",\"result\":null,\"error\":{\"code\":\"schema-validation-failed\",\"message\":\"arguments.value does not satisfy the schema rule type: \\\"integer\\\"\"}}"
+ ],
+ "no-identity": [
+  401,
+  [
+   [
+    "content-type",
+    "application/json"
+   ]
+  ],
+  "{\"schema_version\":\"invocation-result/v1\",\"request_id\":\"req-1\",\"operation\":\"demo.item.get-v1\",\"catalog_revision\":\"46138484308fb6245ea1feec331e9c1223d9c729b288c0cab7c9a0089b7af211\",\"status\":\"rejected\",\"result\":null,\"error\":{\"code\":\"identity-required\",\"message\":\"a valid bearer identity is required\"}}"
+ ],
+ "other-environment": [
+  403,
+  [
+   [
+    "content-type",
+    "application/json"
+   ]
+  ],
+  "{\"schema_version\":\"invocation-result/v1\",\"request_id\":\"req-1\",\"operation\":\"demo.item.get-v1\",\"catalog_revision\":\"46138484308fb6245ea1feec331e9c1223d9c729b288c0cab7c9a0089b7af211\",\"status\":\"rejected\",\"result\":null,\"error\":{\"code\":\"environment-mismatch\",\"message\":\"identity is not bound to this deployment environment\"}}"
+ ],
+ "no-authority": [
+  403,
+  [
+   [
+    "content-type",
+    "application/json"
+   ]
+  ],
+  "{\"schema_version\":\"invocation-result/v1\",\"request_id\":\"req-1\",\"operation\":\"demo.item.put-v1\",\"catalog_revision\":\"46138484308fb6245ea1feec331e9c1223d9c729b288c0cab7c9a0089b7af211\",\"status\":\"rejected\",\"result\":null,\"error\":{\"code\":\"authority-required\",\"message\":\"identity lacks the operation authority\"}}"
+ ],
+ "no-key": [
+  400,
+  [
+   [
+    "content-type",
+    "application/json"
+   ]
+  ],
+  "{\"schema_version\":\"invocation-result/v1\",\"request_id\":\"req-1\",\"operation\":\"demo.item.put-v1\",\"catalog_revision\":\"46138484308fb6245ea1feec331e9c1223d9c729b288c0cab7c9a0089b7af211\",\"status\":\"rejected\",\"result\":null,\"error\":{\"code\":\"idempotency-key-required\",\"message\":\"operation requires an idempotency key\"}}"
+ ],
+ "key-not-allowed": [
+  400,
+  [
+   [
+    "content-type",
+    "application/json"
+   ]
+  ],
+  "{\"schema_version\":\"invocation-result/v1\",\"request_id\":\"req-1\",\"operation\":\"demo.item.get-v1\",\"catalog_revision\":\"46138484308fb6245ea1feec331e9c1223d9c729b288c0cab7c9a0089b7af211\",\"status\":\"rejected\",\"result\":null,\"error\":{\"code\":\"idempotency-key-not-allowed\",\"message\":\"operation does not accept an idempotency key\"}}"
+ ],
+ "no-repo": [
+  400,
+  [
+   [
+    "content-type",
+    "application/json"
+   ]
+  ],
+  "{\"schema_version\":\"invocation-result/v1\",\"request_id\":\"req-1\",\"operation\":\"demo.item.put-v1\",\"catalog_revision\":\"46138484308fb6245ea1feec331e9c1223d9c729b288c0cab7c9a0089b7af211\",\"status\":\"rejected\",\"result\":null,\"error\":{\"code\":\"repo-id-required\",\"message\":\"work operations require repo_id\"}}"
+ ],
+ "other-repo": [
+  403,
+  [
+   [
+    "content-type",
+    "application/json"
+   ]
+  ],
+  "{\"schema_version\":\"invocation-result/v1\",\"request_id\":\"req-1\",\"operation\":\"demo.item.put-v1\",\"catalog_revision\":\"46138484308fb6245ea1feec331e9c1223d9c729b288c0cab7c9a0089b7af211\",\"status\":\"rejected\",\"result\":null,\"error\":{\"code\":\"repo-unauthorized\",\"message\":\"identity is not authorized for this repo_id\"}}"
+ ],
+ "write-1": [
+  200,
+  [
+   [
+    "content-type",
+    "application/json"
+   ]
+  ],
+  "{\"schema_version\":\"invocation-result/v1\",\"request_id\":\"req-1\",\"operation\":\"demo.item.put-v1\",\"catalog_revision\":\"46138484308fb6245ea1feec331e9c1223d9c729b288c0cab7c9a0089b7af211\",\"status\":\"accepted\",\"result\":{\"ok\":true,\"note\":\"\u20ac\",\"count\":1152921504606846976},\"error\":null}"
+ ],
+ "write-2": [
+  409,
+  [
+   [
+    "content-type",
+    "application/json"
+   ]
+  ],
+  "{\"schema_version\":\"invocation-result/v1\",\"request_id\":\"req-1\",\"operation\":\"demo.item.put-v1\",\"catalog_revision\":\"46138484308fb6245ea1feec331e9c1223d9c729b288c0cab7c9a0089b7af211\",\"status\":\"rejected\",\"result\":null,\"error\":{\"code\":\"item-conflict\",\"message\":\"taken\",\"details\":{\"expected\":3}}}"
+ ],
+ "write-3": [
+  412,
+  [
+   [
+    "content-type",
+    "application/json"
+   ]
+  ],
+  "{\"schema_version\":\"invocation-result/v1\",\"request_id\":\"req-1\",\"operation\":\"demo.item.put-v1\",\"catalog_revision\":\"46138484308fb6245ea1feec331e9c1223d9c729b288c0cab7c9a0089b7af211\",\"status\":\"rejected\",\"result\":null,\"error\":{\"code\":\"odd-refusal\",\"message\":\"odd\"}}"
+ ],
+ "write-4": [
+  404,
+  [
+   [
+    "cache-control",
+    "no-store"
+   ],
+   [
+    "content-type",
+    "application/json"
+   ]
+  ],
+  "{\"schema_version\":\"invocation-result/v1\",\"request_id\":\"00000000-0000-0000-0000-000000000000\",\"operation\":\"resource-observation\",\"catalog_revision\":\"redacted\",\"status\":\"rejected\",\"result\":null,\"error\":{\"code\":\"resource_not_found\",\"message\":\"resource not found\"}}"
+ ],
+ "write-5": [
+  500,
+  [
+   [
+    "content-type",
+    "application/json"
+   ]
+  ],
+  "{\"schema_version\":\"invocation-result/v1\",\"request_id\":\"req-1\",\"operation\":\"demo.item.put-v1\",\"catalog_revision\":\"46138484308fb6245ea1feec331e9c1223d9c729b288c0cab7c9a0089b7af211\",\"status\":\"error\",\"result\":null,\"error\":{\"code\":\"operation-handler-failed\",\"message\":\"operation handler failed\"}}"
+ ],
+ "write-6": [
+  500,
+  [
+   [
+    "content-type",
+    "application/json"
+   ]
+  ],
+  "{\"schema_version\":\"invocation-result/v1\",\"request_id\":\"req-1\",\"operation\":\"demo.item.put-v1\",\"catalog_revision\":\"46138484308fb6245ea1feec331e9c1223d9c729b288c0cab7c9a0089b7af211\",\"status\":\"error\",\"result\":null,\"error\":{\"code\":\"adapter-result-invalid\",\"message\":\"operation returned a result that violates its catalog schema\"}}"
+ ],
+ "first": [
+  200,
+  "{\"schema_version\":\"invocation-result/v1\",\"request_id\":\"req-1\",\"operation\":\"demo.item.get-v1\",\"catalog_revision\":\"46138484308fb6245ea1feec331e9c1223d9c729b288c0cab7c9a0089b7af211\",\"status\":\"accepted\",\"result\":{\"ok\":true,\"note\":\"\u20ac\",\"count\":1152921504606846976},\"error\":null}"
+ ],
+ "limited": [
+  429,
+  "{\"schema_version\":\"invocation-result/v1\",\"request_id\":\"req-1\",\"operation\":\"demo.item.get-v1\",\"catalog_revision\":\"46138484308fb6245ea1feec331e9c1223d9c729b288c0cab7c9a0089b7af211\",\"status\":\"rejected\",\"result\":null,\"error\":{\"code\":\"rate-limit-exceeded\",\"message\":\"rate limit exceeded; slow down and retry later\"}}"
+ ]
+}

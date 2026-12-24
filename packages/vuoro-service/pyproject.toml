@@ -14,6 +14,7 @@ dependencies = [
   "jsonschema>=4.23,<5",
   "pyjwt>=2.14,<3",
   "pydantic>=2.12,<3",
+  "referencing>=0.28,<1",
   "uvicorn[standard]>=0.34,<1",
 ]
 
@@ -30,6 +31,9 @@ vuoro-ops = "vuoro_service.ops.cli:main"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/vuoro_service"]
+
+[tool.hatch.build.targets.wheel.force-include]
+generated = "vuoro_service/strict_contract"
 
 [tool.uv.sources]
 vuoro-contracts = { workspace = true }

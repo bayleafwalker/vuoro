@@ -1450,3 +1450,14 @@ def test_native_bearer_caller_cannot_assert_a_workspace_header(tmp_path, workspa
     identity = resolver(request)
     assert identity.workspace_id == workspace
     assert identity.principal_id == "test-issuer:native-reader:0"
+
+
+def test_the_strict_transport_is_enabled_only_by_an_exact_value() -> None:
+    from vuoro_service.composition import _strict_transport_enabled
+
+    assert not _strict_transport_enabled({})
+    assert not _strict_transport_enabled({"VUORO_STRICT_TRANSPORT_ENABLED": "false"})
+    assert _strict_transport_enabled({"VUORO_STRICT_TRANSPORT_ENABLED": "true"})
+    for value in ("", "1", "True", "yes"):
+        with pytest.raises(CompositionError, match="must be true or false"):
+            _strict_transport_enabled({"VUORO_STRICT_TRANSPORT_ENABLED": value})

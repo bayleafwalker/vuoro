@@ -1147,6 +1147,7 @@ dependencies = [
     { name = "jsonschema" },
     { name = "pydantic" },
     { name = "pyjwt" },
+    { name = "referencing" },
     { name = "uvicorn", extra = ["standard"] },
 ]
 
@@ -1166,6 +1167,7 @@ requires-dist = [
     { name = "pydantic", specifier = ">=2.12,<3" },
     { name = "pyjwt", specifier = ">=2.14,<3" },
     { name = "pytest", marker = "extra == 'test'", specifier = ">=8.3,<9" },
+    { name = "referencing", specifier = ">=0.28,<1" },
     { name = "uvicorn", extras = ["standard"], specifier = ">=0.34,<1" },
     { name = "vuoro-contracts", marker = "extra == 'test'", editable = "packages/vuoro-contracts" },
 ]
