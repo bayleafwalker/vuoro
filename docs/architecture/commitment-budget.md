@@ -147,11 +147,11 @@ selects the released `vuoro-budget` adapter and exact companion dependency locks
 The canonical `adapter-pins.json` remains the three-domain default. The separate
 `packages/vuoro-service/composition/budget-adapter-pins.json` variant adds exactly
 one released owner lock and descriptor to that same closure. It pins the
-published [vuoro-budget 0.1.0 wheel](https://github.com/bayleafwalker/vuoro/releases/tag/vuoro-budget-v0.1.0),
-source commit `798417ce579a87debaea648ad0a8b5ab5815729b`, and SHA-256
-`caf50f1fa1d5517317df75afec904c6b0c08c40394aeff8415579a75dc8eca6e`.
+published [vuoro-budget 0.1.1 wheel](https://github.com/bayleafwalker/vuoro/releases/tag/vuoro-budget-v0.1.1),
+source commit `49eb9d5f15a2d94ab2b1e7efabb103cdd63a9ef1`, and SHA-256
+`8b22155bc55a3dc9be7c1e40030b94aec88584eca7df8a54c01c20dce04832d3`.
 The release asset digest matches the downloaded wheel and its verified
-repository attestation. Runtime environment settings cannot add the domain. `packages/vuoro-budget/contracts` defines its generated owner
+repository attestation, bound to the release tag, exact source revision and canonical package-publish workflow. Runtime environment settings cannot add the domain. `packages/vuoro-budget/contracts` defines its generated owner
 operation schema and CI plus wheel release checks compile it with the pinned
 contract toolchain. The schema includes owner rejection statuses 403, 404, 409,
 and 422. Generic service invocation decoding and input validation may return 400;
@@ -383,10 +383,11 @@ cost reports, cancellation or finishing a hold. Those remain explicitly
 entrusted owner operations.
 
 Composition startup is unchanged when the enrollment path is absent, and the
-public catalog and migration schema remain unchanged. Production enablement
-requires a new released `vuoro-budget` adapter and `vuoro-service` package,
-updated immutable optional budget composition, actual owner-managed enrollment,
-and the matching explicitly enabled Cloud gateway release. The dispatcher must
+public catalog and migration schema remain unchanged. The optional service 0.1.119 composition pins the released `vuoro-budget` 0.1.1
+adapter and retains the existing Work schema target 35 and supported range 32–35.
+Budget schema 1 remains current. Production enablement requires a published
+service release, the separate immutable budget-enabled image, actual owner-managed
+enrollment and the matching explicitly enabled Cloud gateway release. The dispatcher must
 use the dedicated authenticated Cloud adjunct with its exact enrollment rather
 than an ordinary bearer assigned generic budget authorities. The owner-private
 route and authenticated runtime routing need operational qualification before
