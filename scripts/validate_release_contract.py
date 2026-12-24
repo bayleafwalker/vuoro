@@ -16,9 +16,10 @@ PACKAGE_NAMES = {
     "vuoro-client", "vuoro-service",
     "vuoro-schema-runtime", "vuoro-adapter-kit", "vuoro-demo",
     "vuoro-workspace", "vuoro-contracts",
+    "vuoro-budget",
 }
 TAG = re.compile(
-    r"^(vuoro-client|vuoro-service|vuoro-schema-runtime|vuoro-adapter-kit|vuoro-demo|vuoro-workspace|vuoro-contracts)-v(.+)$"
+    r"^(vuoro-client|vuoro-service|vuoro-schema-runtime|vuoro-adapter-kit|vuoro-demo|vuoro-workspace|vuoro-budget|vuoro-contracts)-v(.+)$"
 )
 MAX_METADATA = 1024 * 1024
 IMMUTABLE_VERSION = re.compile(r"^[0-9]+\.[0-9]+\.[0-9]+(?:[a-z]+[0-9]+)?$")
@@ -92,6 +93,22 @@ def validate_service_schema_map(path: Path, service_version: str) -> None:
         raise ValueError(f"{path}: tenant schema map has no entry for service version {service_version}")
 
 
+def validate_budget_wheel(path: Path) -> None:
+    required = {
+        "vuoro_budget/vuoro_adapter.py",
+        "vuoro_budget/store.py",
+        "vuoro_budget/migrations.py",
+        "vuoro_budget/spend-controls.json",
+    }
+    with zipfile.ZipFile(path) as archive:
+        missing = required - set(archive.namelist())
+        if missing:
+            raise ValueError(f"{path}: budget release wheel is missing owner files: {sorted(missing)}")
+        adapter = archive.read("vuoro_budget/vuoro_adapter.py").decode("utf-8")
+        if "register_budget_catalog" not in adapter or "OwnerScope" not in adapter:
+            raise ValueError(f"{path}: budget release wheel lacks the fail-closed owner adapter seam")
+
+
 def validate(paths: list[Path], tag: str | None = None, *, release: bool = False) -> None:
     if not paths:
         raise ValueError("at least one wheel is required")
@@ -102,6 +119,8 @@ def validate(paths: list[Path], tag: str | None = None, *, release: bool = False
             raise ValueError(f"{path}: unexpected distribution {name!r}")
         if name == "vuoro-service":
             validate_service_schema_map(path, version)
+        if name == "vuoro-budget":
+            validate_budget_wheel(path)
         if name in seen:
             raise ValueError(f"duplicate wheel for {name}")
         seen.add(name)

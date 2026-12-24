@@ -155,7 +155,7 @@ def test_ci_calls_same_source_reusable_without_duplicate_producer() -> None:
 
 
 def test_reviewed_contract_aware_publisher_successor_and_its_oracle_are_pinned() -> None:
-    expected = {".github/workflows/publish-python-packages.yaml": "e16fd900ac10c7a8a1351431ba8cd02c6479c34c1ff496f4ec08acedfe79674a", "tests/test_release_workflow.py": "704a870d9758c59e4e204e58ec2f6620ddf272d327d529c9ed8b5e27dcc4a98a"}
+    expected = {".github/workflows/publish-python-packages.yaml": "1f210a57e3ade97c41b46e1585f9acca50ee847b1a883574857b3108d3c6577a", "tests/test_release_workflow.py": "4b007976ebddfb8a161baacfc57ea5e0fb72c799141a3f02666cc54504620c6b"}
     for path, digest in expected.items():
         assert hashlib.sha256((ROOT / path).read_bytes()).hexdigest() == digest
     recovery = (ROOT / "docs/plans/2026-10-25-vuoro-client-0.1.5-release-recovery.md").read_text()

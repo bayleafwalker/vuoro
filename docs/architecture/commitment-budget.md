@@ -139,23 +139,50 @@ A monthly provider limit is not a cap on an attempt.
 
 ## Composing it into the service
 
-Not done here. In order:
+The owner adapter source is in `packages/vuoro-budget/src/vuoro_budget/vuoro_adapter.py`.
+It declares the versioned `budget.*-v1` operations and four authorities:
+`budget:limit-set`, `budget:cost-report`, `budget:reserve`, and `budget:read`.
+This catalog is owner source only; it is not yet a released service catalog or
+composition pin. Repository TypeSpec/EC-00 does not currently define this
+owner-domain catalog, so do not claim generated contract conformance for these
+operations until that process is selected and its vectors are added.
+
+The adapter requires an injected `OwnerResolver`. `SprintctlOwnerResolver`
+uses the owner application's `work.read.item`,
+`work.run.invocation-receipt-get-v1`, and `work.lease.read-v1` APIs. It passes
+the authenticated invocation context to Sprintctl, checks the receipt's
+principal, workspace, client, grant, epoch, invocation, attempt, and selected
+run, then checks the exact item/run/principal/workspace lease association.
+Reserve and pre-dispatch require a current non-stale active lease. End and cost
+reports require the historical owner association and do not regain effect
+authority. A caller-supplied run or attempt is only a selector; the receipt and
+the budget reservation's immutable run/attempt binding are the proof. A missing
+resolver fails closed.
+
+The budget package accepts injected operation-definition and rejection factories from the service composition root, preserving the acyclic owner dependency graph. Its wheel publication adds a required PostgreSQL release gate and validates the selected immutable artifact. This source class is not yet wired into deployable service composition. The
+service still has no released budget adapter pin; its current Sprintctl pin
+cannot be changed by adding a source-only catalog. The resolver was exercised
+against Sprintctl's real `WorkApplication` and disposable PostgreSQL 16.16;
+the receipt and lease implementations are unchanged between the checked-out
+Sprintctl source and the current service pin. The budget package tests also
+exercise the adapter and store, including the resolver's owner-call sequence.
+
+Remaining composition steps:
 
 1. Release `vuoro-budget`: add it to the publishing workflow and to
    `scripts/validate_release_contract.py`.
-2. Add an owner adapter in `packages/vuoro-budget` for the seven changes and
-   `status`, following `vuoro_workspace.vuoro_adapter`. It must take the
-   workspace and principal from the authenticated request, and separate the
-   authority to set limits and record cost from the authority to reserve.
-3. Pin the wheel and descriptor in
+2. Select the budget owner contract process, generate/qualify its versioned
+   operation contract, and release the adapter wheel. The adapter currently
+   remains source until this is done.
+3. Implement and commission the production `OwnerResolver` through the
+   Sprintctl/service ownership boundary. Request IDs and identity attempt
+   claims are not authoritative lookup results.
+4. Pin the released wheel and descriptor in
    `packages/vuoro-service/composition/adapter-pins.json` and update the
-   release catalog checks.
-4. In the deployment, run `vuoro-budget migrate` with the migration role, apply
+   release catalog checks and served conformance tests.
+5. In the deployment, run `vuoro-budget migrate` with the migration role, apply
    the statements from `vuoro-budget runtime-grants`, then roll the service. A
    service started before that refuses to serve this domain.
-5. Make the dispatching component reserve before it starts an attempt and call
+6. Make the dispatching component reserve before it starts an attempt and call
    `mark_dispatched` before it contacts the provider. Until then the budget
    limits only callers who use it.
-
-The adapter should also check with sprintctl that the attempt belongs to the
-work item. The store checks only the form of the identifiers.
