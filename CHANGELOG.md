@@ -116,11 +116,13 @@ recorded here.
   some records that 0.1.9 accepted: larger than 16,384 bytes, timestamps not in
   the current form (such as `2026-01-01 00:00:00Z` or `2026-01-01T00:00Z`), and
   payload numbers such as `1e16` and `-0.0`. A stream has no gaps, so a refused
-  record also holds up the later records of its stream. Sprintctl 0.35.0 refuses
+  record holds up the later records of its stream until it is corrected. Sprintctl 0.35.0 refuses
   a malformed `acceptance_contract.write_scope`, and submitted evidence of the
   kind `historical-source/v1`.
-- **Do not declare a write scope on effect work yet.** vuoro-reconciler still
-  reads the older proposal and basis operations, and such effects stay blocked.
+- **Do not declare a write scope on effect work yet.** It does not stop
+  anything: vuoro-reconciler's ordinary path does not check the scope and still
+  publishes the effect. Its protected path cannot process such an effect, because
+  the older basis operation refuses it, as do the older proposal exports.
 - New operations: `work.project.dep.add-v1`, `.remove-v1` and `.list-v1`
   (dependencies between a project's repositories), `work.effect.basis-v2` and
   `work.effect.export-proposal-v4`.
