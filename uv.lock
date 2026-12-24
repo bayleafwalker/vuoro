@@ -5,6 +5,7 @@ requires-python = ">=3.12"
 [manifest]
 members = [
     "vuoro-adapter-kit",
+    "vuoro-budget",
     "vuoro-client",
     "vuoro-contracts",
     "vuoro-dev-workspace",
@@ -964,6 +965,30 @@ test = [
 
 [package.metadata]
 requires-dist = [{ name = "pytest", marker = "extra == 'test'", specifier = ">=8.3,<9" }]
+provides-extras = ["test"]
+
+[[package]]
+name = "vuoro-budget"
+version = "0.1.0"
+source = { editable = "packages/vuoro-budget" }
+dependencies = [
+    { name = "psycopg", extra = ["binary"] },
+    { name = "vuoro-schema-runtime" },
+]
+
+[package.optional-dependencies]
+test = [
+    { name = "pytest" },
+    { name = "vuoro-evidence" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "psycopg", extras = ["binary"], specifier = ">=3.2,<4" },
+    { name = "pytest", marker = "extra == 'test'", specifier = ">=8.3,<9" },
+    { name = "vuoro-evidence", marker = "extra == 'test'", editable = "packages/vuoro-evidence" },
+    { name = "vuoro-schema-runtime", editable = "packages/vuoro-schema-runtime" },
+]
 provides-extras = ["test"]
 
 [[package]]

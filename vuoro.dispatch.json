@@ -198,6 +198,18 @@
       "required_on_change": true
     },
     {
+      "id": "commitment-budget-store-and-migrations",
+      "paths": [
+        "packages/vuoro-budget/**"
+      ],
+      "skills": [
+        "verify-state-protocols",
+        "reconcile-project-contracts"
+      ],
+      "default_depth": 2,
+      "required_on_change": true
+    },
+    {
       "id": "generated-contract-validation",
       "paths": [
         "packages/vuoro-contracts/**",
@@ -270,6 +282,7 @@
       "uv run --package vuoro-reconciler --extra test pytest packages/vuoro-reconciler/tests",
       "uv run --package vuoro-knowledge --extra test pytest packages/vuoro-knowledge/tests",
       "VUORO_WORKSPACE_TEST_PG_BIN=/usr/lib/postgresql/16/bin uv run --package vuoro-workspace --extra test pytest packages/vuoro-workspace/tests",
+      "VUORO_BUDGET_TEST_PG_BIN=/usr/lib/postgresql/16/bin uv run --package vuoro-budget --extra test pytest packages/vuoro-budget/tests",
       "uv run --package vuoro-knowledge vuoro-knowledge validate --root . --errors-only",
       "uv build --package vuoro-client --wheel --out-dir dist/vuoro-client",
       "uv build --package vuoro-service --wheel --out-dir dist/vuoro-service",

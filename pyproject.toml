@@ -38,6 +38,7 @@ members = [
   "packages/vuoro-knowledge",
   "packages/vuoro-workspace",
   "packages/vuoro-workflow",
+  "packages/vuoro-budget",
 ]
 
 [tool.pytest.ini_options]
@@ -55,5 +56,6 @@ testpaths = [
   "packages/vuoro-knowledge/tests",
   "packages/vuoro-workspace/tests",
   "packages/vuoro-workflow/tests",
+  "packages/vuoro-budget/tests",
   "tests",
 ]

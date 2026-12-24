@@ -5,6 +5,12 @@ recorded here.
 
 ## Unreleased
 
+- vuoro-budget (new, unreleased, not served): one shared spending budget per
+  commitment. Concurrent attempts reserve against it atomically on PostgreSQL,
+  missing bills stay unknown and keep their hold, and cancellation states
+  explain in-flight work. Includes a spend-control inventory by provider and
+  execution route.
+
 - vuoro-workspace search returns `anchor` on each hit (page, or line and
   Markdown heading, in the exact version), `artifacts_without_text` and
   `texts_partly_indexed`, and `index_complete` is false when a text is longer

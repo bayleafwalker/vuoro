@@ -193,6 +193,24 @@ jobs:
           VUORO_WORKSPACE_REQUIRE_PG=1 VUORO_WORKSPACE_TEST_PG_BIN=/usr/lib/postgresql/16/bin
           uv run --package vuoro-workspace --extra test pytest packages/vuoro-workspace/tests -ra
       - run: uv build --package vuoro-workspace --wheel --out-dir dist/vuoro-workspace
+  budget-store:
+    # Commitment budget store against a disposable PostgreSQL 16 cluster.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v8.3.2
+        with:
+          python-version: "3.12"
+          enable-cache: true
+      - name: Install disposable PostgreSQL 16 tools
+        run: sudo apt-get update && sudo apt-get install -y postgresql-16
+      - run: uv sync --all-packages --all-extras
+      - name: Budget store, migrations, concurrency and spend-control inventory
+        run: >-
+          VUORO_BUDGET_REQUIRE_PG=1 VUORO_BUDGET_TEST_PG_BIN=/usr/lib/postgresql/16/bin
+          uv run --package vuoro-budget --extra test pytest packages/vuoro-budget/tests -ra
+      - run: uv build --package vuoro-budget --wheel --out-dir dist/vuoro-budget
   test:
     # Which verification profile each step belongs to is declared in
     # .github/verification-profiles.json; an undeclared step is repository-full.
