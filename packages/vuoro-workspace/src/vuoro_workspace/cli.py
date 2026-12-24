@@ -16,7 +16,7 @@ import sys
 import textwrap
 from typing import Sequence
 
-from ._usage import Parser, role_name
+from ._usage import Parser
 
 DSN_ENV = "VUORO_WORKSPACE_DSN"
 
@@ -77,7 +77,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         cmd.add_argument("--dsn", default=os.environ.get(DSN_ENV), help=f"PostgreSQL DSN (default ${DSN_ENV})")
         cmd.add_argument("--schema", default=None, help="database schema (default: knowledge)")
         if name == "check":
-            cmd.add_argument("--runtime-role", type=role_name, default=None, help="expected runtime role (default: current role)")
+            cmd.add_argument("--runtime-role", default=None, help="expected runtime role (default: current role)")
     args = parser.parse_args(argv)
     if args.command is None:
         parser.print_help()

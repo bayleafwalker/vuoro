@@ -10,8 +10,8 @@ recorded here.
   class; a text encoding error is now a plain `ValueError`.
 - vuoro-workspace, vuoro-budget and vuoro-service: command-line usage errors
   use fixed text, as do an invalid schema mode in vuoro-workspace and an
-  invalid `DOMAIN=VALUE` argument in vuoro-service. `--runtime-role` refuses a
-  value that contains `=` or `://`.
+  invalid `DOMAIN=VALUE` argument in vuoro-service. Their options refuse a
+  PostgreSQL connection string, except `--dsn`.
 - vuoro-budget (new, unreleased, not served): one shared spending budget per
   commitment. Concurrent attempts reserve against it atomically on PostgreSQL,
   missing bills stay unknown and keep their hold, and cancellation states

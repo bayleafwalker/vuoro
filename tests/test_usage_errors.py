@@ -46,12 +46,55 @@ def test_a_usage_error_still_says_what_was_wrong(module, arguments, expected, ca
     assert expected in usage_error(module, arguments, capsys)
 
 
+REFUSED = "a connection string is not accepted here"
+
+
 @DSNS
-@COMMAND_LINES
-def test_a_runtime_role_that_is_not_a_name_is_refused(module, dsn, capsys):
-    text = usage_error(module, ["check", "--dsn", "host=127.0.0.1", "--runtime-role", dsn], capsys)
-    assert "--runtime-role: expected a role name" in text
-    assert_no_password(text)
+@pytest.mark.parametrize("module,arguments", [
+    ("vuoro_workspace.cli", ["check", "--runtime-role"]),
+    ("vuoro_workspace.cli", ["migrate", "--schema"]),
+    ("vuoro_budget.cli", ["check", "--runtime-role"]),
+    ("vuoro_budget.cli", ["runtime-grants", "--role"]),
+    ("vuoro_budget.cli", ["inventory", "--file"]),
+    ("vuoro_service.cli", ["serve", "--host"]),
+    ("settlement_scenario", ["run", "--out"]),
+])
+def test_an_option_for_something_else_refuses_a_connection_string(module, arguments, dsn, capsys, monkeypatch):
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1] / "scripts"))
+    for given in ([*arguments, dsn], [*arguments[:-1], f"{arguments[-1]}={dsn}"]):
+        text = usage_error(module, given, capsys)
+        assert REFUSED in text
+        assert_no_password(text)
+
+
+@DSNS
+def test_every_ops_option_refuses_a_connection_string(dsn, capsys, monkeypatch, tmp_path):
+    from vuoro_service.ops import cli
+
+    monkeypatch.chdir(tmp_path)
+    commands = cli.build_parser()._subparsers._group_actions[0].choices
+    options = [(command, action.option_strings[0]) for command, parser in commands.items()
+               for action in parser._actions
+               if action.option_strings and action.nargs != 0 and action.type is not int and not action.choices]
+    assert len(options) > 30
+    for command, option in options:
+        text = usage_error("vuoro_service.ops.cli", [command, option, dsn], capsys)
+        assert REFUSED in text, (command, option)
+        assert_no_password(text)
+    assert not list(tmp_path.iterdir())
+
+
+@pytest.mark.parametrize("value", ["owner", "work=runtime_role", "work-item:2600", "/srv/postgres/dump",
+                                   "https://example.test/path?host=a", "registry.test/postgres@sha256:00"])
+def test_ordinary_values_are_accepted(value):
+    from vuoro_service._usage import Parser
+
+    parser = Parser()
+    parser.add_argument("--value")
+    parser.add_argument("--dsn", default=URL)
+    assert parser.parse_args(["--value", value]).value == value
+    assert parser.parse_args(["--dsn", KEYVALUE]).dsn == KEYVALUE
+    assert parser.parse_args([]).dsn == URL
 
 
 @DSNS
