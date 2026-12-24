@@ -58,7 +58,8 @@ class SprintctlOwnerResolver:
 
     def __call__(self, *, context: Any, repo_id: str, work_item_id: int,
                  attempt_id: str | None, run_id: str | None,
-                 require_active_lease: bool) -> OwnerScope:
+                 require_active_lease: bool, workspace_id: str,
+                 principal_id: str) -> OwnerScope:
         from dataclasses import replace
 
         if not callable(getattr(self._work, "invoke", None)):
@@ -78,10 +79,13 @@ class SprintctlOwnerResolver:
         if item.get("repo_id") != repo_id:
             raise PermissionError("Sprintctl item belongs to another repository")
         identity = context.identity
+        expected_workspace_id, expected_principal_id = workspace_id, principal_id
         workspace_id = getattr(identity, "workspace_id", None)
         principal_id = getattr(identity, "principal_id", None)
         if not isinstance(workspace_id, str) or not isinstance(principal_id, str):
             raise PermissionError("budget owner proof requires a bound principal and workspace")
+        if workspace_id != expected_workspace_id or principal_id != expected_principal_id:
+            raise PermissionError("budget scope does not match the authenticated principal")
         if attempt_id is None and run_id is None:
             return OwnerScope(workspace_id, principal_id, repo_id, work_item_id)
         invocation_id = getattr(identity, "invocation_id", None)
@@ -95,8 +99,10 @@ class SprintctlOwnerResolver:
             "run_id": run_id, "invocation_id": invocation_id, "attempt_id": verified_attempt,
         })
         binding = receipt.get("owner_binding")
-        if (receipt.get("repo_id") != repo_id or receipt.get("owner_record_id") != run_id
+        if (receipt.get("repo_id") != repo_id or receipt.get("invocation_id") != invocation_id
+                or receipt.get("owner_record_kind") != "run" or receipt.get("owner_record_id") != run_id
                 or receipt.get("attempt_id") != verified_attempt or not isinstance(binding, Mapping)
+                or binding.get("repo_id") != repo_id
                 or binding.get("workspace_id") != workspace_id
                 or binding.get("principal_id") != principal_id
                 or binding.get("principal_epoch") != epoch
@@ -105,12 +111,14 @@ class SprintctlOwnerResolver:
             raise PermissionError("Sprintctl receipt does not bind this run to the current invocation")
         leases = invoke("work.lease.read-v1", {"item_id": work_item_id})
         rows = leases.get("leases")
-        if not isinstance(rows, list):
+        if (leases.get("repo_id") != repo_id or leases.get("item_id") != work_item_id
+                or not isinstance(rows, list)):
             raise PermissionError("Sprintctl lease response is incomplete")
         associated = [row for row in rows if isinstance(row, Mapping)
                       and row.get("run_id") == run_id and row.get("item_id") == work_item_id
                       and row.get("principal_id") == principal_id
-                      and row.get("workspace_id") == workspace_id]
+                      and row.get("workspace_id") == workspace_id
+                      and isinstance(row.get("lease_id"), str)]
         if not associated:
             raise PermissionError("Sprintctl has no lease associating this run with the work item")
         if require_active_lease:
@@ -118,7 +126,8 @@ class SprintctlOwnerResolver:
             if (not isinstance(current, Mapping) or current.get("run_id") != run_id
                     or current.get("item_id") != work_item_id or current.get("principal_id") != principal_id
                     or current.get("workspace_id") != workspace_id or current.get("state") != "active"
-                    or current.get("stale") is not False):
+                    or current.get("stale") is not False
+                    or not any(row.get("lease_id") == current.get("lease_id") for row in associated)):
                 raise PermissionError("Sprintctl run does not hold the current active work lease")
         return OwnerScope(workspace_id, principal_id, repo_id, work_item_id, verified_attempt)
 

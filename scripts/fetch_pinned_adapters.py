@@ -19,7 +19,7 @@ _LOCK_KINDS = {"adapter", "owner-dependency", "shared-dependency"}
 _CANONICAL_VUORO_SOURCE_REPOSITORY = "https://github.com/bayleafwalker/vuoro"
 _SHARED_DEPENDENCY_DISTRIBUTIONS = {"vuoro-schema-runtime", "vuoro-adapter-kit"}
 _REQUIRED_DOMAINS = {"work", "audit", "knowledge"}
-_ADMITTED_DOMAINS = _REQUIRED_DOMAINS | {"lane"}
+_ADMITTED_DOMAINS = _REQUIRED_DOMAINS | {"lane", "budget"}
 _DESCRIPTOR_FIELDS = {
     "domain", "lock_id", "dependency_lock_ids", "adapter_module", "register",
     "api_version", "schema_version",
@@ -111,7 +111,7 @@ def artifact_pins(manifest: object) -> list[tuple[str, dict[str, str]]]:
         <= {descriptor["domain"] for descriptor in descriptors}
         <= _ADMITTED_DOMAINS
     ):
-        raise SystemExit("composition must pin exactly work, audit and knowledge")
+        raise SystemExit("composition must pin work, audit and knowledge, with only admitted immutable optional domains")
     referenced: list[str] = []
     primary_references: dict[str, int] = {}
     dependency_references: dict[str, int] = {}

@@ -4,7 +4,14 @@ from decimal import Decimal
 
 import pytest
 
-from vuoro_budget.vuoro_adapter import BudgetApplication, OwnerScope, SprintctlOwnerResolver, catalog_operation_specs, register_budget_catalog
+from vuoro_budget import Caller
+from vuoro_budget.vuoro_adapter import (
+    BudgetApplication,
+    OwnerScope,
+    SprintctlOwnerResolver,
+    catalog_operation_specs,
+    register_budget_catalog,
+)
 from budget_fixtures import bench, pg_conn, pg_dsn, schema  # noqa: F401
 
 
@@ -45,24 +52,33 @@ def test_sprintctl_owner_resolver_uses_receipt_and_current_lease_proofs():
             if operation == "work.read.item":
                 return {"repo_id": "repo-1", "item_id": 7}
             if operation == "work.run.invocation-receipt-get-v1":
-                return {"repo_id": "repo-1", "owner_record_id": run_id,
+                return {"repo_id": "repo-1", "invocation_id": identity.invocation_id,
+                        "owner_record_kind": "run", "owner_record_id": run_id,
                         "attempt_id": identity.attempt_id,
-                        "owner_binding": {"workspace_id": identity.workspace_id,
+                        "owner_binding": {"repo_id": "repo-1", "workspace_id": identity.workspace_id,
                             "principal_id": identity.principal_id, "principal_epoch": 4,
                             "client_id": identity.client_id, "grant_id": identity.grant_id}}
-            return {"leases": [{"item_id": 7, "run_id": run_id,
+            return {"repo_id": "repo-1", "item_id": 7,
+                    "leases": [{"lease_id": "lease-1", "item_id": 7, "run_id": run_id,
                                 "principal_id": identity.principal_id,
                                 "workspace_id": identity.workspace_id, "state": "active"}],
-                    "current_lease": {"item_id": 7, "run_id": run_id,
+                    "current_lease": {"lease_id": "lease-1", "item_id": 7, "run_id": run_id,
                         "principal_id": identity.principal_id, "workspace_id": identity.workspace_id,
                         "state": "active", "stale": False}}
 
     result = SprintctlOwnerResolver(Owner())(context=context, repo_id="repo-1", work_item_id=7,
+        workspace_id=identity.workspace_id, principal_id=identity.principal_id,
         attempt_id=identity.attempt_id, run_id=run_id, require_active_lease=True)
     assert result == OwnerScope("ws-1", "issuer:subject:4", "repo-1", 7, identity.attempt_id)
     assert [operation for operation, _, _ in calls] == [
         "work.read.item", "work.run.invocation-receipt-get-v1", "work.lease.read-v1"]
     assert all(owner_context.repo_id == "repo-1" for _, _, owner_context in calls)
+    # Exercise the exact keyword contract BudgetApplication uses for an
+    # injected owner resolver, in addition to the direct owner API call.
+    application = BudgetApplication(lambda: None, SprintctlOwnerResolver(Owner()))
+    application._resolve(Caller("ws-1", identity.principal_id), "repo-1", 7,
+                         identity.attempt_id, context=context, run_id=run_id,
+                         require_active_lease=True)
 
 
 class Store:

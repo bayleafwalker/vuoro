@@ -22,7 +22,7 @@ for that package's tag. "Service image" means the root `Dockerfile` installs it.
 | `vuoro-worker` | Self-hosted Managed Agents poller with an internal MCP server | no, has its own `Dockerfile` | no | Opens no public endpoint |
 | `vuoro-knowledge` | Documentation resolution and provenance over Git | no | no | Reads the checkouts it is given and writes nothing to them |
 | `vuoro-workflow` | Host-local CI and release workflow observations | no | no | Observations grant no authority |
-| `vuoro-budget` | Shared commitment budgets, reservations and the spend-control inventory | no | no | Owns the `commitment` schema; only `vuoro-budget migrate` runs DDL; stops no provider |
+| `vuoro-budget` | Shared commitment budgets, reservations and the spend-control inventory | yes | optional, after immutable service pin | Owns the `commitment` schema; only `vuoro-budget migrate` runs DDL; stops no provider |
 
 ## `vuoro-client`
 
@@ -61,13 +61,17 @@ The service owns FastAPI/uvicorn hosting (`vuoro-service serve` and
 `mcp-serve`) and the `vuoro-ops` diagnostic commands, including a migration
 preflight. Importing or starting the service does not run migrations; each
 domain owner's own entrypoint does. Domain adapters are consumed as pinned
-releases from three owners: `sprintctl` (work), `auditctl` (audit) and this
-repository's `vuoro-workspace` (knowledge). The optional lane image,
-built from `lane-adapter-pins.json`, adds `lanectl`.
+releases from three required owners: `sprintctl` (work), `auditctl` (audit)
+and this repository's `vuoro-workspace` (knowledge). Immutable composition
+manifests may add the optional `lanectl` or, after the actual wheel is
+published, `vuoro-budget` owner. The service source has budget registration,
+but the checked-in canonical release manifest remains three-domain until the
+released budget wheel's real commit and digest are added.
 
-The released service image contains the checked-in composition manifest and
-the five downloaded wheels it locks: three adapters and the two shared
-contract wheels. Each wheel is checked against the
+The released service image contains its checked-in composition manifest and
+the exact wheels it locks: three required adapters and two shared contract
+wheels in the current canonical composition. Optional owner descriptors add
+only the matching locked releases. Each wheel is checked against the
 manifest's SHA-256 before it is installed; the running process checks the same
 bundled wheels before importing an adapter. Deployment must pin the resulting
 OCI image digest. Configuration may provide runtime DSNs and an identity

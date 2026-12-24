@@ -74,3 +74,10 @@ def test_runtime_role_runs_every_operation_without_ddl_or_rewriting_history(pg_d
     finally:
         pg_conn.execute(f'DROP OWNED BY "{role}"')
         pg_conn.execute(f'DROP ROLE "{role}"')
+
+
+def test_configured_runtime_role_is_rejected_when_it_can_run_ddl(pg_conn, schema):
+    migrate_schema(pg_conn, schema)
+    report = compatibility(pg_conn, schema, runtime_role="postgres")
+    assert not report.compatible
+    assert "runtime_role_has_ddl_capability" in report.reasons
