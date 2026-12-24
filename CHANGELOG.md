@@ -5,13 +5,10 @@ recorded here.
 
 ## Unreleased
 
-- vuoro-reconciler refuses an acceptance by the proposing principal also after
-  that principal was reissued under a new epoch, and re-reads the auto-accept
-  file each cycle, so a withdrawn policy takes effect without a restart. While
-  the file is missing, empty or does not parse, policy acceptances are deferred
-  with `policy-config-unreadable`. That has no time limit and is never recorded
-  as `failed`. To withdraw a policy, disable or remove it in a valid file;
-  deleting the file only suspends its acceptances.
+- vuoro-contracts adds shared scoped references, error classification with
+  effect certainty and retry guidance, and versioned digests of JSON meaning,
+  each with Python and TypeScript vectors. Existing types and digests are
+  unchanged. See `packages/vuoro-contracts/README.md`.
 
 - vuoro-workspace search returns `anchor` on each hit (page, or line and
   Markdown heading, in the exact version), `artifacts_without_text` and
@@ -39,6 +36,14 @@ recorded here.
 - vuoro-knowledge `get --revision` always returns the commit's bytes, also from
   a dirty checkout, names the resolved commit and blob, and adds a
   `source-changed` notice when the checkout differs.
+
+- vuoro-reconciler refuses an acceptance by the proposing principal also after
+  that principal was reissued under a new epoch, and re-reads the auto-accept
+  file each cycle, so a withdrawn policy takes effect without a restart. While
+  the file is missing, empty or not valid, policy acceptances are deferred
+  with `policy-config-unreadable`. That has no time limit and is never recorded
+  as `failed`. To withdraw a policy, disable or remove it in a valid file;
+  deleting the file only suspends its acceptances.
 
 - vuoro-client 0.1.9 adds an optional read for operator procedure progress and
   caller-relative step ownership on owners advertising `work.request.steps-v1`.

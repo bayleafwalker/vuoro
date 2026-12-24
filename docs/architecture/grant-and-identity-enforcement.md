@@ -76,7 +76,7 @@ effect only in a consumer that reads `expired`.
 | Approval of one's own run after a principal reissue | **accepted by the owner** | nobody | G `test_gap_a_reissued_principal` |
 | Expired approval | still readable, `expired: true` | the consumer | same |
 | Auto-accept policy removed, disabled or changed in a valid file | `failed`, `policy-acceptor-stale: <reason>` | reconciler | R `stale_policy_acceptor`, `withdrawn_on_disk` |
-| Auto-accept file missing, empty or not parsable | `deferred`, `policy-config-unreadable`, without a time limit | reconciler | R `unreadable_policy_file` |
+| Auto-accept file missing, empty or not valid | `deferred`, `policy-config-unreadable`, without a time limit | reconciler | R `unreadable_policy_file` |
 | Proposer starts protected verification of its own proposal | `invalid-proposed-intent` | reconciler | R `proposer_cannot_preflight` |
 | Delegating an operation the parent lacks | 403 `authority-required` | owner | G `minted_wider` |
 | Delegating an operation outside the list | 422 `schema-validation-failed` | shell | same |

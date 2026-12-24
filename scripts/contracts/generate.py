@@ -4,6 +4,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 import argparse
 import json
+import math
 import os
 import shutil
 import subprocess
@@ -32,7 +33,7 @@ _QUALIFIED_INPUT_SHA256 = {
     "tools/contracts/pyproject.toml": "cf6acd87c346aac3ed1bec6fd111436af93b113fcf79ff709205b93aa8e6b418",
     "tools/contracts/uv.lock": "74cd467bf25ff11fa74096e35edbb62d3bb0baeb0957fd2b5f3ea5c71b870175",
     "tools/contracts/toolchain/source-pins.json": "0c181359c6777ee1920909ff5a16b6c60a7451cfdf63be90dca0cf682032444c",
-    "tools/contracts/toolchain/tool-artifacts.json": "c25b726d93756e3a5549491e92df0c56dbbdf257c76ed8599b531e8599d10e6e",
+    "tools/contracts/toolchain/tool-artifacts.json": "ce56b5cf8de5f6c6a7580e9ad80b3db79bfeb2c49404b2f3f512f8f59e24182a",
     "tools/contracts/toolchain/flake.lock": "27ee4fbd30db0101fea9d69cbe4028d7ccdebf5ffdc4f3cf538bcf4fb3de8578",
     "tools/contracts/toolchain/flake.nix": "93bdb4acbdb3acd1232793b7e0f3f381568d29a202ff277ae5de79b7f4019f68",
     "tools/contracts/openapi-python-client.yaml": "59dbde8f0e28cddd825cb5bb83fb6e21db9083551806eeb2f7e1177728f1be80",
@@ -245,6 +246,176 @@ def operation_manifest(openapi: Mapping[str, Any], bundle: Mapping[str, Any], *,
         raise
     except Exception:
         raise ContractError("manifest") from None
+
+
+_PROJECTION_ANNOTATIONS = {
+    "$id", "$schema", "$comment", "title", "description", "example", "examples",
+    "deprecated", "externalDocs", "xml", "discriminator", "contentMediaType", "$defs",
+}
+# Both SDKs hold these exactly. A 32-bit float is not one: Go and Rust would round it.
+_EXACT_NUMBER_FORMATS = {("integer", "int64"), ("number", "double")}
+_INTEGER_FORMATS = {
+    "int8": (-2**7, 2**7 - 1), "int16": (-2**15, 2**15 - 1), "int32": (-2**31, 2**31 - 1),
+    "uint8": (0, 2**8 - 1), "uint16": (0, 2**16 - 1), "uint32": (0, 2**32 - 1),
+}
+
+
+def _canonical_projection(documents: Mapping[str, Any], *, openapi: bool) -> dict[str, str]:
+    """Reduce named schemas to dialect-neutral digests of the values they admit."""
+    by_reference = ({"#/components/schemas/" + name: name for name in documents} if openapi
+                    else {schema["$id"]: name for name, schema in documents.items()})
+    finished: dict[str, list[str]] = {}
+    active: set[str] = set()
+
+    def encode(value: Any) -> str:
+        return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=True)
+
+    def digest(node: Any) -> str:
+        return sha256(encode(alternatives(node)).encode()).hexdigest()
+
+    def named(name: str) -> list[str]:
+        if name not in finished:
+            if name in active:
+                _fail()
+            active.add(name)
+            try:
+                finished[name] = alternatives(documents[name])
+            except ContractError as refusal:
+                raise refusal if refusal.path else ContractError("schema_profile", (name,)) from None
+            active.remove(name)
+        return finished[name]
+
+    def property_names(node: Mapping[str, Any]) -> set[str]:
+        if "$ref" in node:
+            return property_names(documents[by_reference[node["$ref"]]])
+        return set(node.get("properties", {})).union(
+            *(property_names(child) for child in node.get("allOf", [])))
+
+    def alternatives(node: Any) -> list[str]:
+        if node is True or node == {}:
+            return ["any"]
+        if node is False or node == {"not": {}}:
+            return []
+        if not isinstance(node, Mapping):
+            _fail()
+        if node.get("readOnly") or node.get("writeOnly"):
+            # Validators treat these as notes, so a request could set a read-only field.
+            _fail()
+        rest = {key: value for key, value in node.items()
+                if key not in _PROJECTION_ANNOTATIONS | {"readOnly", "writeOnly"} and not key.startswith("x-")}
+        found: set[str] = set()
+        if openapi and rest.pop("nullable", False) is True:
+            found.add("value:null")
+            # The emitter writes a nullable reference as type + allOf + nullable.
+            if "type" in rest and len(rest.get("allOf", [])) == 1 and set(rest) == {"type", "allOf"}:
+                rest.pop("type")
+        reference = rest.pop("$ref", None)
+        if reference is not None:
+            if reference not in by_reference:
+                _fail()
+            rest["allOf"] = [{"$ref": reference}, *rest.get("allOf", [])]
+            if len(rest) == 1 and len(rest["allOf"]) == 1:
+                return sorted(found | set(named(by_reference[reference])))
+        if set(rest) == {"allOf"} and len(rest["allOf"]) == 1:
+            return sorted(found | set(alternatives(rest["allOf"][0])))
+        for key in ("anyOf", "oneOf"):
+            # A discriminated OpenAPI union repeats `type: object` beside oneOf.
+            if key in rest and not set(rest) - {key, "type"}:
+                for member in rest[key]:
+                    found.update(alternatives(member))
+                if key == "oneOf" and "discriminator" not in node:
+                    found.add("exactly-one")
+                return sorted(found)
+            siblings = {name: value for name, value in rest.items() if name != key}
+            if (key in rest and "allOf" not in siblings and "type" not in siblings
+                    and all(isinstance(member, Mapping) and isinstance(member.get("type"), str)
+                            and not {"const", "enum"} & set(member) and not set(member) & set(siblings)
+                            for member in rest[key])):
+                # `@maxLength(4) note: string | null` puts the bound beside the union.
+                for member in rest[key]:
+                    found.update(alternatives(member if member["type"] == "null" else {**member, **siblings}))
+                return sorted(found | ({"exactly-one"} if key == "oneOf" else set()))
+        if "const" in rest:
+            return sorted(found | {"value:" + encode(rest["const"])})
+        if "enum" in rest:
+            return sorted(found | {"value:" + encode(value) for value in rest["enum"]})
+        kinds = rest.pop("type", None)
+        if kinds is None and not rest:
+            return sorted(found | {"any"})
+        shape: dict[str, Any] = {}
+        if "allOf" in rest:
+            if openapi and "properties" in rest:
+                # Sealing restates each inherited property as an empty schema.
+                inherited = set().union(*(property_names(child) for child in rest["allOf"]))
+                rest["properties"] = {name: child for name, child in rest["properties"].items()
+                                      if child != {} or name not in inherited}
+            shape["allOf"] = sorted(digest(child) for child in rest.pop("allOf"))
+        format_name = rest.pop("format", None)
+        encoding = rest.pop("contentEncoding", None)
+        if format_name == "byte":
+            encoding, format_name = "base64", None
+        if encoding is not None:
+            shape["encoding"] = encoding
+        if format_name in _INTEGER_FORMATS and kinds == "integer":
+            low, high = _INTEGER_FORMATS[format_name]
+            rest["minimum"] = max(rest.get("minimum", low), low)
+            rest["maximum"] = min(rest.get("maximum", high), high)
+        elif format_name is not None and (kinds, format_name) not in _EXACT_NUMBER_FORMATS:
+            shape["format"] = format_name
+        if openapi:
+            # OpenAPI 3.0 exclusive bounds are booleans beside the bound.
+            for bound, exclusive in (("minimum", "exclusiveMinimum"), ("maximum", "exclusiveMaximum")):
+                if rest.pop(exclusive, False) is True:
+                    rest[exclusive] = rest.pop(bound)
+        if kinds == "integer":
+            # One dialect states `> 0` beside the int32 range, the other instead of it.
+            if "exclusiveMinimum" in rest:
+                low = math.floor(rest.pop("exclusiveMinimum")) + 1
+                rest["minimum"] = max(rest.get("minimum", low), low)
+            if "exclusiveMaximum" in rest:
+                high = math.ceil(rest.pop("exclusiveMaximum")) - 1
+                rest["maximum"] = min(rest.get("maximum", high), high)
+        for kind in kinds if isinstance(kinds, list) else [kinds]:
+            if kind == "null":
+                found.add("value:null")
+                continue
+            atom = dict(shape, type=kind)
+            remaining = dict(rest)
+            if kind == "object":
+                atom["properties"] = {name: digest(child) for name, child in
+                                      remaining.pop("properties", {}).items()}
+                atom["required"] = sorted(remaining.pop("required", []))
+                extra = remaining.pop("additionalProperties", True)
+                extra = remaining.pop("unevaluatedProperties", extra)
+                atom["extra"] = digest(extra)
+            elif kind == "array":
+                atom["items"] = digest(remaining.pop("items", True))
+            # Every keyword not understood above must match verbatim.
+            atom["constraints"] = remaining
+            found.add(encode(atom))
+        return sorted(found)
+
+    return {name: sha256(encode(named(name)).encode()).hexdigest() for name in documents}
+
+
+def refuse_lossy_projection(openapi: Mapping[str, Any], bundle: Mapping[str, Any]) -> None:
+    """Refuse a type that the two emitters give different wire meanings.
+
+    The OpenAPI document drives the native SDK types and serializers; the JSON
+    Schema bundle drives validation and MCP schemas. TypeSpec `int64`, `decimal`
+    and enveloped `@discriminated` unions compile without a diagnostic but disagree
+    between the two, so an operation using one could never be called correctly.
+    """
+    try:
+        emitted = _canonical_projection(openapi["components"]["schemas"], openapi=True)
+        validated = _canonical_projection(bundle["$defs"], openapi=False)
+    except ContractError as refusal:
+        raise ContractError("schema_profile", refusal.path) from None
+    except Exception:
+        raise ContractError("schema_profile") from None
+    for name in sorted(emitted.keys() & validated.keys()):
+        if emitted[name] != validated[name]:
+            raise ContractError("schema_profile", (name,))
 
 
 def inventory_tree(root: Path) -> dict[str, str]:
@@ -683,6 +854,7 @@ def main(argv: list[str] | None = None) -> int:
             openapi = json.loads(openapi_file.read_bytes())
             bundle = json.loads(schema_file.read_bytes())
             validate_bundle(bundle)
+            refuse_lossy_projection(openapi, bundle)
             manifest = operation_manifest(openapi, bundle, contract_id=args.contract_id,
                 contract_version=metadata["contractVersion"], source_sha256=source_digest,
                 toolchain_sha256=tool_digest, exposures=metadata["exposures"], byte_bounds=metadata["byteBounds"])
@@ -784,8 +956,8 @@ def _validate_shared_project(shared:Path,tools:Path,node:Path)->None:
         if len(files)>64 or size>1024*1024:_fail()
     manifest=parse_json((shared/"package.json").read_bytes(),max_bytes=65536)
     if manifest.get("name")!="@vuoro/contracts" or manifest.get("tspMain")!="main.tsp":_fail()
-    if set(manifest.get("exports",{}))!={".","./http","./primitives","./operator-requests"}:_fail()
-    expected_exports={".":"./main.tsp","./http":"./http/main.tsp","./primitives":"./primitives/main.tsp","./operator-requests":"./operator-requests/main.tsp"}
+    if set(manifest.get("exports",{}))!={".","./domain","./http","./primitives","./operator-requests"}:_fail()
+    expected_exports={".":"./main.tsp","./domain":"./domain/main.tsp","./http":"./http/main.tsp","./primitives":"./primitives/main.tsp","./operator-requests":"./operator-requests/main.tsp"}
     for key,target in expected_exports.items():
         if manifest["exports"][key]!={"typespec":target}:_fail()
     if manifest.get("peerDependencies")!={"@typespec/compiler":"1.17.0","@typespec/http":"1.17.0","@typespec/json-schema":"1.17.0"}:_fail()
@@ -794,7 +966,7 @@ def _validate_shared_project(shared:Path,tools:Path,node:Path)->None:
 
 
 def _validate_tsp_imports(source:Path,files:list[Path],local_root:Path,tools:Path,node:Path)->None:
-    external={"@vuoro/contracts","@vuoro/contracts/http","@vuoro/contracts/primitives","@vuoro/contracts/operator-requests","@typespec/compiler","@typespec/http","@typespec/openapi","@typespec/openapi3","@typespec/json-schema"}
+    external={"@vuoro/contracts","@vuoro/contracts/domain","@vuoro/contracts/http","@vuoro/contracts/primitives","@vuoro/contracts/operator-requests","@typespec/compiler","@typespec/http","@typespec/openapi","@typespec/openapi3","@typespec/json-schema"}
     tsp_files=[file for file in files if file.suffix==".tsp"]
     if not tsp_files:return
     parser=tools/"node_modules/@typespec/compiler/dist/src/core/parser.js"
@@ -1232,4 +1404,9 @@ def _derive_typescript_bindings(out:Path,tools:Path,node:Path,manifest:Mapping[s
     return result
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    try:
+        raise SystemExit(main())
+    except ContractError as refusal:
+        # Paths name authored schemas or files, never wire values.
+        where = ": " + "/".join(map(str, refusal.path)) if refusal.path else ""
+        raise SystemExit(f"contract generation refused ({refusal.code}){where}") from None

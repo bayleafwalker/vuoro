@@ -28,11 +28,12 @@ and never reachable through any edge/MCP tool:
   `Reconciler(auto_accept=...)` re-reads the file and evaluates it at the
   start of each `run_once`, and re-reads it before acting on a policy
   acceptance, so withdrawing a policy needs no restart. While the file is
-  missing, empty or does not parse, nothing is auto-accepted and policy
+  missing, empty or not valid, nothing is auto-accepted and policy
   acceptances are `deferred` (`policy-config-unreadable`). This has no time
   limit: `max_lookup_deferral_seconds` covers forge lookups only, so alert on
   repeated `deferred` outcomes. To withdraw a policy for good, disable or
-  remove it in a valid file; deleting the file only suspends its acceptances,
+  remove it in a valid file; `{"version": 4, "policies": []}` withdraws them
+  all, while `{}` is not valid. Deleting the file only suspends its acceptances,
   and restoring the same bytes makes them usable again. It records `{kind: "policy", policy_id,
   version, scope, config_digest}` as the acceptor.
 
