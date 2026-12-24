@@ -22,6 +22,7 @@ from psycopg.types.json import Jsonb
 
 from . import context as C
 from . import errors as E
+from ._connect import connect as open_connection
 from .errors import WorkspaceError
 from .extraction import EXTRACTABLE_TYPES, EXTRACTOR, EXTRACTOR_VERSION, Extraction, extract, locate
 from .ids import canonical_json, new_ulid, normalize, request_digest
@@ -111,7 +112,7 @@ class WorkspaceStore:
 
     @classmethod
     def connect(cls, dsn: str, object_store: ObjectStore, **kwargs: Any) -> "WorkspaceStore":
-        return cls(psycopg.connect(dsn, autocommit=True), object_store, **kwargs)
+        return cls(open_connection(psycopg.connect, dsn, autocommit=True), object_store, **kwargs)
 
     def close(self) -> None:
         self.conn.close()
