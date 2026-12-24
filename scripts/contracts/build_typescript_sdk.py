@@ -84,10 +84,12 @@ def build(bundle_root: Path, output_dir: Path, tools: Path, node: Path) -> Path:
         if ".." in parts or place not in ("node_modules", "source"):
             raise ContractError("integrity")
         if place == "node_modules":
-            owner = "/".join(parts[:2] if parts[0].startswith("@") else parts[:1])
-            bundled[owner] = modules / owner
+            nested = max((i + 1 for i, part in enumerate(parts) if part == "node_modules"), default=0)
+            size = 2 if parts[nested].startswith("@") else 1
+            bundled["/".join(parts[:nested + size])] = "/".join(parts[nested:nested + size])
     notices = []
-    for owner, root in sorted(bundled.items()):
+    for path, owner in sorted(bundled.items()):
+        root = modules / path
         licence = sorted(path for path in root.iterdir() if path.name.lower().startswith("licen"))
         if not licence:
             raise ContractError("manifest", ("licence", owner))
@@ -119,8 +121,10 @@ def build(bundle_root: Path, output_dir: Path, tools: Path, node: Path) -> Path:
             info.size, info.mode = len(data), 0o644
             tar.addfile(info, io.BytesIO(data))
     target = output_dir / f"{name}-{version}.tgz"
+    packed = gzip.compress(archive.getvalue(), compresslevel=9, mtime=0)
     with target.open("xb") as stream:  # never replace a retained artifact
-        stream.write(gzip.compress(archive.getvalue(), compresslevel=9, mtime=0))
+        # Byte 9 names the operating system, and Python versions fill it differently.
+        stream.write(packed[:9] + b"\xff" + packed[10:])
     return target
 
 

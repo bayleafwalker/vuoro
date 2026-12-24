@@ -54,6 +54,50 @@ def test_typescript_package_does_not_depend_on_where_it_is_built(
     assert not [line for line in comments if "../" in line or str(TOOLS) in line]
 
 
+def test_typescript_package_does_not_depend_on_the_python_version(
+        tmp_path, monkeypatch, edge, edge_typescript):
+    compress = build_typescript_sdk.gzip.compress
+
+    def older(data, **options):  # Python 3.12 names the operating system in the header
+        packed = compress(data, **options)
+        return packed[:9] + b"\x03" + packed[10:]
+
+    monkeypatch.setattr(build_typescript_sdk.gzip, "compress", older)
+    again = build_typescript_sdk.build(edge, tmp_path / "again", TOOLS, NODE)
+    assert again.read_bytes() == edge_typescript.tarball.read_bytes()
+
+
+@pytest.fixture
+def moved_dependency(tmp_path, monkeypatch):
+    """Tools whose ajv finds fast-uri only in the directory that the test chooses."""
+    modules, installed = tmp_path / "tools/node_modules", TOOLS / "node_modules"
+    modules.mkdir(parents=True)
+    (modules / "esbuild").symlink_to(installed / "esbuild")
+    for name in ("ajv", "fast-deep-equal", "json-schema-traverse"):
+        shutil.copytree(installed / name, modules / name)
+    monkeypatch.setattr(generate, "_verify_tools", lambda *_: None)
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
+
+    def move(directory: str) -> Path:
+        shutil.copytree(installed / "fast-uri", tmp_path / directory / "node_modules/fast-uri")
+        return tmp_path / "tools"
+
+    return move
+
+
+def test_typescript_package_names_the_licence_of_a_nested_module(tmp_path, edge, moved_dependency):
+    tools = moved_dependency("tools/node_modules/ajv")
+    with tarfile.open(build_typescript_sdk.build(edge, tmp_path / "output", tools, NODE)) as package:
+        notices = package.extractfile("package/THIRD-PARTY-LICENCES.txt").read().decode()
+    assert re.findall(r"^(\S+) [\d.]+ \(", notices, re.M) == [
+        "ajv", "fast-uri", "fast-deep-equal", "json-schema-traverse"]
+
+
+def test_typescript_package_refuses_a_module_from_outside_the_tools(tmp_path, edge, moved_dependency):
+    with pytest.raises(ContractError, match="integrity"):
+        build_typescript_sdk.build(edge, tmp_path / "output", moved_dependency("."), NODE)
+
+
 def test_typescript_consumer_typechecks(tmp_path, edge_typescript):
     (edge_typescript.consumer / "use.ts").write_text(
         f'import {{createValidatedClient}} from "{edge_typescript.package}";\n'
