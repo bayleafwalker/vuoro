@@ -15,15 +15,6 @@ recorded here.
   each with Python and TypeScript vectors. Existing types and digests are
   unchanged. See `packages/vuoro-contracts/README.md`.
 
-- vuoro-workspace search returns `anchor` on each hit (page, or line and
-  Markdown heading, in the exact version), `artifacts_without_text` and
-  `texts_partly_indexed`, and `index_complete` is false when a text is longer
-  than the 200,000 characters that are searched. A client that validates
-  against the old strict result schema refuses the new fields until it reads
-  the catalog again. A
-  `repository_document` relation accepts an optional `section`. Comments in
-  fenced code are no longer taken for headings. No migration.
-
 - vuoro-knowledge `search` names the section that holds the match instead of
   the title's section, matches a hyphenated identifier by its words, and
   reports `coverage`: the files read and left out per root. `validate` and
@@ -104,6 +95,18 @@ recorded here.
   holds the previous catalog gets `stale-catalog` once and must rediscover.
 - No migration is needed. Work schema 35 and Workspace schema 1 remain current,
   and Work schemas 32–35 remain compatible.
+
+## vuoro-workspace 0.1.4
+
+- Search returns `anchor` on each hit (page, or line and
+  Markdown heading, in the exact version), `artifacts_without_text` and
+  `texts_partly_indexed`, and `index_complete` is false when a text is longer
+  than the 200,000 characters that are searched. A client that validates
+  against the old strict result schema refuses the new fields until it reads
+  the catalog again. A
+  `repository_document` relation accepts an optional `section`. Comments in
+  fenced code are no longer taken for headings. No migration. The catalog
+  revision changes when a service release pins this Workspace.
 
 ## vuoro-workspace 0.1.3
 
