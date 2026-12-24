@@ -147,14 +147,25 @@ composition pin. Repository TypeSpec/EC-00 does not currently define this
 owner-domain catalog, so do not claim generated contract conformance for these
 operations until that process is selected and its vectors are added.
 
-The adapter requires an injected `OwnerResolver`. The resolver must return
-authoritative workspace, principal, canonical repository, work item, and (for
-attempt operations) attempt ownership facts. The adapter checks the budget's
-stored repository/work binding and, for dispatch/cancel, the reservation's
-stored attempt binding against that result. A missing resolver fails closed.
-The service's current Sprintctl attempt lookup is a read-side diagnostic seam,
-not an injected budget owner interface, so production composition must supply a
-reviewed resolver before pinning this adapter.
+The adapter requires an injected `OwnerResolver`. `SprintctlOwnerResolver`
+uses the owner application's `work.read.item`,
+`work.run.invocation-receipt-get-v1`, and `work.lease.read-v1` APIs. It passes
+the authenticated invocation context to Sprintctl, checks the receipt's
+principal, workspace, client, grant, epoch, invocation, attempt, and selected
+run, then checks the exact item/run/principal/workspace lease association.
+Reserve and pre-dispatch require a current non-stale active lease. End and cost
+reports require the historical owner association and do not regain effect
+authority. A caller-supplied run or attempt is only a selector; the receipt and
+the budget reservation's immutable run/attempt binding are the proof. A missing
+resolver fails closed.
+
+This source class is not yet wired into deployable service composition. The
+service still has no released budget adapter pin; its current Sprintctl pin
+cannot be changed by adding a source-only catalog. The resolver was exercised
+against Sprintctl's real `WorkApplication` and disposable PostgreSQL 16.16;
+the receipt and lease implementations are unchanged between the checked-out
+Sprintctl source and the current service pin. The budget package tests also
+exercise the adapter and store, including the resolver's owner-call sequence.
 
 Remaining composition steps:
 

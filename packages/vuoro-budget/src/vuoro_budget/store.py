@@ -362,15 +362,15 @@ class BudgetStore:
             row = self._budget(cur, caller, budget_id)
             return row["repo_id"], row["work_item_id"]
 
-    def reservation_scope(self, caller: Caller, reservation_id: str) -> tuple[str, int, str]:
-        """Return the parent work and attempt binding for an in-scope hold."""
+    def reservation_scope(self, caller: Caller, reservation_id: str) -> tuple[str, int, str, str | None]:
+        """Return the immutable work, attempt, and run binding for an in-scope hold."""
         with self._transaction("REPEATABLE READ, READ ONLY") as cur:
-            row = self._one(cur, "SELECT b.repo_id, b.work_item_id, r.attempt_id FROM {s}.reservation r "
+            row = self._one(cur, "SELECT b.repo_id, b.work_item_id, r.attempt_id, r.run_id FROM {s}.reservation r "
                             "JOIN {s}.budget b USING (budget_id) WHERE r.reservation_id=%s AND b.workspace_id=%s",
                             (reservation_id, caller.workspace_id))
             if row is None:
                 raise BudgetError(NOT_FOUND, "no such reservation")
-            return row["repo_id"], row["work_item_id"], row["attempt_id"]
+            return row["repo_id"], row["work_item_id"], row["attempt_id"], row["run_id"]
 
     # -- plumbing -----------------------------------------------------------
 

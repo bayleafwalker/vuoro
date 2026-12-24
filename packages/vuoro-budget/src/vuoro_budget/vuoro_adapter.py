@@ -46,6 +46,79 @@ StoreFactory = Callable[[], BudgetStore]
 OperationDefinitionFactory = Callable[..., Any]
 
 
+class SprintctlOwnerResolver:
+    """Resolve budget ownership through Sprintctl's served owner APIs."""
+
+    def __init__(self, work_application: Any):
+        self._work = work_application
+
+    def __call__(self, *, context: Any, repo_id: str, work_item_id: int,
+                 attempt_id: str | None, run_id: str | None,
+                 require_active_lease: bool) -> OwnerScope:
+        from dataclasses import replace
+
+        if not callable(getattr(self._work, "invoke", None)):
+            raise PermissionError("Sprintctl owner application is unavailable")
+        owner_context = replace(context, repo_id=repo_id)
+
+        def invoke(operation: str, arguments: dict[str, Any]) -> dict[str, Any]:
+            try:
+                result = self._work.invoke(operation, arguments, owner_context)
+            except Exception as error:
+                raise PermissionError("Sprintctl did not establish the requested owner relationship") from error
+            if not isinstance(result, Mapping):
+                raise PermissionError("Sprintctl returned an invalid owner proof")
+            return dict(result)
+
+        item = invoke("work.read.item", {"item_id": work_item_id})
+        if item.get("repo_id") != repo_id:
+            raise PermissionError("Sprintctl item belongs to another repository")
+        identity = context.identity
+        workspace_id = getattr(identity, "workspace_id", None)
+        principal_id = getattr(identity, "principal_id", None)
+        if not isinstance(workspace_id, str) or not isinstance(principal_id, str):
+            raise PermissionError("budget owner proof requires a bound principal and workspace")
+        if attempt_id is None and run_id is None:
+            return OwnerScope(workspace_id, principal_id, repo_id, work_item_id)
+        invocation_id = getattr(identity, "invocation_id", None)
+        verified_attempt = getattr(identity, "attempt_id", None)
+        epoch = getattr(identity, "principal_epoch", None)
+        if (not isinstance(run_id, str) or not isinstance(invocation_id, str)
+                or not isinstance(verified_attempt, str) or verified_attempt != attempt_id
+                or isinstance(epoch, bool) or not isinstance(epoch, int)):
+            raise PermissionError("budget operation requires an explicit run and verified invocation correlation")
+        receipt = invoke("work.run.invocation-receipt-get-v1", {
+            "run_id": run_id, "invocation_id": invocation_id, "attempt_id": verified_attempt,
+        })
+        binding = receipt.get("owner_binding")
+        if (receipt.get("repo_id") != repo_id or receipt.get("owner_record_id") != run_id
+                or receipt.get("attempt_id") != verified_attempt or not isinstance(binding, Mapping)
+                or binding.get("workspace_id") != workspace_id
+                or binding.get("principal_id") != principal_id
+                or binding.get("principal_epoch") != epoch
+                or binding.get("client_id") != getattr(identity, "client_id", None)
+                or binding.get("grant_id") != getattr(identity, "grant_id", None)):
+            raise PermissionError("Sprintctl receipt does not bind this run to the current invocation")
+        leases = invoke("work.lease.read-v1", {"item_id": work_item_id})
+        rows = leases.get("leases")
+        if not isinstance(rows, list):
+            raise PermissionError("Sprintctl lease response is incomplete")
+        associated = [row for row in rows if isinstance(row, Mapping)
+                      and row.get("run_id") == run_id and row.get("item_id") == work_item_id
+                      and row.get("principal_id") == principal_id
+                      and row.get("workspace_id") == workspace_id]
+        if not associated:
+            raise PermissionError("Sprintctl has no lease associating this run with the work item")
+        if require_active_lease:
+            current = leases.get("current_lease")
+            if (not isinstance(current, Mapping) or current.get("run_id") != run_id
+                    or current.get("item_id") != work_item_id or current.get("principal_id") != principal_id
+                    or current.get("workspace_id") != workspace_id or current.get("state") != "active"
+                    or current.get("stale") is not False):
+                raise PermissionError("Sprintctl run does not hold the current active work lease")
+        return OwnerScope(workspace_id, principal_id, repo_id, work_item_id, verified_attempt)
+
+
 def _obj(properties: Mapping[str, Any], required: tuple[str, ...]) -> dict[str, Any]:
     return {"$schema": "https://json-schema.org/draft/2020-12/schema", "type": "object", "properties": dict(properties), "required": list(required),
             "additionalProperties": False}
@@ -82,25 +155,25 @@ def catalog_operation_specs() -> tuple[dict[str, Any], ...]:
         spec("set-limit", {**budget_id, **_SCOPE, "limit": _AMOUNT, "expected_revision": {"type": "integer", "minimum": 1, "maximum": 9223372036854775807}},
              ("budget_id", "repo_id", "work_item_id", "limit", "expected_revision"),
              {"budget_id": _TEXT, "revision": {"type": "integer"}, "replayed": {"type": "boolean"}}, AUTHORITIES["limit"]),
-        spec("reserve", {**budget_id, **_SCOPE, "attempt_id": _ATTEMPT,
+        spec("reserve", {**budget_id, **_SCOPE, "attempt_id": _ATTEMPT, "run_id": _RUN,
                          "provider": _TEXT, "route": _TEXT, "amount": _AMOUNT, "hold_seconds": {"type": "integer", "minimum": 1, "maximum": 86400},
                          },
-             ("budget_id", "repo_id", "work_item_id", "attempt_id", "provider", "route", "amount"),
+             ("budget_id", "repo_id", "work_item_id", "attempt_id", "run_id", "provider", "route", "amount"),
              {"reservation_id": _TEXT, "expires_at": _TEXT, "available_after": _AMOUNT,
               "replayed": {"type": "boolean"}}, AUTHORITIES["reserve"]),
         spec("mark-dispatched", {"reservation_id": _TEXT, "repo_id": _TEXT, "work_item_id": {"type": "integer"},
-                                  "attempt_id": _ATTEMPT},
-             ("reservation_id", "repo_id", "work_item_id", "attempt_id"),
+                                  "attempt_id": _ATTEMPT, "run_id": _RUN},
+             ("reservation_id", "repo_id", "work_item_id", "attempt_id", "run_id"),
              {"phase": _TEXT, "replayed": {"type": "boolean"}}, AUTHORITIES["reserve"]),
         spec("mark-finished", {"reservation_id": _TEXT, "repo_id": _TEXT, "work_item_id": {"type": "integer"},
-                               "attempt_id": _ATTEMPT, "provider_end": {"enum": ["completed", "failed", "cancelled"]},
+                               "attempt_id": _ATTEMPT, "run_id": _RUN, "provider_end": {"enum": ["completed", "failed", "cancelled"]},
                                },
-             ("reservation_id", "repo_id", "work_item_id", "attempt_id", "provider_end"),
+             ("reservation_id", "repo_id", "work_item_id", "attempt_id", "run_id", "provider_end"),
              {"phase": _TEXT, "replayed": {"type": "boolean"}},
              AUTHORITIES["reserve"]),
         spec("cancel", {"reservation_id": _TEXT, "repo_id": _TEXT, "work_item_id": {"type": "integer"},
-                         "attempt_id": _ATTEMPT},
-             ("reservation_id", "repo_id", "work_item_id", "attempt_id"),
+                         "attempt_id": _ATTEMPT, "run_id": _RUN},
+             ("reservation_id", "repo_id", "work_item_id", "attempt_id", "run_id"),
              {"phase": _TEXT, "replayed": {"type": "boolean"}}, AUTHORITIES["reserve"]),
         spec("record-cost", {**budget_id, **_SCOPE, "attempt_id": {"type": ["string", "null"]},
                               "provider": _TEXT, "report_ref": _TEXT, "basis": _TEXT,
@@ -201,7 +274,8 @@ class BudgetApplication:
         except SchemaCompatibilityError as error:
             return {"compatible": False, "domain_api_version": API_VERSION, "reason": str(error)}
 
-    def _scope(self, context: Any, args: Mapping[str, Any], *, attempt: bool = False) -> tuple[Caller, str, int, str | None]:
+    def _scope(self, context: Any, args: Mapping[str, Any], *, attempt: bool = False,
+               require_active_lease: bool = False) -> tuple[Caller, str, int, str | None]:
         caller = principal_from_context(context)
         repo_id = getattr(context, "repo_id", None)
         if (not isinstance(repo_id, str) or repo_id != args.get("repo_id")
@@ -211,15 +285,20 @@ class BudgetApplication:
         if type(work_item_id) is not int or work_item_id < 1:
             raise PermissionError("budget work item must be a positive owner identifier")
         attempt_id = args.get("attempt_id")
-        self._resolve(caller, repo_id, work_item_id, attempt_id if attempt else None)
+        self._resolve(caller, repo_id, work_item_id, attempt_id if attempt else None,
+                      context=context, run_id=args.get("run_id"),
+                      require_active_lease=require_active_lease)
         return caller, repo_id, work_item_id, attempt_id
 
-    def _resolve(self, caller: Caller, repo_id: str, work_item_id: int, attempt_id: str | None) -> None:
+    def _resolve(self, caller: Caller, repo_id: str, work_item_id: int, attempt_id: str | None,
+                 *, context: Any, run_id: str | None = None,
+                 require_active_lease: bool = False) -> None:
         if self._owner_resolver is None:
             raise PermissionError("budget owner relationship resolver is not configured")
         resolved = self._owner_resolver(workspace_id=caller.workspace_id, principal_id=caller.principal_id,
                                         repo_id=repo_id, work_item_id=work_item_id,
-                                        attempt_id=attempt_id)
+                                        attempt_id=attempt_id, context=context, run_id=run_id,
+                                        require_active_lease=require_active_lease)
         if (not isinstance(resolved, OwnerScope) or resolved.workspace_id != caller.workspace_id
                 or resolved.principal_id != caller.principal_id or resolved.repo_id != repo_id
                 or resolved.work_item_id != work_item_id
@@ -238,7 +317,9 @@ class BudgetApplication:
         if authority not in held:
             raise PermissionError(f"budget operation requires {authority}")
         if name in {"create", "set-limit", "status", "record-cost", "reserve"}:
-            caller, repo_id, work_id, attempt_id = self._scope(context, a, attempt=name in {"reserve", "record-cost"} and bool(a.get("attempt_id")))
+            caller, repo_id, work_id, attempt_id = self._scope(
+                context, a, attempt=name == "reserve",
+                require_active_lease=name == "reserve")
         else:
             caller, repo_id, work_id, attempt_id = self._scope(context, a, attempt=True)
         with self._store() as store:
@@ -247,24 +328,28 @@ class BudgetApplication:
                 if (actual_repo, actual_work) != (repo_id, work_id):
                     raise PermissionError("budget does not belong to the authenticated repository and work item")
             if name in {"mark-dispatched", "mark-finished", "cancel"}:
-                actual_repo, actual_work, actual_attempt = store.reservation_scope(caller, a["reservation_id"])
-                if (actual_repo, actual_work, actual_attempt) != (repo_id, work_id, attempt_id):
+                actual_repo, actual_work, actual_attempt, actual_run = store.reservation_scope(caller, a["reservation_id"])
+                if (actual_repo, actual_work, actual_attempt, actual_run) != (repo_id, work_id, attempt_id, a.get("run_id")):
                     raise PermissionError("reservation does not belong to the authenticated work attempt")
-                self._resolve(caller, repo_id, work_id, attempt_id)
+                self._resolve(caller, repo_id, work_id, attempt_id, context=context,
+                              run_id=a["run_id"], require_active_lease=name == "mark-dispatched")
             if name == "record-cost" and a.get("reservation_id") is not None:
-                actual_repo, actual_work, actual_attempt = store.reservation_scope(caller, a["reservation_id"])
+                actual_repo, actual_work, actual_attempt, actual_run = store.reservation_scope(caller, a["reservation_id"])
                 if (actual_repo, actual_work) != (repo_id, work_id):
                     raise PermissionError("cost reservation does not belong to the authenticated work item")
                 if attempt_id is not None and actual_attempt != attempt_id:
                     raise PermissionError("cost reservation does not belong to the reported attempt")
-                self._resolve(caller, repo_id, work_id, actual_attempt)
+                self._resolve(caller, repo_id, work_id, actual_attempt, context=context,
+                              run_id=actual_run, require_active_lease=False)
+            elif name == "record-cost" and a.get("attempt_id") is not None:
+                raise PermissionError("an attempt can be reported only through its owner-validated reservation")
             key = store_idempotency_key(context)
             if name == "create":
                 result = store.create_budget(caller, repo_id=repo_id, work_item_id=work_id, currency=a["currency"], limit=Decimal(a["limit"]), idempotency_key=key)
             elif name == "set-limit":
                 result = store.set_limit(caller, a["budget_id"], limit=Decimal(a["limit"]), expected_revision=a["expected_revision"], idempotency_key=key)
             elif name == "reserve":
-                result = store.reserve(caller, a["budget_id"], attempt_id=attempt_id, run_id=None, provider=a["provider"], route=a["route"], amount=Decimal(a["amount"]), hold_seconds=a.get("hold_seconds", 900), idempotency_key=key)
+                result = store.reserve(caller, a["budget_id"], attempt_id=attempt_id, run_id=a["run_id"], provider=a["provider"], route=a["route"], amount=Decimal(a["amount"]), hold_seconds=a.get("hold_seconds", 900), idempotency_key=key)
             elif name == "mark-dispatched":
                 result = store.mark_dispatched(caller, a["reservation_id"], idempotency_key=key)
             elif name == "mark-finished":

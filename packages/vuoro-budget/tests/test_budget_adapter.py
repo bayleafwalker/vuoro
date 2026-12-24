@@ -4,7 +4,7 @@ from decimal import Decimal
 
 import pytest
 
-from vuoro_budget.vuoro_adapter import BudgetApplication, OwnerScope, catalog_operation_specs, register_budget_catalog
+from vuoro_budget.vuoro_adapter import BudgetApplication, OwnerScope, SprintctlOwnerResolver, catalog_operation_specs, register_budget_catalog
 from budget_fixtures import bench, pg_conn, pg_dsn, schema  # noqa: F401
 
 
@@ -17,12 +17,52 @@ class Identity:
     workspace_id: str = "ws-1"
     principal_id: str = "agent-1"
     authorities: frozenset[str] = frozenset()
+    invocation_id: str | None = None
+    attempt_id: str | None = None
+    principal_epoch: int | None = None
+    client_id: str | None = None
+    grant_id: str | None = None
 
 
 @dataclass
 class Context:
     identity: Identity = field(default_factory=Identity)
     repo_id: str = "repo-1"
+
+
+def test_sprintctl_owner_resolver_uses_receipt_and_current_lease_proofs():
+    identity = Identity(workspace_id="ws-1", principal_id="issuer:subject:4",
+                        invocation_id="inv_00000000000000000000000001",
+                        attempt_id="att_00000000000000000000000002", principal_epoch=4,
+                        client_id="client-1", grant_id="grant-1")
+    context = Context(identity=identity)
+    run_id = "run_00000000000000000000000003"
+    calls = []
+
+    class Owner:
+        def invoke(self, operation, arguments, owner_context):
+            calls.append((operation, arguments, owner_context))
+            if operation == "work.read.item":
+                return {"repo_id": "repo-1", "item_id": 7}
+            if operation == "work.run.invocation-receipt-get-v1":
+                return {"repo_id": "repo-1", "owner_record_id": run_id,
+                        "attempt_id": identity.attempt_id,
+                        "owner_binding": {"workspace_id": identity.workspace_id,
+                            "principal_id": identity.principal_id, "principal_epoch": 4,
+                            "client_id": identity.client_id, "grant_id": identity.grant_id}}
+            return {"leases": [{"item_id": 7, "run_id": run_id,
+                                "principal_id": identity.principal_id,
+                                "workspace_id": identity.workspace_id, "state": "active"}],
+                    "current_lease": {"item_id": 7, "run_id": run_id,
+                        "principal_id": identity.principal_id, "workspace_id": identity.workspace_id,
+                        "state": "active", "stale": False}}
+
+    result = SprintctlOwnerResolver(Owner())(context=context, repo_id="repo-1", work_item_id=7,
+        attempt_id=identity.attempt_id, run_id=run_id, require_active_lease=True)
+    assert result == OwnerScope("ws-1", "issuer:subject:4", "repo-1", 7, identity.attempt_id)
+    assert [operation for operation, _, _ in calls] == [
+        "work.read.item", "work.run.invocation-receipt-get-v1", "work.lease.read-v1"]
+    assert all(owner_context.repo_id == "repo-1" for _, _, owner_context in calls)
 
 
 class Store:
@@ -36,7 +76,7 @@ class Store:
         return "repo-1", 7
 
     def reservation_scope(self, caller, reservation_id):
-        return "repo-1", 7, "att_00000000000000000000000001"
+        return "repo-1", 7, "att_00000000000000000000000001", "run_00000000000000000000000001"
 
     def create_budget(self, caller, **kwargs):
         self.calls.append((caller, kwargs))
@@ -44,7 +84,7 @@ class Store:
 
 
 def resolver(**claims):
-    return OwnerScope(**claims)
+    return OwnerScope(**{key: claims[key] for key in ("workspace_id", "principal_id", "repo_id", "work_item_id", "attempt_id")})
 
 
 def test_authenticated_same_scope_create_preserves_exact_decimal_and_caller():
@@ -66,7 +106,8 @@ def test_authenticated_same_scope_create_preserves_exact_decimal_and_caller():
 ])
 def test_resolver_cannot_authorize_claims_from_another_authenticated_scope(context, args):
     def wrong_scope(**claims):
-        return OwnerScope(**{**claims, "workspace_id": "ws-1", "principal_id": "agent-1"})
+        return OwnerScope(**{key: ("ws-1" if key == "workspace_id" else "agent-1" if key == "principal_id" else claims[key])
+                              for key in ("workspace_id", "principal_id", "repo_id", "work_item_id", "attempt_id")})
     app = BudgetApplication(Store, wrong_scope)
     with pytest.raises(PermissionError):
         app._scope(context, args)
@@ -80,7 +121,8 @@ def test_missing_owner_resolver_fails_closed():
 
 def test_attempt_must_be_resolved_by_owner_not_claimed_identity():
     def owner(**claims):
-        return OwnerScope(**{**claims, "attempt_id": "att_00000000000000000000000001"})
+        return OwnerScope(**{key: ("att_00000000000000000000000001" if key == "attempt_id" else claims[key])
+                              for key in ("workspace_id", "principal_id", "repo_id", "work_item_id", "attempt_id")})
     app = BudgetApplication(Store, owner)
     args = {"repo_id": "repo-1", "work_item_id": 7, "attempt_id": "att_00000000000000000000000002"}
     with pytest.raises(PermissionError, match="not owned"):
@@ -123,7 +165,7 @@ def test_real_catalog_registration_and_invocation_validates_inputs_outputs_and_c
     from vuoro_service.identity import Identity, InvocationContext
 
     def owner(**claims):
-        return OwnerScope(**claims)
+        return OwnerScope(**{key: claims[key] for key in ("workspace_id", "principal_id", "repo_id", "work_item_id", "attempt_id")})
 
     app = BudgetApplication(lambda: bench.new_store(), owner)
     registry = CatalogRegistry()
@@ -156,7 +198,7 @@ def test_real_catalog_registration_and_invocation_validates_inputs_outputs_and_c
             context("reserve-key-1", "budget:reserve")))
     held = awaitable(registry.invoke(registry.get("budget.reservation.reserve-v1"),
         {"repo_id": "repo-1", "work_item_id": 7, "budget_id": created["budget_id"], "attempt_id": attempt(1),
-         "provider": "anthropic", "route": "messages-api", "amount": "80"}, context("reserve-key-1", "budget:reserve")))
+         "run_id": "run_00000000000000000000000001", "provider": "anthropic", "route": "messages-api", "amount": "80"}, context("reserve-key-1", "budget:reserve")))
     awaitable(registry.invoke(registry.get("budget.commitment.set-limit-v1"),
         {"repo_id": "repo-1", "work_item_id": 7, "budget_id": created["budget_id"], "limit": "50", "expected_revision": 2},
         context("lower-limit-key-1")))
@@ -167,10 +209,10 @@ def test_real_catalog_registration_and_invocation_validates_inputs_outputs_and_c
     assert status["commitment"] == {"repo_id": "repo-1", "work_item_id": 7}
     assert set(status["residual_exposure"]) == {"unbilled_holds", "beyond_reservations_known", "beyond_reservations_unknown", "overdue_bills"}
     awaitable(registry.invoke(registry.get("budget.reservation.mark-dispatched-v1"),
-        {"repo_id": "repo-1", "work_item_id": 7, "attempt_id": attempt(1), "reservation_id": held["reservation_id"]},
+        {"repo_id": "repo-1", "work_item_id": 7, "attempt_id": attempt(1), "run_id": "run_00000000000000000000000001", "reservation_id": held["reservation_id"]},
         context("dispatch-key-1", "budget:reserve")))
     awaitable(registry.invoke(registry.get("budget.reservation.mark-finished-v1"),
-        {"repo_id": "repo-1", "work_item_id": 7, "attempt_id": attempt(1), "reservation_id": held["reservation_id"], "provider_end": "completed"},
+        {"repo_id": "repo-1", "work_item_id": 7, "attempt_id": attempt(1), "run_id": "run_00000000000000000000000001", "reservation_id": held["reservation_id"], "provider_end": "completed"},
         context("finish-key-1", "budget:reserve")))
     awaitable(registry.invoke(registry.get("budget.cost.record-cost-v1"),
         {"repo_id": "repo-1", "work_item_id": 7, "budget_id": created["budget_id"], "attempt_id": attempt(1),
@@ -178,7 +220,7 @@ def test_real_catalog_registration_and_invocation_validates_inputs_outputs_and_c
          "final": True, "evidence_ref": "evidence-1", "revision": 1, "reservation_id": held["reservation_id"]},
         context("cost-key-1", "budget:cost-report")))
     awaitable(registry.invoke(registry.get("budget.reservation.cancel-v1"),
-        {"repo_id": "repo-1", "work_item_id": 7, "attempt_id": attempt(1), "reservation_id": held["reservation_id"]},
+        {"repo_id": "repo-1", "work_item_id": 7, "attempt_id": attempt(1), "run_id": "run_00000000000000000000000001", "reservation_id": held["reservation_id"]},
         context("cancel-key-1", "budget:reserve")))
     with pytest.raises(OperationRejectedError) as denied:
         awaitable(registry.invoke(registry.get("budget.commitment.status-v1"),
