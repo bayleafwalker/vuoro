@@ -463,3 +463,79 @@ def test_real_transport_overall_timeout_calls_only_catalog_snapshot_and_changes(
     asyncio.run(run())
     assert operations == ["execution.action.get", "execution.action.changes"]
     assert not any("cancel" in operation or "enqueue" in operation for operation in operations)
+
+
+@pytest.mark.parametrize("fault", ["connection", "cursor_expired"])
+def test_wait_pauses_longer_while_the_service_keeps_failing(fault):
+    attempts = 0
+    def handler(request):
+        nonlocal attempts
+        if request.url.path == "/api/catalog/v1": return httpx.Response(200, json=CATALOG)
+        payload = __import__("json").loads(request.content)
+        if payload["operation"].endswith(".get"):
+            return httpx.Response(200, json={"status": "accepted", "result": {
+                "schema_version": "resource-snapshot/v1", "reference": "ref", "revision": "r", "cursor": "c1",
+                "terminal": False, "state": {}}})
+        attempts += 1
+        if fault == "connection": raise httpx.ConnectError("down")
+        return httpx.Response(409, json={"status": "rejected", "error": {"code": "cursor_expired", "message": "gone"}})
+    async def run():
+        async with AsyncVuoroClient(_profile(), lambda _: "credential", transport=httpx.MockTransport(handler)) as client:
+            with pytest.raises(TimeoutError):
+                await client.wait("execution.action", "ref", timeout=1)
+    asyncio.run(run())
+    # Pauses of at least 0.1, 0.2 and 0.4 s, then one of 0.8 s that the timeout cuts short.
+    assert 3 <= attempts <= 6
+
+
+@pytest.mark.parametrize("wait_seconds,read", [(0, 5.0), (30, 40.0)])
+def test_a_long_poll_is_read_for_longer_than_it_may_stay_quiet(wait_seconds, read):
+    timeouts = []
+    def handler(request):
+        if request.url.path == "/api/catalog/v1": return httpx.Response(200, json=CATALOG)
+        timeouts.append(request.extensions["timeout"])
+        return httpx.Response(200, json={"status": "accepted", "result": {
+            "schema_version": "resource-changes/v1", "reference": "ref", "next_cursor": "c2", "events": []}})
+    async def run():
+        async with AsyncVuoroClient(_profile(), lambda _: "credential", transport=httpx.MockTransport(handler)) as client:
+            await client.changes("execution.action", "ref", "c1", wait_seconds=wait_seconds)
+    asyncio.run(run())
+    assert timeouts == [{"connect": 5.0, "read": read, "write": 5.0, "pool": 5.0}]
+
+
+def _scripted_wait(steps, **options):
+    """`wait` against scripted answers to `changes`: an exception, or a list of events."""
+    client = AsyncVuoroClient(_profile(), lambda _: "secret")
+    answers = iter(steps)
+    async def get(_kind, ref, *, repo_id=None):
+        return {"reference": ref, "cursor": "c", "terminal": False}
+    async def changes(*_args, **_kwargs):
+        answer = next(answers)
+        if isinstance(answer, Exception): raise answer
+        return {"next_cursor": "c", "events": answer}
+    async def descriptor(_kind): return CATALOG, CATALOG["resource_kinds"][0]
+    client.get, client.changes, client._resource_descriptor = get, changes, descriptor
+    async def run():
+        try:
+            return await asyncio.wait_for(client.wait("execution.action", "ref", **options), 5)
+        finally:
+            await client.aclose()
+    return run
+
+
+@pytest.mark.parametrize("wait_seconds", [0, 30])
+def test_wait_pauses_after_early_empty_batches_and_starts_over_after_an_event(monkeypatch, wait_seconds):
+    pauses = []
+    async def pause(failures, _deadline): pauses.append(failures)
+    monkeypatch.setattr(AsyncVuoroClient, "_pause", staticmethod(pause))
+    event, last = {"event_id": "e", "terminal": False}, {"event_id": "z", "terminal": True}
+    down = httpx.ConnectError("down")
+    asyncio.run(_scripted_wait([down, [], down, [event], down, [], [last]], wait_seconds=wait_seconds)())
+    assert pauses == [1, 2, 3, 1, 2]
+
+
+def test_a_pause_ends_at_the_timeout_of_the_caller(monkeypatch):
+    monkeypatch.setattr("vuoro_client.client.random.uniform", lambda *_: 1000.0)
+    run = _scripted_wait([httpx.ConnectError("down")] * 2, timeout=0.2)
+    with pytest.raises(TimeoutError, match="overall timeout"):
+        asyncio.run(run())

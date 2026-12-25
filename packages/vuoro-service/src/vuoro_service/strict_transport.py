@@ -401,6 +401,11 @@ def mount_strict_routes(app: FastAPI, *, contract: StrictContract, catalog: Stri
     @app.post(INVOKE_PATH, include_in_schema=False)
     async def strict_invoke(request: Request) -> Response:
         try:
+            # Nothing here expands a body, so an encoded one is not read as JSON,
+            # even when its bytes happen to be.
+            if any(coding.strip().lower() != "identity"
+                   for coding in request.headers.getlist("content-encoding")):
+                raise WireValueError("body is encoded")
             envelope = parse_wire(await request.body())
         except WireValueError:
             envelope = None

@@ -6,6 +6,7 @@ from collections.abc import Callable, Mapping
 from importlib.metadata import PackageNotFoundError, version
 import asyncio
 import math
+import random
 import time
 from typing import Any, Literal
 from uuid import uuid4
@@ -216,6 +217,7 @@ class AsyncVuoroClient:
         basis_revision: str | None = None,
         idempotency_key: str | None = None,
         repo_id: str | None = None,
+        read_timeout: float | None = None,
     ) -> Any:
         catalog, operation = await self._operation(operation_name)
         Draft202012Validator(operation["input_schema"]).validate(arguments)
@@ -235,6 +237,7 @@ class AsyncVuoroClient:
             headers=self._headers(authenticated=True)
             | {"X-Request-ID": invocation_request_id},
             json=payload,
+            timeout=self._timeout(read_timeout),
         )
         envelope = response.json()
         if (
@@ -632,6 +635,8 @@ class AsyncVuoroClient:
             descriptor["observation"]["changes_operation"],
             {"resource_ref": resource_ref, "cursor": cursor, "wait_seconds": wait_seconds},
             repo_id=repo_id,
+            # A quiet long poll answers only after wait_seconds.
+            **({"read_timeout": wait_seconds + 10.0} if wait_seconds else {}),
         )
         result = ResourceChanges.model_validate(result).model_dump(mode="json")
         if not isinstance(result, dict) or result.get("reference") != resource_ref:
@@ -661,6 +666,18 @@ class AsyncVuoroClient:
         result["events"] = deduplicated
         return result
 
+    def _timeout(self, read: float | None) -> httpx.Timeout:
+        usual = self._http.timeout
+        if read is None:
+            return usual
+        return httpx.Timeout(connect=usual.connect, read=read, write=usual.write, pool=usual.pool)
+
+    @staticmethod
+    async def _pause(failures: int, deadline: float) -> None:
+        """Wait longer after each failure in a row, and not in step with other clients."""
+        delay = min(10.0, 0.2 * 2 ** min(failures - 1, 6)) * random.uniform(0.5, 1.0)
+        await asyncio.sleep(max(0.0, min(delay, deadline - time.monotonic())))
+
     async def wait(
         self,
         resource_kind: str,
@@ -689,15 +706,18 @@ class AsyncVuoroClient:
             if snapshot["terminal"]:
                 return snapshot
             cursor = snapshot["cursor"]
+        failures = 0
         while True:
             remaining = deadline - time.monotonic()
             if remaining <= 0:
                 raise TimeoutError("resource wait exceeded its overall timeout")
+            asked = min(wait_seconds, max(1, math.ceil(remaining)))
+            started = time.monotonic()
             try:
                 delta = await asyncio.wait_for(
                     self.changes(
                         resource_kind, resource_ref, cursor,
-                        wait_seconds=min(wait_seconds, max(1, math.ceil(remaining))),
+                        wait_seconds=asked,
                         repo_id=repo_id,
                     ),
                     timeout=remaining,
@@ -705,6 +725,9 @@ class AsyncVuoroClient:
             except InvocationRejectedError as error:
                 if error.code != "cursor_expired":
                     raise
+                failures += 1
+                if failures > 1:
+                    await self._pause(failures - 1, deadline)
                 snapshot = await self.get(resource_kind, resource_ref, repo_id=repo_id)
                 if snapshot["terminal"]:
                     return snapshot
@@ -713,7 +736,14 @@ class AsyncVuoroClient:
             except (httpx.TimeoutException, httpx.TransportError):
                 if self._observation_hook:
                     self._observation_hook({"event": "observation.reconnecting", "resource_kind": resource_kind})
+                failures += 1
+                await self._pause(failures, deadline)
                 continue
+            if delta["events"] or time.monotonic() - started >= 1.0:
+                failures = 0
+            else:  # An empty answer at once: the owner did not wait, so this side does.
+                failures += 1
+                await self._pause(failures, deadline)
             cursor = delta["next_cursor"]
             if any(bool(event.get("terminal")) for event in delta["events"]):
                 return await self.get(resource_kind, resource_ref, repo_id=repo_id)
