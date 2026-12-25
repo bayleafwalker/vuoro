@@ -141,7 +141,8 @@ recorded here.
   Sprintctl 0.37.0 and auditctl 0.4.0 wheels in every image profile. The other
   owners are unchanged. A database that 0.1.120 still runs on schema 35 works too;
   its move to 38 stays the migration described for 0.1.120. From 0.1.119 or
-  earlier, follow the steps of 0.1.120 as well.
+  earlier, follow the steps of 0.1.120 as well. In those steps, read Sprintctl
+  0.37.0 for 0.35.0.
 - **Upgrade order:** back up, stop every runtime that uses the database, upgrade
   all of them to Sprintctl 0.37.0, then start them. Upgrade the service before
   the clients. Sprintctl 0.35.0 ignores the expiry of an attempt authorization and
@@ -151,8 +152,9 @@ recorded here.
   requires them. Sprintctl 0.36.0 and older do not enforce the requirement: a plain
   accept closes such work, and after a `revise` the worker can settle it alone.
   `docs/architecture/grant-and-identity-enforcement.md` has a query that finds it.
-- **Rollback, attempts:** the old pin is enough to run; no restore is needed. Two
-  effects remain. Sprintctl 0.35.0 redeems an expired authorization, so first redeem or
+- **Rollback, attempts:** to go back to 0.1.120 the old pin is enough to run; no
+  restore is needed. To go back to 0.1.119 or earlier after the migration to 38,
+  restore the backup. After a rollback to 0.1.120 two effects remain. Sprintctl 0.35.0 redeems an expired authorization, so first redeem or
   seal every one that has an `expires_at`. And 0.35.0 cannot return an attempt
   that has one, also when it is redeemed or sealed: `work.effect.attempt-get-v1`
   answers 500 `adapter-result-invalid` until the runtime is upgraded again. The

@@ -136,7 +136,8 @@ worker is still the worker, and so is everyone who ever held a lease on the item
     nothing. If a publication was interrupted before its result was confirmed, it
     stays open while the basis is refused.
   - Both look at the current Release only. After a `revise` the work still needs a
-    verdict, but a new proposal for it can be published.
+    verdict, but a new proposal for it can be published. So can an accepted effect
+    that was proposed without a Release, until there is a new Release.
 - Sprintctl 0.36.0 and older do not enforce the requirement. Settle, withdraw or
   reject such work before a rollback, and do not run both on one database. This
   finds it, in the schema of the work tables:
