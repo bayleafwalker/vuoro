@@ -67,6 +67,10 @@ recorded here.
   a dirty checkout, names the resolved commit and blob, and adds a
   `source-changed` notice when the checkout differs.
 
+- vuoro-reconciler publishes nothing for work whose current Release needs
+  independent checks: the effect fails with `independent-checks-unsupported`. The
+  owner still accepts such an effect, and an older reconciler publishes it.
+
 - vuoro-reconciler refuses an acceptance by the proposing principal also after
   that principal was reissued under a new epoch, and re-reads the auto-accept
   file each cycle, so a withdrawn policy takes effect without a restart. While
@@ -116,7 +120,9 @@ Prepared, not yet published.
 - **Independent checks and effects:** do not combine them yet. For such a Release
   `work.effect.export-proposal-v2` to `-v4` answer 409
   `proposal-export-unsupported-contract` and `work.effect.basis-v1` and `-v2`
-  answer 409 `effect-basis-invalid`, so nothing new is published for it.
+  answer 409 `effect-basis-invalid`. The owner still takes and accepts a proposal
+  for it. Upgrade vuoro-reconciler too: only this version and later ones refuse to
+  publish it.
 - **Old contracts:** work that still has an `identity-separated` contract from
   Sprintctl 0.9.0 can be leased again and then needs a verdict.
 - **Migration jobs:** the Kustomize work Job and the Compose migration pass the
@@ -144,6 +150,7 @@ Prepared, not yet published.
 - **Rollback, independent checks:** first settle, withdraw or reject all work that
   requires them. Sprintctl 0.36.0 and older do not enforce the requirement: a plain
   accept closes such work, and after a `revise` the worker can settle it alone.
+  `docs/architecture/grant-and-identity-enforcement.md` has a query that finds it.
 - **Rollback, attempts:** the old pin is enough to run; no restore is needed. Two
   effects remain. Sprintctl 0.35.0 redeems an expired authorization, so first redeem or
   seal every one that has an `expires_at`. And 0.35.0 cannot return an attempt

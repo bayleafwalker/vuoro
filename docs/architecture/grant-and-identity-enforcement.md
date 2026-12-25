@@ -124,12 +124,27 @@ worker is still the worker, and so is everyone who ever held a lease on the item
   (409 `invalid-transition`) do not replace the verdict.
 - Do not combine this with effect proposals. The published export and basis
   results cannot carry the profile, so the owner refuses them for such a Release
-  (409 `proposal-export-unsupported-contract` and `effect-basis-invalid`). The
-  reconciler reads the basis before each new publication, so it publishes nothing.
-  If a publication was interrupted before its result was confirmed, it stays open
-  while the basis is refused.
+  (409 `proposal-export-unsupported-contract` and `effect-basis-invalid`). It still
+  takes and accepts the proposal itself. The reconciler therefore stops it:
+  - The ordinary path reads the current Release before each push and pull request
+    and fails the effect with `independent-checks-unsupported`. A reconciler from
+    before this change publishes it.
+  - The protected path reads the basis before each new publication, so it publishes
+    nothing. If a publication was interrupted before its result was confirmed, it
+    stays open while the basis is refused.
+  - Both look at the current Release only. After a `revise` to a weaker contract the
+    work still needs a verdict, but its effects can be published again.
 - Sprintctl 0.36.0 and older do not enforce the requirement. Settle, withdraw or
-  reject such work before a rollback, and do not run both on one database.
+  reject such work before a rollback, and do not run both on one database. This
+  finds it, in the schema of the work tables:
+
+```sql
+SELECT DISTINCT i.repo_id, i.id, i.status
+FROM work_item i
+JOIN work_release r ON r.repo_id = i.repo_id AND r.work_item_id = i.id
+WHERE r.acceptance_contract->>'verification_profile' = 'identity-separated'
+  AND i.status <> 'done';
+```
 
 Two principals can still belong to one person, and the owner does not check that
 the evidence is true.

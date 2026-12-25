@@ -142,12 +142,18 @@ def test_a_failed_check_rejects_the_report_and_frees_the_work(team):
 
 
 def test_effect_reads_refuse_work_that_needs_independent_checks(team):
-    """Their published results cannot carry this contract."""
-    subject = team.item(CONTRACT)
-    intent = ok(team.call('work.effect.propose-v1', {'run_id': team.run('worker'), 'item_id': subject,
-        'repository': 'example', 'base_commit': 'b' * 40, 'title': 'Typo', 'rationale': 'Fix typo',
-        'unified_diff': PATCH, 'idempotency_key': key()}, 'worker'))['intent']
-    asked = {'intent_id': intent['intent_id'], 'intent_revision': intent['revision']}
+    """Their published results cannot carry this contract. The owner still takes the proposal."""
+    def propose(contract):
+        intent = ok(team.call('work.effect.propose-v1', {'run_id': team.run('worker'), 'item_id': team.item(contract),
+            'repository': 'example', 'base_commit': 'b' * 40, 'title': 'Typo', 'rationale': 'Fix typo',
+            'unified_diff': PATCH, 'idempotency_key': key()}, 'worker'))['intent']
+        return {'intent_id': intent['intent_id'], 'intent_revision': intent['revision']}
+
+    # The same contract without the requirement can be read.
+    asked = propose({**CONTRACT, 'verification_profile': 'checked'})
+    for read in ('basis-v1', 'basis-v2', 'export-proposal-v2', 'export-proposal-v3', 'export-proposal-v4'):
+        ok(team.call(f'work.effect.{read}', asked, 'operator'))
+    asked = propose(CONTRACT)
     for version in (1, 2):
         refused(team.call(f'work.effect.basis-v{version}', asked, 'operator'), 409, 'effect-basis-invalid')
     for version in (2, 3, 4):
