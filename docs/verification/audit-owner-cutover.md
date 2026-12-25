@@ -18,11 +18,21 @@ CI too. The audit schema is created by 0.3.1 and never migrated.
 | **Rollback.** Read both, submit the next line without `resolved_context` | 0.3.1 | Both returned, third stored, earlier rows unchanged |
 | **Second cutover.** Read all, submit the next line | 0.4.0 | Three returned in order, fourth stored |
 
-## The way back with a stored decision
+## What the way back cannot return
 
-After 0.4.0 stored a record of class `decision`, 0.3.1 answers 500
-`adapter-result-invalid` for every page that holds it. Pages before and after it
-work, and so does its receipt. The row does not change, and 0.4.0 returns it again.
+Tested for two records that 0.4.0 stores and the result schema of 0.3.1 refuses:
+
+- a record of class `decision`;
+- a record with an empty `detail`, as `auditctl add --detail ""` writes it.
+
+0.3.1 answers 500 `adapter-result-invalid` for every page that holds one. Pages
+before and after it work, and so does its receipt. The row does not change, and
+0.4.0 returns it again. Look for both before going back:
+
+```sql
+SELECT ingest_offset, event_id FROM audit.ingest_observation
+WHERE record_class = 'decision' OR payload->>'detail' = '';
+```
 
 ## When the answer is lost
 

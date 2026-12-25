@@ -87,9 +87,10 @@ SEARCH_COUNTS = ("artifacts_without_text", "texts_partly_indexed")
 
 # auditctl 0.4.0 generates both schemas of its five operations from one contract.
 # Reviewed field by field against 0.3.1. Inputs accept more: `resolved_context`,
-# the record class `decision` and old spellings of times and ids. `receipt.lookup`
-# loses its oneOf, which the owner enforces. Results gain `state` and
-# `missing_observations`. Name -> (descriptor before, descriptor after).
+# the record class `decision`, an empty `detail` and old spellings of times and ids.
+# 0.3.1 cannot return a stored `decision` or a stored empty `detail`.
+# `receipt.lookup` loses its oneOf, which the owner enforces. Results gain `state`
+# and `missing_observations`. Name -> (descriptor before, descriptor after).
 AUDITCTL_040 = {
     "audit.observation.list": (
         "4edadfdf0cda591e75a8550d2446f1021136d98dbeaa0c32f7d77a08a241a273",

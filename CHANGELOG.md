@@ -117,14 +117,17 @@ Prepared, not yet published.
   answers 500 `adapter-result-invalid` until the runtime is upgraded again. The
   records are kept. No operation lists attempts, so callers need their ids.
 - **Rollback, audit:** auditctl 0.3.1 reads and continues what 0.4.0 stored, with
-  one exception. A page that holds a record of class `decision` answers 500
-  `adapter-result-invalid`. A reader has to step over it with `after_offset`, so
-  look for such records before going back. Receipts still work. Lines that carry
+  two exceptions: a record of class `decision`, and a record whose `detail` is
+  empty, as `auditctl add --detail ""` writes it. Every page that holds one answers
+  500 `adapter-result-invalid`, and a reader has to step over it with
+  `after_offset`. Look for both before going back. Receipts still work. Lines that carry
   `resolved_context` are refused again.
 - **Audit submissions:** the service now stores lines as `auditctl add` writes
   them. Before, it refused every one with 422 `schema-validation-failed`, because
   of their `resolved_context`. That member can hold local paths; it is neither
-  stored nor returned. The class `decision` is accepted as well.
+  stored nor returned. Records of class `decision` are accepted as well, with the
+  same authority `audit.observation.submit`: every client that may submit may now
+  store one.
 - Audit results have new required members: `missing_observations` on a page,
   `state` on a receipt lookup, both on a stream status. A consumer with its own
   closed copy of the old schemas has to replace it first.
