@@ -108,8 +108,10 @@ Prepared, not yet published.
 - **Migration jobs:** the Kustomize work Job and the Compose migration pass the
   database URL to `sprintctl` and `vuoro-workspace` by environment, not as an
   argument that other processes can read. The Job still takes its DSN from
-  `VUORO_WORK_MIGRATION_DSN`, so an overlay that sets it needs no change. An overlay
-  with its own command should drop `--url` too.
+  `VUORO_WORK_MIGRATION_DSN`, so an overlay that sets only that needs no change. An
+  overlay with its own command should drop `--url` too, one that patches the old
+  arguments by position must drop that patch, and one that already sets
+  `SPRINTCTL_URL` must stop doing so.
 - **Request log:** `vuoro-service serve` writes one JSON line to stdout for each
   request under `/api/` and `/internal/`: the principal, the client's proven id
   and its stated name and version, the operation, and the status. The service
