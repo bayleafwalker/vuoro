@@ -9,8 +9,9 @@ immutable release candidate digest, supply `vuoro-runtime-dsns`,
 The four migration Jobs are intentionally `suspend: true`. An overlay enables
 each job only with its migration-role DSN, waits for owner compatibility
 evidence, then deploys the runtime role. The deployment never receives a
-migration DSN, and no job should be enabled automatically as part of a service
-rollout.
+migration DSN. A job passes its DSN to the owner command by environment, not as
+an argument, where other processes could read it; keep that in overlays. No job
+should be enabled automatically as part of a service rollout.
 
 The base has no namespace, CNPG resource, ingress, backup policy, or concrete
 network destination. Those are deployment-owned appservice concerns.

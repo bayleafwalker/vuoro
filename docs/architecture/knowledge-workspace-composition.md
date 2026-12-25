@@ -300,11 +300,12 @@ superuser (`runtime_role_is_superuser`).
 ## Migration entrypoint
 
 The owner CLI ships in the same wheel. It runs as the migration role only,
-mirroring the work Job's `sprintctl remote-schema migrate --url …`:
+like `sprintctl remote-schema migrate` in the work Job. Both read the connection
+string from the environment: other users of the host can read process arguments.
 
 ```bash
-vuoro-workspace migrate --dsn "$VUORO_KNOWLEDGE_MIGRATION_DSN" --schema knowledge
-vuoro-workspace check --dsn "$VUORO_KNOWLEDGE_RUNTIME_DSN" --schema knowledge \
+VUORO_WORKSPACE_DSN="$VUORO_KNOWLEDGE_MIGRATION_DSN" vuoro-workspace migrate --schema knowledge
+VUORO_WORKSPACE_DSN="$VUORO_KNOWLEDGE_RUNTIME_DSN" vuoro-workspace check --schema knowledge \
   --runtime-role "$VUORO_KNOWLEDGE_RUNTIME_ROLE"   # exits 2 when incompatible
 ```
 

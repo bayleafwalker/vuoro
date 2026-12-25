@@ -209,7 +209,7 @@ owner-scoped item, receipt and lease observations.
 
 For deployment after the released wheel is available:
 
-1. Run `vuoro-budget migrate --dsn "$VUORO_BUDGET_MIGRATION_DSN"` using a
+1. Run `VUORO_BUDGET_DSN="$VUORO_BUDGET_MIGRATION_DSN" vuoro-budget migrate` using a
    dedicated migration login with database `CONNECT` and `CREATE`, plus schema
    ownership/DDL rights for `commitment`. This command is the only budget path
    that runs DDL.

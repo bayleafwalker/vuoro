@@ -31,9 +31,9 @@ services:
     entrypoint: ["/bin/sh", "-ec"]
     command:
       - |
-        sprintctl remote-schema migrate --url "$$WORK_MIGRATION_DSN" --json
+        SPRINTCTL_URL="$$WORK_MIGRATION_DSN" sprintctl remote-schema migrate --json
         auditctl-central-schema migrate --dsn-env AUDIT_MIGRATION_DSN --schema audit --migration-role audit_migration --runtime-role audit_runtime
-        vuoro-workspace migrate --dsn "$$KNOWLEDGE_MIGRATION_DSN" --schema knowledge
+        VUORO_WORKSPACE_DSN="$$KNOWLEDGE_MIGRATION_DSN" vuoro-workspace migrate --schema knowledge
     environment:
       WORK_MIGRATION_DSN: postgresql://work_migration:${VUORO_COMPOSE_WORK_MIGRATION_PASSWORD:?set the work_migration password}@postgres:5432/vuoro?options=-csearch_path%3Dwork
       AUDIT_MIGRATION_DSN: postgresql://audit_migration:${VUORO_COMPOSE_AUDIT_MIGRATION_PASSWORD:?set the audit_migration password}@postgres:5432/vuoro

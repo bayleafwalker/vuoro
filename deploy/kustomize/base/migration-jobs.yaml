@@ -15,13 +15,16 @@ spec:
       containers:
         - name: migrate-work
           image: ghcr.io/bayleafwalker/vuoro-service@sha256:0000000000000000000000000000000000000000000000000000000000000000
-          command: ["sprintctl", "remote-schema", "migrate", "--url", "$(VUORO_WORK_MIGRATION_DSN)", "--json"]
+          command: ["sprintctl", "remote-schema", "migrate", "--json"]
           env:
             - name: VUORO_WORK_MIGRATION_DSN
               valueFrom:
                 secretKeyRef:
                   name: vuoro-migration-dsns
                   key: work
+            # Sprintctl reads the URL here, so the password is in no argument.
+            - name: SPRINTCTL_URL
+              value: $(VUORO_WORK_MIGRATION_DSN)
 ---
 apiVersion: batch/v1
 kind: Job

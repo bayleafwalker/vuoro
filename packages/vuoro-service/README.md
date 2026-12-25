@@ -17,7 +17,7 @@ runtime that shares the database (it runs on schemas 32 to 38, and 0.34.0
 refuses 36 and later); set default privileges for the migration role, so that
 the runtime role gets `SELECT`, `INSERT` and `UPDATE` on the new table
 `project_dep`; stop writers and back up; migrate with
-`sprintctl remote-schema migrate`; restart every service on the database; then
+`sprintctl remote-schema migrate`, with the URL in `SPRINTCTL_URL`; restart every service on the database; then
 check with a `work.read.next-work` read, because the compatibility check passes
 without the grant. After the migration, rollback means restoring the backup and
 the old pin. The changelog has the exact steps, the new refusals and the changed

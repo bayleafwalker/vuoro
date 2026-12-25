@@ -30,7 +30,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     for name, text in (("migrate", "apply pending migrations (migration role)"),
                        ("check", "check schema compatibility (read-only)")):
         cmd = sub.add_parser(name, help=text)
-        cmd.add_argument("--dsn", default=os.environ.get(DSN_ENV), help=f"PostgreSQL DSN (default ${DSN_ENV})")
+        cmd.add_argument("--dsn", default=os.environ.get(DSN_ENV),
+                         help=f"PostgreSQL DSN (default ${DSN_ENV}). Prefer ${DSN_ENV}: other processes can read arguments")
         cmd.add_argument("--schema", default=DEFAULT_SCHEMA)
         if name == "check":
             cmd.add_argument("--runtime-role", help="expected runtime role (default: current role)")
