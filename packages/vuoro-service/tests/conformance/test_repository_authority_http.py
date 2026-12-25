@@ -68,6 +68,12 @@ def test_principals_stay_inside_their_issued_repository_on_the_released_owner(re
                 missing = invoke(own, own, "work.read.item", {"item_id": items[foreign]})
                 assert missing.status_code == 404, missing.text
 
+                # The inventory names the caller's own storage key and nobody else's.
+                inventory = invoke(own, own, "work.read.repositories", {})
+                assert inventory.status_code == 200, inventory.text
+                assert inventory.json()["result"] == {
+                    "repo_id": owners[own], "repositories": [{"repo_id": owners[own]}]}
+
             # A write named by UUID lands under that repository's storage key only.
             created = invoke("alpha", uuids["alpha"], "work.run.register-v1", {
                 "harness_id": "fixture", "harness_build": "test", "model_id": "scripted",

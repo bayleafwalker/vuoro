@@ -4,7 +4,7 @@
   "vuoro-service",
   "vuoro-client",
   "vuoro-workspace",
-  "sprintctl 0.35.0",
+  "sprintctl 0.36.0",
   "auditctl 0.3.1"
  ],
  "categories": {
@@ -116,6 +116,7 @@
    "delegation-invalid",
    "delegation-operation-not-allowed",
    "delegation-run-mismatch",
+   "effect-self-acceptance-refused",
    "environment-mismatch",
    "gateway-identity-expired",
    "gateway-identity-required",
@@ -136,6 +137,7 @@
    "project-member-unauthorized",
    "project-repo-unauthorized",
    "repo-unauthorized",
+   "repository-authorization-required",
    "repository-mismatch",
    "requester-not-owner",
    "review-identity-required",
@@ -186,6 +188,7 @@
    "effect-attempt-already-authorized",
    "effect-attempt-already-consumed",
    "effect-attempt-already-reported",
+   "effect-attempt-expired",
    "effect-attempt-integrity-refused",
    "effect-causal-commit-unbound",
    "effect-causal-historical-evidence",

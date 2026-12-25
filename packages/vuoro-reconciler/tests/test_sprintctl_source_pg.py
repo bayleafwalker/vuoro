@@ -82,10 +82,10 @@ def test_fresh_owner_source_after_restart_reconciles_and_marks_applied(bare_remo
 @pytest.mark.parametrize("acceptor", ["github:100:0", "github:100:1"], ids=["same", "reissued"])
 def test_an_effect_its_proposer_accepted_at_the_owner_is_never_published(
         bare_remote, reconciler_signing_key, acceptor):
-    """The pinned owner records a self-acceptance when one principal holds
-    both capabilities. The reconciler is the control that stops it."""
+    """The pinned owner refuses a self-acceptance. Owners before Sprintctl 0.36.0
+    recorded one, and the reconciler still stops such a stored acceptance."""
     from sprintctl import pg
-    from sprintctl.application import WorkApplication
+    from sprintctl.application import ApplicationRejection, WorkApplication
     url = os.environ["VUORO_EFFECT_TEST_PG_URL"]
     parsed = urlsplit(url)
     assert parsed.hostname in {"127.0.0.1", "localhost"} and parsed.path.startswith("/lease_conformance")
@@ -114,8 +114,17 @@ def test_an_effect_its_proposer_accepted_at_the_owner_is_never_published(
             "unified_diff": "diff --git a/docs/readme.md b/docs/readme.md\n--- a/docs/readme.md\n"
                             "+++ b/docs/readme.md\n@@ -1 +1 @@\n-old\n+new\n",
             "idempotency_key": uuid.uuid4().hex})["intent"]
-        call(acceptor, "work.effect.accept-v1", {name: proposal[name] for name in
-             ("intent_id", "revision", "canonical_intent_digest")})
+        binding = {name: proposal[name] for name in ("intent_id", "revision", "canonical_intent_digest")}
+        with pytest.raises(ApplicationRejection) as refused:
+            call(acceptor, "work.effect.accept-v1", binding)
+        assert refused.value.code == "effect-self-acceptance-refused"
+        # The transition an earlier owner made: accepted, by the proposer.
+        stored = store.conn.execute(
+            "UPDATE work_effect_intent SET state = 'accepted', accepted_at = now(), acceptor_principal = %s"
+            " WHERE repo_id = %s AND intent_id = %s",
+            (acceptor, store.repo_id, proposal["intent_id"]))
+        assert stored.rowcount == 1
+        store.conn.commit()
 
         async def invoke(operation, arguments):
             return call("github:900:0", operation, arguments)

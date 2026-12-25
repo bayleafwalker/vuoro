@@ -18,6 +18,12 @@ outcome claims. They do not establish independent provider execution or terminal
 completion. The existing evidence evaluator v1 continues to report unsupported
 execution coverage; consuming these facts requires a separate additive contract.
 
+Since Sprintctl 0.36.0 an authorization expires: `ttl_seconds` is 1 to 86400 and
+86400 by default. A later redemption returns 409 `effect-attempt-expired`, and
+the authorization stays readable and can be sealed. It cannot be replaced for the
+same intent revision and provider operation; that needs a new proposal. What this
+does not stop is in [enforcement](grant-and-identity-enforcement.md).
+
 ## Explicit schema transition
 
 Startup checks compatibility and performs no DDL. Service 0.1.90 accepts schema

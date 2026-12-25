@@ -85,6 +85,42 @@ recorded here.
   envelope and `X-Request-ID`, fixing gateway identity correlation for
   generated and caller-supplied IDs.
 
+## vuoro-service 0.1.121
+
+Prepared, not yet published.
+
+- **Upgrade effect:** no migration; Work stays at schema 38 and still accepts 32
+  to 38. Pins the published, attested Sprintctl 0.36.0 wheel in every image
+  profile. The other owners are unchanged. From 0.1.119 or earlier, follow the
+  steps of 0.1.120 as well.
+- **Upgrade order:** back up, stop every runtime that uses the database, upgrade
+  all of them to Sprintctl 0.36.0, then start them. Sprintctl 0.35.0 ignores the
+  expiry of an attempt authorization and would redeem an expired one.
+- **Rollback:** the old pin is enough to run; no restore is needed. Two effects
+  remain. Sprintctl 0.35.0 redeems an expired authorization, so first redeem or
+  seal every one that has an `expires_at`. And 0.35.0 cannot return an attempt
+  that has one, also when it is redeemed or sealed: `work.effect.attempt-get-v1`
+  answers 500 `adapter-result-invalid` until the runtime is upgraded again. The
+  records are kept. No operation lists attempts, so callers need their ids.
+- **New refusals:** `effect-self-acceptance-refused` (409) when the acceptor has
+  the issuer and subject of the proposer, `effect-attempt-expired` (409) for a
+  late redemption, and `self-approval-refused` (403) now also after a principal
+  was reissued.
+- `work.effect.attempt-open-v1` takes `ttl_seconds`, 1 to 86400 and by default
+  86400, and returns `authorization.expires_at`. An authorization opened before
+  this release has no expiry; redeem or seal it. One that expired cannot be
+  opened again for the same intent revision: submit a new proposal. A caller that
+  passes no `ttl_seconds` gets the 24 hours too.
+- New read `work.read.repositories`: the stored repositories the caller is
+  authorized to read. With a repository authority map it returns storage keys,
+  not the names or UUIDs that callers use in `repo_id`.
+- `work.identity.current` also returns the caller's own `authorities`, and
+  `vuoro-ops role-probe` includes them in its report.
+- The catalog has 167 operations on schema 35 and 170 on 38. Its revision
+  changes, so a client that holds the previous catalog gets `stale-catalog` and
+  must rediscover. A client that checks attempt results against the previous
+  schemas refuses `expires_at` until it does.
+
 ## vuoro-service 0.1.120
 
 - **Upgrade effect:** a Work migration from schema 35 to 38. Pins the published,
