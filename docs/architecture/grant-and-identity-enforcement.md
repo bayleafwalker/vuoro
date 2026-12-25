@@ -9,15 +9,19 @@ designs are in [effect attempts](effect-attempt-composition.md),
 [identity and policy sourcing](workload-identity-and-policy-sourcing.md).
 These are source and disposable-database results, not a deployment check.
 
-The four parts of the VU-K06 acceptance are met at the owner:
+The owner enforces the four parts of the VU-K06 acceptance. The second covers
+only callers that use a grant with an end:
 
 - "Public proposal cannot authorize its own effect." Separate capabilities, and
   since Sprintctl 0.36.0 the owner also refuses the proposer as acceptor, and a
   run's principal as its approver, under any principal epoch.
 - "A late/expired grant fails and is retained as evidence." Run delegations and,
   since 0.36.0, attempt authorizations expire on the owner's clock and stay
-  readable. An expired approval is kept and reported as expired. Nothing in
-  Vuoro consumes approvals, so a consumer has to read `expired` itself.
+  readable. This binds a caller that redeems its authorization before it acts.
+  No package here opens or redeems one: the ordinary path publishes from the
+  public acceptance, which does not expire. An expired approval is kept and
+  reported as expired. Nothing in Vuoro consumes approvals, so a consumer has to
+  read `expired` itself.
 - Changed content needs a new evaluation, and a delegation is never wider than
   its parent (see the results below).
 
@@ -37,7 +41,7 @@ The four parts of the VU-K06 acceptance are met at the owner:
 
 | Grant | Bound to | Ends by | Passing it on |
 | --- | --- | --- | --- |
-| Public acceptance | Intent, revision, content digest, Release digest, acceptor | A changed Release makes it unusable | No |
+| Public acceptance | Intent, revision, content digest, Release digest, acceptor | A changed Release makes it unusable. It does not expire | No |
 | Protected acceptance | The same content, plus the operator identity, keyring and policy revisions | The challenge lasts at most 300 s; the acceptance has no later expiry, but the work basis is re-read before each mutation | No |
 | Attempt authorization | One provider operation, target, Release, and principal/workspace/client/grant | One redemption, sealing, a changed basis, or `expires_at`: 1 s to 24 h after opening, 24 h by default. One opened before Sprintctl 0.36.0 has no expiry | No |
 | Approval | One run and transition, approver | `expires_at` on the owner's clock; no revocation | No |
@@ -114,6 +118,12 @@ removing one needs a restart.
   use within its 30 s lifetime. The runtime cannot see the current epoch.
 - An unredeemed attempt authorization stays usable for up to 24 h while its basis
   is current. One opened before Sprintctl 0.36.0 has no expiry: redeem or seal it.
+- **Attempt expiry stops a redemption, not a report.** After a redemption was
+  refused as expired, `work.effect.mark-applied-v1` on the same intent still
+  returns `applied`: it records what the caller says it did.
+- An intent revision has one authorization for each provider operation. After it
+  expired or was sealed, opening another returns 409
+  `effect-attempt-already-authorized`. Submit a new proposal.
 - Sprintctl 0.35.0 ignores the expiry. A runtime with it on the same database
   redeems an expired authorization, so upgrade all of them together.
 - The protected path relies on the broker's operator challenge for separation. If
