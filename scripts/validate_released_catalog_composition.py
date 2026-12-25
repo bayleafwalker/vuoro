@@ -16,7 +16,7 @@ from vuoro_workspace.vuoro_adapter import KnowledgeApplication, register_knowled
 
 
 EXPECTED_TOTAL = 170
-EXPECTED_REVISION = "f69ecf97030bea1cf9b24b2acc780c0ba15bab2c8ee0bc6e57220569fc301b8b"
+EXPECTED_REVISION = "bf722b8bdc710f0c524a29890203ac48149834aec168dae8fe6f93389869cd6c"
 EXPECTED_DOMAIN_COUNTS = {"work": 144, "audit": 5, "knowledge": 21}
 
 # Sprintctl 0.31.4 changed only the end anchor on these input properties.
@@ -84,6 +84,38 @@ SECTION_OPERATIONS = (
     "knowledge.artifact.begin-v1", "knowledge.item.create-v1", "knowledge.revision.draft-v1",
 )
 SEARCH_COUNTS = ("artifacts_without_text", "texts_partly_indexed")
+
+# auditctl 0.4.0 generates both schemas of its five operations from one contract.
+# Reviewed field by field against 0.3.1. Inputs accept more: `resolved_context`,
+# the record class `decision` and old spellings of times and ids. `receipt.lookup`
+# loses its oneOf, which the owner enforces. Results gain `state` and
+# `missing_observations`. Name -> (descriptor before, descriptor after).
+AUDITCTL_040 = {
+    "audit.observation.list": (
+        "4edadfdf0cda591e75a8550d2446f1021136d98dbeaa0c32f7d77a08a241a273",
+        "3a8fce2cb58fc9429dee3e908b9fba3afffbcec0c554e66e1dfd09e5b274b7f0",
+    ),
+    "audit.observation.submit": (
+        "04f002d7891776ca83afb97364a28b812a30e5e5e14c26ff0f496d32aa7a5d14",
+        "0dd93ac5ebf3fcbf9d135a025353fabf86979ff810b815981da9aafa98f81615",
+    ),
+    "audit.receipt.lookup": (
+        "6b7e1bed6b1af254c3152ad6c019dd2cc72666b3ff34e2b47aa0d2a94a03df0a",
+        "fa7439197d15dd9fcbd7892a28acc9de746bd4a63212e0493d72bbc28cd4cbda",
+    ),
+    "audit.schema.compatibility": (
+        "b43c857f2bc566e6e0b4f70f5c494ee6c1b156d9bc0bf5e3c04329241e409020",
+        "3fdd969affc0820f48ffd6e8fd16e166a77291ea38e1608f343600439cf9badc",
+    ),
+    "audit.stream.status": (
+        "5726c05868dc822a5fd12c17927868798bf7a53f3b4341306c24d33102651c53",
+        "c05904494394fbc6daa65fc362cb248787b8e8ad05cbce7363a00bfddc2a1afe",
+    ),
+}
+AUDIT_READ = ("audit.observation.read", "read", "not-allowed")
+AUDIT_BOUNDARY = {name: AUDIT_READ for name in AUDITCTL_040} | {
+    "audit.observation.submit": ("audit.observation.submit", "write", "required"),
+}
 
 REVIEWED_ADDITIONS = {
     "knowledge.workspace.affected-v1": "692dcc48ba4787476ee8bed2864a1ea1a8db9171600ef0e511ec7593ddfce6b7",
@@ -229,6 +261,13 @@ def main() -> int:
     relation["required"].remove("target_changed")
     baseline = json.loads(guard.BASELINE.read_text())
     review = json.loads(guard.REVIEW.read_text())
+    audit = {entry["name"]: entry for entry in catalog["operations"] if entry["owning_domain"] == "audit"}
+    assert {name: (entry["required_authority"], entry["execution_semantics"], entry["idempotency"])
+            for name, entry in audit.items()} == AUDIT_BOUNDARY
+    for name, (before, after) in AUDITCTL_040.items():
+        assert guard.digest(audit[name]) == after, name
+        assert baseline["operation_sha256"][name] == before, name
+        baseline["operation_sha256"][name] = after
     guard.validate(legacy_catalog, baseline, review)
     assert guard.falsify_actual_catalog(legacy_catalog, baseline, review) == 9
     return 0

@@ -7,7 +7,8 @@ Service 0.1.121 includes Sprintctl 0.36.0. Attempt authorizations expire, 24 hou
 after opening at most. Sprintctl refuses a principal that accepts its own effect
 proposal or approves its own run, whatever its epoch. Work stays at schema 38.
 Upgrade every runtime on the database together, because Sprintctl 0.35.0 ignores
-the expiry. The changelog has the steps.
+the expiry. The changelog has the steps. It also includes auditctl 0.4.0, which
+stores the lines that `auditctl add` writes; earlier services refused them.
 
 Service 0.1.120 includes Sprintctl 0.35.0, auditctl 0.3.1 and vuoro-workspace
 0.1.4, and moves Work from schema 35 to 38. The budget variant alone pins

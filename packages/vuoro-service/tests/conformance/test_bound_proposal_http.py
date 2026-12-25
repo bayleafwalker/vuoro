@@ -22,7 +22,7 @@ def assert_installed_composition():
                 'sprintctl': ('sprintctl','0.36.0'),
                 'vuoro-adapter-kit': ('vuoro_adapter_kit','0.2.2'),
                 'vuoro-schema-runtime': ('vuoro_schema_runtime','0.1.0'),
-                'auditctl': ('auditctl','0.3.1'),
+                'auditctl': ('auditctl','0.4.0'),
                 'vuoro-workspace': ('vuoro_workspace','0.1.4')}
     for distribution,(module,release) in expected.items():
         assert version(distribution) == release

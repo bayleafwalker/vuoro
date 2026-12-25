@@ -5,7 +5,7 @@
   "vuoro-client",
   "vuoro-workspace",
   "sprintctl 0.36.0",
-  "auditctl 0.3.1"
+  "auditctl 0.4.0"
  ],
  "categories": {
   "validation": [
@@ -297,7 +297,6 @@
   ]
  },
  "effect_none": [
-  "audit-database-unavailable",
   "canonical-project-binding-invalid",
   "canonical-project-binding-required",
   "identity-replay-capacity",
@@ -309,6 +308,7 @@
   "unsupported-backend"
  ],
  "effect_unknown": [
+  "audit-database-unavailable",
   "reservation-receipt-unavailable"
  ],
  "retry_later": [
