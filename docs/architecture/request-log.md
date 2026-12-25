@@ -11,7 +11,7 @@ Health probes are not logged. The access log of the HTTP server is unchanged.
 | Field | Meaning |
 | --- | --- |
 | `route` | The route template; `null` when no route was reached, such as for an unknown path or a body over the limit. |
-| `operation` | The operation the request names, if the active catalog has it; on the work-proof route always `work.proof.read-v1`. Else `null`: an unknown name is not repeated. |
+| `operation` | The operation a well-formed request names, if the active catalog has it; `work.proof.read-v1` for a well-formed work-proof request. Else `null`: an unknown name is not repeated. |
 | `status` | The HTTP status; 500 for an unhandled error; `null` when the request ended without a response. |
 | `identified` | Whether the identity resolver accepted the caller. |
 | `principal` | The opaque principal id the resolver verified; `null` when there is none. |
