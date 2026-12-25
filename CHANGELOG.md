@@ -5,6 +5,9 @@ recorded here.
 
 ## Unreleased
 
+- vuoro-budget and vuoro-workspace: the help of `--dsn` recommends the environment
+  variable, because other processes can read arguments.
+
 - vuoro-client: `StrictVuoroClient.snapshot` and `.changes` read a resource
   through the operations the catalog names. The caller holds the cursor. Delivery
   is at least once, and `cursor_expired` is not recovered automatically.
@@ -102,6 +105,11 @@ recorded here.
 
 Prepared, not yet published.
 
+- **Migration jobs:** the Kustomize work Job and the Compose migration pass the
+  database URL to `sprintctl` and `vuoro-workspace` by environment, not as an
+  argument that other processes can read. The Job still takes its DSN from
+  `VUORO_WORK_MIGRATION_DSN`, so an overlay that sets it needs no change. An overlay
+  with its own command should drop `--url` too.
 - **Request log:** `vuoro-service serve` writes one JSON line to stdout for each
   request under `/api/` and `/internal/`: the principal, the client's proven id
   and its stated name and version, the operation, and the status. The service

@@ -40,10 +40,10 @@ store.status(me, budget)
 ## Operate
 
 ```bash
-vuoro-budget migrate --dsn "$MIGRATION_DSN"        # migration role; the only command that runs DDL
-vuoro-budget runtime-grants --role vuoro_runtime   # prints GRANTs for the migration role to run
-vuoro-budget check --dsn "$RUNTIME_DSN"            # read-only; exits 2 when incompatible
-vuoro-budget inventory                             # validates the inventory and prints it as Markdown
+VUORO_BUDGET_DSN="$MIGRATION_DSN" vuoro-budget migrate   # migration role; the only command that runs DDL
+vuoro-budget runtime-grants --role vuoro_runtime          # prints GRANTs for the migration role to run
+VUORO_BUDGET_DSN="$RUNTIME_DSN" vuoro-budget check        # read-only; exits 2 when incompatible
+vuoro-budget inventory                                    # validates the inventory and prints it as Markdown
 ```
 
 ## Test

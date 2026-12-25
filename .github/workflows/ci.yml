@@ -842,7 +842,7 @@ jobs:
           GRANT CONNECT ON DATABASE lease_conformance_schema28_currentness_ci TO schema27_work_runtime,schema27_audit_runtime,schema27_knowledge_runtime;
           SQL
           psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U m14 -d lease_conformance_schema28_currentness_ci -c 'CREATE SCHEMA work AUTHORIZATION schema27_work_migration'
-          env -u PGPASSWORD "$VUORO_103_OWNER_PREFIX/bin/sprintctl" remote-schema migrate --url "$VUORO_103_WORK_MIGRATION" --json
+          SPRINTCTL_URL="$VUORO_103_WORK_MIGRATION" env -u PGPASSWORD "$VUORO_103_OWNER_PREFIX/bin/sprintctl" remote-schema migrate --json
           psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U m14 -d lease_conformance_schema28_currentness_ci <<'SQL'
           GRANT USAGE ON SCHEMA work TO schema27_work_runtime;
           GRANT SELECT,INSERT,UPDATE,DELETE ON ALL TABLES IN SCHEMA work TO schema27_work_runtime;
