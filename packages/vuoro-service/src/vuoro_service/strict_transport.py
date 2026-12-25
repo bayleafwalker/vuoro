@@ -27,6 +27,7 @@ from pydantic_core import to_jsonable_python
 from referencing import Registry, Resource
 
 from vuoro_service.catalog import CatalogRegistry, RegisteredOperation
+from vuoro_service.request_log import note_operation
 
 CONTRACT_ID = "vuoro-service/strict-transport/v1"
 CONTRACT_VERSION = "1.0.0"
@@ -415,6 +416,8 @@ def mount_strict_routes(app: FastAPI, *, contract: StrictContract, catalog: Stri
                 error_message="invocation envelope is invalid", http_status=400)
         respond = StrictResponder(contract, request_id=envelope["request_id"],
                                   operation=envelope["operation"], revision=catalog.revision)
+        if envelope["operation"] in catalog.operations:
+            note_operation(request.state, envelope["operation"])
 
         async def guarded() -> Response:
             if not speaks_strict(request) or envelope.get("schema_version") != INVOCATION_SCHEMA:

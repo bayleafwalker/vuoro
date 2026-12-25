@@ -25,6 +25,7 @@ constraints, each load-bearing:
 from __future__ import annotations
 
 import asyncio
+from importlib.metadata import PackageNotFoundError, version
 from typing import TYPE_CHECKING, Any
 
 import httpx
@@ -53,6 +54,13 @@ __all__ = [
 #: The runtime shell's client protocol revision.
 CLIENT_PROTOCOL = "1"
 DEFAULT_UPSTREAM_URL = "http://127.0.0.1:8080"
+
+try:
+    _VERSION = version("vuoro-mcp-edge")
+except PackageNotFoundError:  # pragma: no cover - source checkout without metadata
+    _VERSION = "0+unknown"
+#: The name the shell's request log shows for calls from this edge.
+USER_AGENT = f"vuoro-mcp-edge/{_VERSION}"
 
 _PROTOCOL_HEADER = "X-Vuoro-Client-Protocol"
 _IDENTITY_HEADER = "X-Vuoro-Identity"
@@ -103,7 +111,7 @@ class ShellWorkSource:
             timeout=request_timeout,
             transport=transport,
             auth=auth,
-            headers={_PROTOCOL_HEADER: CLIENT_PROTOCOL},
+            headers={_PROTOCOL_HEADER: CLIENT_PROTOCOL, "User-Agent": USER_AGENT},
         )
         self._catalog_revision: str | None = None
         self._catalog_checked = False

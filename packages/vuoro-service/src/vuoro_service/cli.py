@@ -120,6 +120,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.command == "serve":
         import uvicorn
 
+        from vuoro_service.request_log import write_to_stdout
+
+        write_to_stdout()
         uvicorn.run(
             "vuoro_service.composition:create_composed_app",
             factory=True,

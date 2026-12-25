@@ -102,6 +102,11 @@ recorded here.
 
 Prepared, not yet published.
 
+- **Request log:** `vuoro-service serve` writes one JSON line to stdout for each
+  request under `/api/` and `/internal/`: the principal, the client's proven id
+  and its stated name and version, the operation, and the status. The service
+  writes no credential, argument or payload to it. The MCP edge now states its own name and version to
+  the service. See `docs/architecture/request-log.md`.
 - **Upgrade effect:** no migration; Work stays at schema 38 and still accepts 32
   to 38. The audit schema does not change either. Pins the published, attested
   Sprintctl 0.36.0 and auditctl 0.4.0 wheels in every image profile. The other

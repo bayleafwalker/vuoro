@@ -58,6 +58,7 @@ from vuoro_service.identity import (
 from vuoro_service.metrics import RequestMetrics
 from vuoro_service.rate_limit import RateLimitExceededError, RateLimiter, rate_limit_key
 from vuoro_service.repository_authority import RepositoryAuthorities
+from vuoro_service.request_log import RequestLogMiddleware, note_identity, note_operation
 
 
 LOGGER = logging.getLogger(__name__)
@@ -204,6 +205,16 @@ def create_app(
             path=strict_transport.INVOKE_PATH,
             rejection=strict_transport.BODY_TOO_LARGE,
         )
+    # Added last, so that it is outermost and also sees what the others refuse.
+    app.add_middleware(RequestLogMiddleware)
+    resolve_identity = identity_resolver
+
+    async def identity_resolver(request: Request) -> Identity:
+        identity = resolve_identity(request)
+        if inspect.isawaitable(identity):
+            identity = await identity
+        note_identity(request.state, identity)
+        return identity
 
     @app.exception_handler(RequestValidationError)
     async def invalid_request_envelope(
@@ -346,6 +357,8 @@ def create_app(
                         result[key] = value
                     return result
                 envelope = InvocationRequest.model_validate(json.loads(raw, object_pairs_hook=unique))
+                if registry.get(envelope.operation) is not None:
+                    note_operation(request.state, envelope.operation)
                 request.state.vuoro_invocation_request_id = envelope.request_id
                 request.state.vuoro_invocation_body = bytes(raw)
                 identity = identity_resolver(request)
@@ -410,6 +423,7 @@ def create_app(
                         or document["catalog_revision"] != registry.revision
                         or type(document["nonce"]) is not str or not re.fullmatch(r"[0-9a-f]{64}", document["nonce"])):
                     return denied
+                note_operation(request.state, WORK_PROOF_OPERATION)
                 request.state.vuoro_invocation_request_id = document["request_id"]
                 request.state.vuoro_invocation_body = bytes(raw)
                 identity = identity_resolver(request)
@@ -678,6 +692,8 @@ def create_app(
     @app.post("/api/invoke/v1")
     async def invoke(request: Request, invocation: InvocationRequest) -> Response:
         revision = registry.revision
+        if registry.get(invocation.operation) is not None:
+            note_operation(request.state, invocation.operation)
         respond = _V1Responder(
             request_id=invocation.request_id, operation=invocation.operation, revision=revision
         )
