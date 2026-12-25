@@ -3,7 +3,10 @@
 Modular HTTP and process shell that composes immutable, released owner
 adapters. Domain state machines and migrations remain in their owner packages.
 
-Service 0.1.121 includes Sprintctl 0.36.0. Attempt authorizations expire, 24 hours
+Service 0.1.121 includes Sprintctl 0.37.0. A Release can require checks by a
+principal other than the worker; the authority for that verdict,
+`work.outcome.verify`, is given to nobody by default. Settle, withdraw or reject
+such work before a rollback. Attempt authorizations expire, 24 hours
 after opening at most. Sprintctl refuses a principal that accepts its own effect
 proposal or approves its own run, whatever its epoch. Work stays at schema 38.
 Upgrade every runtime on the database together, because Sprintctl 0.35.0 ignores

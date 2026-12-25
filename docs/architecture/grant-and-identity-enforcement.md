@@ -2,7 +2,7 @@
 
 What stops an effect, a delegate or a caller today, with the error code each
 case returns and the exposure that remains. Covers VU-K06 (vuoro#2235) and
-VU-K07 (vuoro#2677) against Sprintctl 0.36.0, the pinned work owner. The
+VU-K07 (vuoro#2677) against Sprintctl 0.37.0, the pinned work owner. The
 designs are in [effect attempts](effect-attempt-composition.md),
 [run delegation](run-scoped-delegation.md),
 [gateway identity](gateway-identity.md) and
@@ -108,6 +108,31 @@ effect only in a consumer that reads `expired`.
 At the MCP edge a spoofed assertion is JSON-RPC `-32001` and a replayed one
 `-32003`. Static bearer tokens have no expiry, epoch or replay check, and
 removing one needs a restart.
+
+## Independent checks
+
+A Release with the verification profile `identity-separated` is accepted only
+after a principal other than the worker has checked the exact report, with
+`work.outcome.verify-v1`. The owner compares issuer and subject, so a reissued
+worker is still the worker, and so is everyone who ever held a lease on the item.
+
+- The authority `work.outcome.verify` is in no default set. An operator adds it to
+  the `authorities` of a principal that does not do the work. The verifier also
+  needs `work:read` and `work:evidence`.
+- A worker with that authority gets 403 `independent-verifier-required`. A browser
+  reviewer's accept (409 `review-verification-unsatisfied`) and a plain decision
+  (409 `invalid-transition`) do not replace the verdict.
+- Do not combine this with effect proposals. The published export and basis
+  results cannot carry the profile, so the owner refuses them for such a Release
+  (409 `proposal-export-unsupported-contract` and `effect-basis-invalid`). The
+  reconciler reads the basis before each new publication, so it publishes nothing.
+  If a publication was interrupted before its result was confirmed, it stays open
+  while the basis is refused.
+- Sprintctl 0.36.0 and older do not enforce the requirement. Settle, withdraw or
+  reject such work before a rollback, and do not run both on one database.
+
+Two principals can still belong to one person, and the owner does not check that
+the evidence is true.
 
 ## Remaining exposure
 

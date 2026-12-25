@@ -456,7 +456,8 @@ jobs:
             packages/vuoro-service/tests/conformance/test_repository_authority_http.py \
             packages/vuoro-service/tests/conformance/test_strict_transport_http.py \
             packages/vuoro-service/tests/conformance/test_released_run_delegation_http.py \
-            packages/vuoro-service/tests/conformance/test_grant_qualification_http.py -q \
+            packages/vuoro-service/tests/conformance/test_grant_qualification_http.py \
+            packages/vuoro-service/tests/conformance/test_independent_checks_http.py -q \
             --lease-pg-url postgresql://m14:m14-ci-only@127.0.0.1:5432/lease_conformance_ci
       - name: Supplier swap rehearsal (export, import, cold continuation)
         shell: bash

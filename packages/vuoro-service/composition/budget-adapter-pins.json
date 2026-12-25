@@ -5,11 +5,11 @@
       "lock_id": "work-adapter",
       "lock_kind": "adapter",
       "source_repository": "https://github.com/bayleafwalker/sprintctl",
-      "source_revision": "e45cdbbd4cb54cefe1767a54130fa9ce264eecf2",
-      "artifact_url": "https://github.com/bayleafwalker/sprintctl/releases/download/v0.36.0/sprintctl-0.36.0-py3-none-any.whl",
-      "artifact_sha256": "f3c31eeb3d7f98f07e4817c592ff0bac8261064bc497377c95281374c3f928d8",
+      "source_revision": "3bb58ba86544574bd62dc003b5fac8143288789e",
+      "artifact_url": "https://github.com/bayleafwalker/sprintctl/releases/download/v0.37.0/sprintctl-0.37.0-py3-none-any.whl",
+      "artifact_sha256": "5152ee40388b52e2e649ded87937455e818c276e158d4d62850676e80d7e260e",
       "distribution": "sprintctl",
-      "distribution_version": "0.36.0"
+      "distribution_version": "0.37.0"
     },
     {
       "lock_id": "vuoro-adapter-kit",

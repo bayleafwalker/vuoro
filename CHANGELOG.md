@@ -105,6 +105,20 @@ recorded here.
 
 Prepared, not yet published.
 
+- **Independent checks:** a Release can require that someone other than the
+  worker checks the result. The new operation `work.outcome.verify-v1` records
+  that verdict; until then the report waits. Work that does not ask for this is
+  unaffected. See `docs/architecture/grant-and-identity-enforcement.md`.
+- **Independent checks, authority:** the operation needs the new authority
+  `work.outcome.verify`, which nobody has by default. Give it to a principal that
+  does not do the work. Until you do, work that asks for independent checks
+  cannot be accepted.
+- **Independent checks and effects:** do not combine them yet. For such a Release
+  `work.effect.export-proposal-v2` to `-v4` answer 409
+  `proposal-export-unsupported-contract` and `work.effect.basis-v1` and `-v2`
+  answer 409 `effect-basis-invalid`, so nothing new is published for it.
+- **Old contracts:** work that still has an `identity-separated` contract from
+  Sprintctl 0.9.0 can be leased again and then needs a verdict.
 - **Migration jobs:** the Kustomize work Job and the Compose migration pass the
   database URL to `sprintctl` and `vuoro-workspace` by environment, not as an
   argument that other processes can read. The Job still takes its DSN from
@@ -119,14 +133,19 @@ Prepared, not yet published.
   the service. See `docs/architecture/request-log.md`.
 - **Upgrade effect:** no migration; Work stays at schema 38 and still accepts 32
   to 38. The audit schema does not change either. Pins the published, attested
-  Sprintctl 0.36.0 and auditctl 0.4.0 wheels in every image profile. The other
+  Sprintctl 0.37.0 and auditctl 0.4.0 wheels in every image profile. The other
   owners are unchanged. From 0.1.119 or earlier, follow the
   steps of 0.1.120 as well.
 - **Upgrade order:** back up, stop every runtime that uses the database, upgrade
-  all of them to Sprintctl 0.36.0, then start them. Sprintctl 0.35.0 ignores the
-  expiry of an attempt authorization and would redeem an expired one.
-- **Rollback:** the old pin is enough to run; no restore is needed. Two effects
-  remain. Sprintctl 0.35.0 redeems an expired authorization, so first redeem or
+  all of them to Sprintctl 0.37.0, then start them. Upgrade the service before
+  the clients. Sprintctl 0.35.0 ignores the expiry of an attempt authorization and
+  would redeem an expired one, and 0.36.0 and older do not enforce independent
+  checks.
+- **Rollback, independent checks:** first settle, withdraw or reject all work that
+  requires them. Sprintctl 0.36.0 and older do not enforce the requirement: a plain
+  accept closes such work, and after a `revise` the worker can settle it alone.
+- **Rollback, attempts:** the old pin is enough to run; no restore is needed. Two
+  effects remain. Sprintctl 0.35.0 redeems an expired authorization, so first redeem or
   seal every one that has an `expires_at`. And 0.35.0 cannot return an attempt
   that has one, also when it is redeemed or sealed: `work.effect.attempt-get-v1`
   answers 500 `adapter-result-invalid` until the runtime is upgraded again. The
@@ -152,7 +171,11 @@ Prepared, not yet published.
 - **New refusals:** `effect-self-acceptance-refused` (409) when the acceptor has
   the issuer and subject of the proposer, `effect-attempt-expired` (409) for a
   late redemption, and `self-approval-refused` (403) now also after a principal
-  was reissued.
+  was reissued. For a verdict: `independent-verifier-required` (403),
+  `verification-unsatisfied` and `evidence-missing` (422), and
+  `evidence-contradicts-report`, `verification-basis-stale` and
+  `independent-checks-not-required` (409). A worker's own report can get
+  `evidence-contradicts-report` too.
 - `work.effect.attempt-open-v1` takes `ttl_seconds`, 1 to 86400 and by default
   86400, and returns `authorization.expires_at`. An authorization opened before
   this release has no expiry; redeem or seal it. One that expired cannot be
@@ -163,7 +186,7 @@ Prepared, not yet published.
   not the names or UUIDs that callers use in `repo_id`.
 - `work.identity.current` also returns the caller's own `authorities`, and
   `vuoro-ops role-probe` includes them in its report.
-- The catalog has 167 operations on schema 35 and 170 on 38. Its revision
+- The catalog has 168 operations on schema 35 and 171 on 38. Its revision
   changes, so a client that holds the previous catalog gets `stale-catalog` and
   must rediscover. A client that checks attempt results against the previous
   schemas refuses `expires_at` until it does.

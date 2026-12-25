@@ -135,6 +135,25 @@ def judge(owner, effect, intent):
     return basis["intent"]["state"], result.status, result.reason
 
 
+def test_the_basis_is_refused_once_the_work_needs_independent_checks(owner):
+    """The basis cannot carry this contract, so the read that precedes every new
+    publication is refused. An outage of the same read never publishes and keeps
+    a spent request open (test_protected_executor.py, `basis_outage`)."""
+    from sprintctl.application import ApplicationRejection
+
+    intent = owner.propose()
+    owner.verify(intent)
+    effect = protected_copy(owner, intent)
+    assert judge(owner, effect, intent)[1] == "READY"
+    contract = {"effect_verification_required": True, "verification_profile": "identity-separated"}
+    owner.pg.reserve(owner.store, owner.item, actor="operator", session_id=uuid.uuid4().hex, role="execution",
+                     acceptance_contract=contract)
+    for _attempt in range(2):
+        with pytest.raises(ApplicationRejection) as refusal:
+            judge(owner, effect, intent)
+        assert (refusal.value.code, refusal.value.http_status) == ("effect-basis-invalid", 409)
+
+
 def test_protected_acceptance_is_independent_of_public_state_and_bound_to_content(owner):
     intent = owner.propose()
     ref = owner.verify(intent)

@@ -1,6 +1,6 @@
 """Released schema35 owner -> explicit schema38 migration -> composed next-work read.
 
-Sprintctl 0.34.0 creates schema 35 with data, the composition's Sprintctl 0.36.0
+Sprintctl 0.34.0 creates schema 35 with data, the composition's Sprintctl 0.37.0
 migrates it through its own CLI, and the service composed from the pins reads
 next-work as the runtime role. Schema 37 adds ``project_dep``: without SELECT on
 it that read fails although the compatibility check passes. Disposable roles only.
