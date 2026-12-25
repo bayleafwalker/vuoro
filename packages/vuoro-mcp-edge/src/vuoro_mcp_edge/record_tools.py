@@ -73,7 +73,7 @@ from vuoro_evidence.run import ObservedProfile, RunManifest
 from .idempotency import IDEMPOTENCY_KEY_SCHEMA, require_key
 from .runs import RUN_ID, RunBinding, UnavailableRunRegistry, binding_for
 from .toolsets import WRITE_ANNOTATIONS, ToolFailure, ToolSet, ToolsetContext, ToolSpec
-from .work_source import ForwardedIdentity
+from .work_source import USER_AGENT, ForwardedIdentity
 
 __all__ = ["SprintctlRecordStore", "build_run_registry", "build_toolset"]
 
@@ -247,7 +247,7 @@ class RecordShellClient:
             timeout=timeout,
             transport=transport,
             auth=auth,
-            headers={_PROTOCOL_HEADER: _CLIENT_PROTOCOL},
+            headers={_PROTOCOL_HEADER: _CLIENT_PROTOCOL, "User-Agent": USER_AGENT},
         )
 
     async def aclose(self) -> None:
