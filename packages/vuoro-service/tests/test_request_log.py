@@ -110,6 +110,28 @@ def test_an_oversized_body_and_a_failing_owner_are_logged_too(monkeypatch, lines
     assert status >= 500 and lines()[-1]["status"] == status and lines()[-1]["identified"]
 
 
+def test_an_unhandled_error_is_logged_with_the_500_the_client_gets(monkeypatch, lines):
+    def crash(request):
+        raise RuntimeError(SECRET)
+
+    shell = Shell(monkeypatch, resolver=crash)
+    http = TestClient(shell.app, raise_server_exceptions=False)
+    response = http.post("/api/invoke/v1", headers={"X-Vuoro-Client-Protocol": "1"}, json={
+        "schema_version": "invocation/v1", "request_id": "r", "operation": READ, "arguments": {"value": 1}})
+    assert response.status_code == 500
+    assert (lines()[-1]["status"], lines()[-1]["identified"]) == (500, False)
+
+
+@pytest.mark.parametrize(("operation", "logged"), [(READ, READ), (SECRET, None)])
+def test_the_budget_check_names_only_a_known_operation(monkeypatch, lines, operation, logged):
+    shell = Shell(monkeypatch, resolver=resolver, budget_dispatch_authorizer=lambda *a, **k: {})
+    path = "/internal/budget-dispatch/v1/authorize"
+    response = shell.http.post(path, headers={"X-Vuoro-Client-Protocol": "1"}, json={
+        "schema_version": "invocation/v1", "request_id": "r", "operation": operation, "arguments": {"value": 1}})
+    assert response.status_code == 403
+    assert (lines()[-1]["route"], lines()[-1]["operation"]) == (path, logged)
+
+
 def test_the_internal_route_is_logged_and_health_is_not(lines):
     http = TestClient(create_app(budget_work_proof_authorizer=lambda context: {}))
     assert http.get("/health/live").status_code == 200

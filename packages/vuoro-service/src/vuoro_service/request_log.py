@@ -1,8 +1,7 @@
 """One log line for each API request: who called, with which client, and what.
 
-A line never holds a token, an argument, a payload, a repository or any other
-text from the request, except the client's own short name and version. Those are
-under ``client.stated``, because anyone can send any name. ``client.proven`` is
+The only text a line takes from the request is the short name and version under
+``client.stated``. Anyone can send any text there. ``client.proven`` is
 the client id that the identity resolver verified. See docs/architecture/request-log.md.
 """
 
@@ -52,13 +51,9 @@ def record(scope: Scope, status: int | None) -> dict[str, Any]:
         "status": status,
         # The actor is left out: it can be a person's name.
         "identified": identity is not None,
-        "principal": identity and _short(identity.principal_id),
-        "client": {"proven": identity and _short(identity.client_id), "stated": stated_client(scope)},
+        "principal": identity and identity.principal_id,
+        "client": {"proven": identity and identity.client_id, "stated": stated_client(scope)},
     }
-
-
-def _short(value: str | None) -> str | None:
-    return value if value is None else value[:256]
 
 
 class RequestLogMiddleware:
@@ -79,6 +74,10 @@ class RequestLogMiddleware:
 
         try:
             await self.app(scope, receive, noted)
+        except Exception:
+            # Starlette answers 500 outside this middleware, after this line is written.
+            status = status or 500
+            raise
         finally:
             LOGGER.info("%s", json.dumps(record(scope, status), separators=(",", ":")))
 

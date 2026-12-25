@@ -357,6 +357,8 @@ def create_app(
                         result[key] = value
                     return result
                 envelope = InvocationRequest.model_validate(json.loads(raw, object_pairs_hook=unique))
+                if registry.get(envelope.operation) is not None:
+                    note_operation(request.state, envelope.operation)
                 request.state.vuoro_invocation_request_id = envelope.request_id
                 request.state.vuoro_invocation_body = bytes(raw)
                 identity = identity_resolver(request)
@@ -369,8 +371,6 @@ def create_app(
                 if repository_authorities and binding is None:
                     return denied
                 operation = registry.get(envelope.operation)
-                if operation is not None:
-                    note_operation(request.state, envelope.operation)
                 if (operation is None or operation.definition.owning_domain != "budget" or not operation.definition.repo_scoped
                         or operation.definition.required_authority != BUDGET_DISPATCH_OPERATIONS.get(envelope.operation)
                         or not identity.permits(envelope.operation, envelope.arguments, repo_id, phase="check")

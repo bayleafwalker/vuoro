@@ -11,15 +11,16 @@ Health probes are not logged. The access log of the HTTP server is unchanged.
 | Field | Meaning |
 | --- | --- |
 | `route` | The route template; `null` when no route was reached, such as for an unknown path or a body over the limit. |
-| `operation` | The name of an operation in the active catalog, else `null`. An unknown name is not repeated. |
-| `status` | The HTTP status; `null` when the request ended without a response. |
+| `operation` | The operation the request names, if the active catalog has it; on the work-proof route always `work.proof.read-v1`. Else `null`: an unknown name is not repeated. |
+| `status` | The HTTP status; 500 for an unhandled error; `null` when the request ended without a response. |
 | `identified` | Whether the identity resolver accepted the caller. |
 | `principal` | The opaque principal id the resolver verified; `null` when there is none. |
 | `client.proven` | The OAuth client id the resolver verified; `null` for credentials without one. |
-| `client.stated` | Name and version from the `User-Agent` header. **The client says this itself and nothing checks it.** `null` when the header is missing, repeated or not in the form `name/version`. |
+| `client.stated` | Name and version from the `User-Agent` header. **The client says this itself and nothing checks it:** it can be any text of that form, up to 64 and 32 characters. `null` when the header is missing, repeated or not in the form `name/version`. |
 
-A line never holds a token, an argument, a payload, a request id, a repository,
-the actor name or a network address.
+The service writes no credential, argument, payload, request id, repository,
+actor name or network address to a line. The one text it takes from the client is
+`client.stated`, so a client must not put a secret in its `User-Agent`.
 
 The service resolves an identity only when it handles an invocation that got as
 far as authorization. The handshake and the catalogs need none, and a call that is
