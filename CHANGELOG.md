@@ -107,8 +107,6 @@ recorded here.
 
 ## vuoro-service 0.1.121
 
-Prepared, not yet published.
-
 - **Independent checks:** a Release can require that someone other than the
   worker checks the result. The new operation `work.outcome.verify-v1` records
   that verdict; until then the report waits. Work that does not ask for this is
@@ -121,8 +119,9 @@ Prepared, not yet published.
   `work.effect.export-proposal-v2` to `-v4` answer 409
   `proposal-export-unsupported-contract` and `work.effect.basis-v1` and `-v2`
   answer 409 `effect-basis-invalid`. The owner still takes and accepts a proposal
-  for it. Upgrade vuoro-reconciler too: only this version and later ones refuse to
-  publish it.
+  for it. A vuoro-reconciler built from the source of this release or later refuses
+  to publish it; an older one publishes it. The package version does not tell them
+  apart: both say 0.1.0.
 - **Old contracts:** work that still has an `identity-separated` contract from
   Sprintctl 0.9.0 can be leased again and then needs a verdict.
 - **Migration jobs:** the Kustomize work Job and the Compose migration pass the
@@ -140,8 +139,9 @@ Prepared, not yet published.
 - **Upgrade effect:** no migration; Work stays at schema 38 and still accepts 32
   to 38. The audit schema does not change either. Pins the published, attested
   Sprintctl 0.37.0 and auditctl 0.4.0 wheels in every image profile. The other
-  owners are unchanged. From 0.1.119 or earlier, follow the
-  steps of 0.1.120 as well.
+  owners are unchanged. A database that 0.1.120 still runs on schema 35 works too;
+  its move to 38 stays the migration described for 0.1.120. From 0.1.119 or
+  earlier, follow the steps of 0.1.120 as well.
 - **Upgrade order:** back up, stop every runtime that uses the database, upgrade
   all of them to Sprintctl 0.37.0, then start them. Upgrade the service before
   the clients. Sprintctl 0.35.0 ignores the expiry of an attempt authorization and

@@ -129,11 +129,14 @@ worker is still the worker, and so is everyone who ever held a lease on the item
   - The ordinary path reads the current Release before each push and pull request
     and fails the effect with `independent-checks-unsupported`. A reconciler from
     before this change publishes it.
+  - A branch or pull request that already exists when the requirement arrives stays.
+    Close it by hand. The owner keeps the effect accepted, so each poll fails it
+    again.
   - The protected path reads the basis before each new publication, so it publishes
     nothing. If a publication was interrupted before its result was confirmed, it
     stays open while the basis is refused.
-  - Both look at the current Release only. After a `revise` to a weaker contract the
-    work still needs a verdict, but its effects can be published again.
+  - Both look at the current Release only. After a `revise` the work still needs a
+    verdict, but a new proposal for it can be published.
 - Sprintctl 0.36.0 and older do not enforce the requirement. Settle, withdraw or
   reject such work before a rollback, and do not run both on one database. This
   finds it, in the schema of the work tables:
