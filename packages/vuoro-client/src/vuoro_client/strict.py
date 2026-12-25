@@ -39,7 +39,7 @@ except ImportError as error:
 
 CLIENT_PROTOCOL = "2"
 #: Digest of the reviewed contract data in strict_contract/.
-CONTRACT_INTEGRITY_SHA256 = "60c3503311d8f71ac8d7c22da9c5a3f47dd78d298461db3c6cf6b447d84f1059"
+CONTRACT_INTEGRITY_SHA256 = "422b8752f8125c5295b7dc4dfeac5ff90482dc9bdbff0e1ec82b165bdd0046e1"
 # The request certainly never left this process.
 _NOT_SENT = (httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout, httpx.UnsupportedProtocol)
 _REDISCOVER = {"stale-catalog", "catalog-revision-required", "catalog-revision-invalid"}

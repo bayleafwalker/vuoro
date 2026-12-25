@@ -26,6 +26,7 @@ import pytest
 from referencing import Registry, Resource
 
 from vuoro_contracts import (
+    classify_error,
     ContractError, bind_semantics, check_domain_value, error_code_table, semantic_sha256, validate_bundle, verify_binding,
 )
 
@@ -412,6 +413,13 @@ def test_a_refusal_by_the_owner_is_never_an_outage(emitted):
         if any(status is None or status < 500 for status in emitted[code]) and code not in STATUS_5XX:
             refusals.append(code)
     assert refusals == []
+
+
+def test_a_lost_audit_answer_is_an_unknown_effect():
+    """auditctl 0.4.0 sends this code also when the commit may have succeeded."""
+    failure = classify_error("audit-database-unavailable", 503, read_only=False, idempotency_key=True)
+    assert (failure.effect, failure.retry) == ("unknown", "resend-same-key")
+    assert classify_error("audit-database-unavailable", 503, read_only=True).effect == "none"
 
 
 # The status sits beside the code, not in the same expression.

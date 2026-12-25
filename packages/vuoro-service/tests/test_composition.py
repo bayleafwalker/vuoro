@@ -645,7 +645,7 @@ def test_checked_in_knowledge_pin_is_vuoro_workspace_013_release() -> None:
     assert {dependency.lock_id for dependency in pin.dependencies} == {"vuoro-adapter-kit", "vuoro-schema-runtime"}
 
 
-def test_checked_in_audit_pin_is_auditctl_031_with_released_shared_dependencies() -> None:
+def test_checked_in_audit_pin_is_auditctl_040_with_released_shared_dependencies() -> None:
     manifest = CompositionManifest.load(ROOT / "composition" / "adapter-pins.json")
     pin = manifest.pin("audit")
     assert (
@@ -657,11 +657,11 @@ def test_checked_in_audit_pin_is_auditctl_031_with_released_shared_dependencies(
         pin.artifact_sha256,
     ) == (
         "https://github.com/bayleafwalker/auditctl",
-        "10e38f10def3bb3d7b77ad8d1b79123e20ed3d4f",
+        "ebe2bc9d8c33ea90e743ce6cab35baa94a1f62b1",
         "auditctl",
-        "0.3.1",
-        "https://github.com/bayleafwalker/auditctl/releases/download/auditctl-v0.3.1/auditctl-0.3.1-py3-none-any.whl",
-        "e0c1329cdc5f5232f6ecd74b839037f22319c62dec55623c8f382f6b34615750",
+        "0.4.0",
+        "https://github.com/bayleafwalker/auditctl/releases/download/auditctl-v0.4.0/auditctl-0.4.0-py3-none-any.whl",
+        "8c0fd0b1a7cc74ce5b4a3251a3a8fd87691076807f405ee01a29bfa17d7cc1e1",
     )
     assert (pin.adapter_module, pin.register, pin.api_version, pin.schema_version) == (
         "auditctl.vuoro_adapter",

@@ -507,6 +507,20 @@ jobs:
         run: >-
           uv run --no-sync pytest packages/vuoro-service/tests/conformance/resource_owner_scenarios.py --strict-markers -q
           --lease-pg-url postgresql://m14:m14-ci-only@127.0.0.1:5432/lease_conformance_ci
+      - name: Audit consumer cutover from auditctl 0.3.1 and back
+        env:
+          VUORO_AUDIT_PREVIOUS_WHEEL: /tmp/vuoro-audit-previous/auditctl-0.3.1-py3-none-any.whl
+        run: |
+          set -euo pipefail
+          # The test checks the digest of this wheel.
+          mkdir -p /tmp/vuoro-audit-previous
+          curl --fail --location --silent --show-error \
+            https://github.com/bayleafwalker/auditctl/releases/download/auditctl-v0.3.1/auditctl-0.3.1-py3-none-any.whl \
+            --output "$VUORO_AUDIT_PREVIOUS_WHEEL"
+          # The released composition from the step above: service and owner wheels.
+          /tmp/vuoro-bound-released-composition/bin/python -m pytest --import-mode=importlib \
+            packages/vuoro-service/tests/conformance/test_audit_owner_cutover.py -q \
+            --lease-pg-url postgresql://m14:m14-ci-only@127.0.0.1:5432/lease_conformance_ci
       - name: Published owner accepted-discovery restart and signed-PR proof
         env:
           VUORO_EFFECT_TEST_PG_URL: postgresql://m14:m14-ci-only@127.0.0.1:5432/lease_conformance_ci

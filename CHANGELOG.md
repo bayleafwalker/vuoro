@@ -103,8 +103,9 @@ recorded here.
 Prepared, not yet published.
 
 - **Upgrade effect:** no migration; Work stays at schema 38 and still accepts 32
-  to 38. Pins the published, attested Sprintctl 0.36.0 wheel in every image
-  profile. The other owners are unchanged. From 0.1.119 or earlier, follow the
+  to 38. The audit schema does not change either. Pins the published, attested
+  Sprintctl 0.36.0 and auditctl 0.4.0 wheels in every image profile. The other
+  owners are unchanged. From 0.1.119 or earlier, follow the
   steps of 0.1.120 as well.
 - **Upgrade order:** back up, stop every runtime that uses the database, upgrade
   all of them to Sprintctl 0.36.0, then start them. Sprintctl 0.35.0 ignores the
@@ -115,6 +116,24 @@ Prepared, not yet published.
   that has one, also when it is redeemed or sealed: `work.effect.attempt-get-v1`
   answers 500 `adapter-result-invalid` until the runtime is upgraded again. The
   records are kept. No operation lists attempts, so callers need their ids.
+- **Rollback, audit:** auditctl 0.3.1 reads and continues what 0.4.0 stored, with
+  two exceptions: a record of class `decision`, and a record whose `detail` is
+  empty, as `auditctl add --detail ""` writes it. Every page that holds one answers
+  500 `adapter-result-invalid`, and a reader has to step over it with
+  `after_offset`. Look for both before going back. Receipts still work. Lines that carry
+  `resolved_context` are refused again.
+- **Audit submissions:** the service now stores lines as `auditctl add` writes
+  them. Before, it refused every one with 422 `schema-validation-failed`, because
+  of their `resolved_context`. That member can hold local paths; it is neither
+  stored nor returned. Records of class `decision` are accepted as well, with the
+  same authority `audit.observation.submit`: every client that may submit may now
+  store one.
+- Audit results have new required members: `missing_observations` on a page,
+  `state` on a receipt lookup, both on a stream status. A consumer with its own
+  closed copy of the old schemas has to replace it first.
+- `audit-database-unavailable` (503) on a submission now means that the record may
+  have been stored. The error table says "effect unknown"; send the same record
+  again. It said "nothing happened" before.
 - **New refusals:** `effect-self-acceptance-refused` (409) when the acceptor has
   the issuer and subject of the proposer, `effect-attempt-expired` (409) for a
   late redemption, and `self-approval-refused` (403) now also after a principal
