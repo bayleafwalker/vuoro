@@ -289,8 +289,9 @@ class StrictVuoroClient:
         if type(wait_seconds) is not int or wait_seconds < 0:
             raise ValueError("wait_seconds must be a non-negative integer")
         operation = self._observation(resource_kind, "changes_operation")
-        if wait_seconds > max((item["maximum_wait_seconds"] for item in self._catalog["observation_transports"]
-                               if item.get("transport") == "bounded-long-poll"), default=0):
+        offered = [item.get("maximum_wait_seconds") for item in self._catalog["observation_transports"]
+                   if item.get("transport") == "bounded-long-poll"]
+        if wait_seconds > max((value for value in offered if type(value) is int), default=0):
             raise ClientIncompatibleError(f"bounded-long-poll does not support wait_seconds={wait_seconds}")
         result = await self.invoke(
             operation, {"resource_ref": reference, "cursor": cursor, "wait_seconds": wait_seconds},
@@ -303,7 +304,11 @@ class StrictVuoroClient:
             raise DiscoveryRequiredError("no catalog is bound; call discover() first")
         for item in self._catalog["resource_kinds"]:
             if item.get("resource_kind") == resource_kind:
-                return item["observation"][member]
+                observation = item.get("observation")
+                name = observation.get(member) if isinstance(observation, dict) else None
+                if not isinstance(name, str):
+                    raise ClientIncompatibleError(f"the catalog names no {member} for {resource_kind}")
+                return name
         raise ClientIncompatibleError(f"resource kind is not advertised: {resource_kind}")
 
     @staticmethod

@@ -711,11 +711,13 @@ class AsyncVuoroClient:
             remaining = deadline - time.monotonic()
             if remaining <= 0:
                 raise TimeoutError("resource wait exceeded its overall timeout")
+            asked = min(wait_seconds, max(1, math.ceil(remaining)))
+            started = time.monotonic()
             try:
                 delta = await asyncio.wait_for(
                     self.changes(
                         resource_kind, resource_ref, cursor,
-                        wait_seconds=min(wait_seconds, max(1, math.ceil(remaining))),
+                        wait_seconds=asked,
                         repo_id=repo_id,
                     ),
                     timeout=remaining,
@@ -737,7 +739,11 @@ class AsyncVuoroClient:
                 failures += 1
                 await self._pause(failures, deadline)
                 continue
-            failures = 0
+            if delta["events"] or time.monotonic() - started >= min(1.0, asked):
+                failures = 0
+            else:  # An empty answer at once: the owner did not wait, so this side does.
+                failures += 1
+                await self._pause(failures, deadline)
             cursor = delta["next_cursor"]
             if any(bool(event.get("terminal")) for event in delta["events"]):
                 return await self.get(resource_kind, resource_ref, repo_id=repo_id)

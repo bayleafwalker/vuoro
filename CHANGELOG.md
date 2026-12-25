@@ -10,7 +10,8 @@ recorded here.
   is at least once, and `cursor_expired` is not recovered automatically.
 
 - vuoro-client: `wait` pauses between attempts while the service is unreachable
-  or keeps answering `cursor_expired`: about 0.2 s at first, 10 s at most, with
+  or keeps answering `cursor_expired`, and when a long poll comes back empty at
+  once: about 0.2 s at first, 10 s at most, with
   jitter. It retried at once before. A long poll is read for `wait_seconds` plus
   10 s; the 5 s default ended quiet polls early.
 

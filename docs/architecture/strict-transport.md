@@ -175,9 +175,9 @@ about `/v1`.
 |---|---|---|
 | Declared length over the limit | 413 before the body is read | Both |
 | No declared length | 413 once the limit is passed; little more is read | Both |
-| Declared length shorter than the body | The owner is not reached | Both |
+| Bytes past the declared length | Never part of the request; the connection ends | Both |
 | Body that trickles or stops | Nothing is checked or run until it is complete; others are served | Both |
-| Reader that stops | At most that response stays buffered; others are served | Strict |
+| Reader that stops | At most that response stays buffered, and one more result if the connection had already sent another request; others are served | Strict |
 | Result over the limit | 500 `adapter-result-invalid`; the handler has run | Strict |
 | Encoded request | 400; nothing is expanded | Strict |
 | Compressed response | The strict client refuses it and expands nothing | Strict |

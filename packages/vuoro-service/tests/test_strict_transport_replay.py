@@ -263,3 +263,43 @@ def test_what_is_refused_locally_sends_nothing(settings):
 
     with Served(owner.app(), settings) as served:
         assert with_client(served, steps)["events"] == []
+
+
+def test_a_long_poll_gets_more_time_than_it_may_wait(settings):
+    owner = Owner()
+    deadlines = []
+
+    async def steps(client):
+        real = client.invoke
+
+        async def invoke(*args, deadline_seconds, **options):
+            deadlines.append(deadline_seconds)
+            return await real(*args, deadline_seconds=deadline_seconds, **options)
+
+        client.invoke = invoke
+        await client.changes(KIND, REF, "c0", wait_seconds=30)
+        await client.changes(KIND, REF, "c0", wait_seconds=30, deadline_seconds=5)
+
+    with Served(owner.app(), settings) as served:
+        with_client(served, steps)
+    assert deadlines == [60.0, 5]
+
+
+@pytest.mark.parametrize("damage", [
+    lambda catalog: catalog["resource_kinds"][0].pop("observation"),
+    lambda catalog: catalog["resource_kinds"][0].update(observation=None),
+    lambda catalog: catalog["resource_kinds"][0]["observation"].pop("changes_operation"),
+    lambda catalog: catalog["observation_transports"][0].pop("maximum_wait_seconds"),
+    lambda catalog: catalog["observation_transports"][0].update(maximum_wait_seconds="30"),
+])
+def test_an_incomplete_catalog_entry_is_incompatible_and_sends_nothing(settings, damage):
+    owner = Owner()
+
+    async def steps(client):
+        damage(client._catalog)
+        with pytest.raises(ClientIncompatibleError):
+            await client.changes(KIND, REF, "c0", wait_seconds=1)
+
+    with Served(owner.app(), settings) as served:
+        with_client(served, steps)
+        assert served.requests.count(INVOKE) == 0

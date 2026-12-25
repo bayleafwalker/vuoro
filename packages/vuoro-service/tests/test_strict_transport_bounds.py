@@ -68,11 +68,12 @@ def test_stalled_senders_reach_nothing_and_others_are_served(monkeypatch, settin
         assert shell.calls["handler"] == 2  # an abandoned body is never an invocation
 
 
-def test_an_unfinished_body_delays_shutdown(monkeypatch, settings):
+@pytest.mark.parametrize(("path", "limit", "protocol"), ROUTES)
+def test_an_unfinished_body_delays_shutdown(monkeypatch, settings, path, limit, protocol):
     """A limitation, on both routes: `serve` sets no graceful shutdown timeout."""
     shell = Shell(monkeypatch)
     with Served(shell.app, settings) as served:
-        stalled = served.send("Content-Length: 100\r\n", b"{", path=INVOKE)
+        stalled = served.send("Content-Length: 100\r\n", b"{", path=path, protocol=protocol)
         until(lambda: served.requests)
         served.server.should_exit = True
         served.thread.join(1.0)
@@ -95,7 +96,7 @@ def test_a_reader_that_stops_holds_at_most_one_response_and_others_are_served(mo
         assert read_once(served) == {"ok": True}
         # What the kernel did not take stays in the process, never more than the response.
         assert connection in served.connections
-        assert connection.transport.get_write_buffer_size() <= LIMIT + 1024
+        assert 0 < connection.transport.get_write_buffer_size() <= LIMIT + 1024
         stopped.close()
         until(lambda: connection not in served.connections)
 
@@ -132,6 +133,20 @@ def test_a_declared_length_below_the_body_never_reaches_the_owner(monkeypatch, s
         connection = served.send("Content-Length: 5\r\n", b"x" * 100_000, path=path, protocol=protocol)
         assert status_of(connection) in (400, 422)
         assert served.body_bytes <= 5 and shell.calls["handler"] == 0
+        connection.close()
+
+
+@pytest.mark.parametrize(("path", "limit", "protocol"), ROUTES)
+def test_bytes_past_the_declared_length_are_not_part_of_the_request(monkeypatch, settings, path, limit, protocol):
+    shell = Shell(monkeypatch)
+    with Served(shell.app, settings) as served:
+        body = body_for(shell, path, served)
+        before = served.body_bytes
+        connection = served.send(f"Content-Length: {len(body)}\r\n", body, path=path, protocol=protocol)
+        assert status_of(connection) == 200
+        connection.sendall(b"x" * 1000)
+        until(lambda: not served.connections)  # not a request, so the connection ends
+        assert served.body_bytes == before + len(body) and shell.calls["handler"] == 1
         connection.close()
 
 

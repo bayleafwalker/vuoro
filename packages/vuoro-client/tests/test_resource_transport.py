@@ -501,3 +501,40 @@ def test_a_long_poll_is_read_for_longer_than_it_may_stay_quiet(wait_seconds, rea
             await client.changes("execution.action", "ref", "c1", wait_seconds=wait_seconds)
     asyncio.run(run())
     assert timeouts == [{"connect": 5.0, "read": read, "write": 5.0, "pool": 5.0}]
+
+
+def _scripted_wait(steps, **options):
+    """`wait` against scripted answers to `changes`: an exception, or a list of events."""
+    client = AsyncVuoroClient(_profile(), lambda _: "secret")
+    answers = iter(steps)
+    async def get(_kind, ref, *, repo_id=None):
+        return {"reference": ref, "cursor": "c", "terminal": False}
+    async def changes(*_args, **_kwargs):
+        answer = next(answers)
+        if isinstance(answer, Exception): raise answer
+        return {"next_cursor": "c", "events": answer}
+    async def descriptor(_kind): return CATALOG, CATALOG["resource_kinds"][0]
+    client.get, client.changes, client._resource_descriptor = get, changes, descriptor
+    async def run():
+        try:
+            return await asyncio.wait_for(client.wait("execution.action", "ref", **options), 5)
+        finally:
+            await client.aclose()
+    return run
+
+
+def test_wait_pauses_after_early_empty_batches_and_starts_over_after_an_event(monkeypatch):
+    pauses = []
+    async def pause(failures, _deadline): pauses.append(failures)
+    monkeypatch.setattr(AsyncVuoroClient, "_pause", staticmethod(pause))
+    event, last = {"event_id": "e", "terminal": False}, {"event_id": "z", "terminal": True}
+    down = httpx.ConnectError("down")
+    asyncio.run(_scripted_wait([down, [], down, [event], down, [], [last]])())
+    assert pauses == [1, 2, 3, 1, 2]
+
+
+def test_a_pause_ends_at_the_timeout_of_the_caller(monkeypatch):
+    monkeypatch.setattr("vuoro_client.client.random.uniform", lambda *_: 1000.0)
+    run = _scripted_wait([httpx.ConnectError("down")] * 2, timeout=0.2)
+    with pytest.raises(TimeoutError, match="overall timeout"):
+        asyncio.run(run())
