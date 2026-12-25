@@ -135,6 +135,27 @@ def judge(owner, effect, intent):
     return basis["intent"]["state"], result.status, result.reason
 
 
+def test_the_basis_is_refused_when_the_work_needs_independent_checks(owner):
+    """The basis cannot carry this profile, so the read that precedes every new
+    publication is refused. An outage of the same read never publishes and keeps
+    a spent request open (test_protected_executor.py, `basis_outage`)."""
+    from sprintctl.application import ApplicationRejection
+
+    def basis(profile, version):
+        owner.pg.reserve(owner.store, owner.item, actor="operator", session_id=uuid.uuid4().hex, role="execution",
+                         acceptance_contract={"effect_verification_required": True, "verification_profile": profile})
+        intent = owner.propose()
+        return owner.call("github:900:0", f"work.effect.basis-v{version}",
+                          {"intent_id": intent["intent_id"], "intent_revision": intent["revision"]})
+
+    for version in (1, 2):
+        # The same Release without the requirement is readable.
+        assert basis("checked", version)["intent"]["state"] == "proposed"
+        with pytest.raises(ApplicationRejection) as refusal:
+            basis("identity-separated", version)
+        assert (refusal.value.code, refusal.value.http_status) == ("effect-basis-invalid", 409)
+
+
 def test_protected_acceptance_is_independent_of_public_state_and_bound_to_content(owner):
     intent = owner.propose()
     ref = owner.verify(intent)

@@ -138,3 +138,77 @@ def test_an_effect_its_proposer_accepted_at_the_owner_is_never_published(
         assert provider.clones == provider.pushed_branches == provider.pull_requests == []
     finally:
         store.conn.close()
+
+
+@pytest.mark.skipif(not os.environ.get("VUORO_EFFECT_TEST_PG_URL"), reason="disposable effect owner DB not configured")
+@pytest.mark.parametrize("when", ["before", "after"])
+@pytest.mark.parametrize("profile,state,reason", [
+    ("checked", "applied", None),
+    ("identity-separated", "failed", "independent-checks-unsupported"),
+])
+def test_an_effect_of_work_that_needs_independent_checks_is_never_published(
+        bare_remote, reconciler_signing_key, profile, state, reason, when):
+    """The owner accepts such an effect, so this path has to stop it, also when
+    the work got the requirement after the proposal."""
+    from dataclasses import replace
+
+    from sprintctl import pg
+    from sprintctl.application import WorkApplication
+    url = os.environ["VUORO_EFFECT_TEST_PG_URL"]
+    parsed = urlsplit(url)
+    assert parsed.hostname in {"127.0.0.1", "localhost"} and parsed.path.startswith("/lease_conformance")
+    store = pg.get_connection(url)
+    store.repo_id = "independent-checks-" + uuid.uuid4().hex
+    pg.init_db(store)
+    app = WorkApplication.postgres(store)
+
+    def call(principal, operation, arguments):
+        return app.invoke(operation, arguments, SimpleNamespace(identity=SimpleNamespace(
+            actor=principal, principal_id=principal, workspace_id="ws", environment="effect-proof",
+            client_id=None, grant_id=None, authorities=frozenset({"work:evidence", "work:read",
+                "work.effect.propose", "work.effect.get", "work.effect.accept", "work.effect.list-accepted",
+                "work.effect.mark-applied"})),
+            request_id="req", basis_revision=None, catalog_revision="test", idempotency_key=None,
+            idempotency_requirement="not-allowed"))
+
+    class Provider(FakeProviderClient):
+        async def open_pull_request(self, *args, **kwargs):
+            return replace(await super().open_pull_request(*args, **kwargs), url="https://forge.example/repo-a/pulls/1")
+
+    try:
+        sprint = pg.create_sprint(store, "Independent checks", "Refused", "2026-01-01", "2026-12-31", "active")
+        item = pg.create_work_item(store, sprint, pg.get_or_create_track(store, sprint, "proof"), "effect")
+
+        def require():
+            pg.reserve(store, item, actor="operator", session_id=uuid.uuid4().hex, role="execution",
+                       acceptance_contract={"verification_profile": profile})
+
+        if when == "before":
+            require()
+        run = call("github:100:0", "work.run.register-v1", {"harness_id": "test", "harness_build": "test",
+            "model_id": "scripted", "recipe_id": "effects", "idempotency_key": uuid.uuid4().hex,
+            "observed_profile": {"instruction_digest": "sha256:" + "a" * 64, "skill_digests": []}})["run"]["run_id"]
+        proposal = call("github:100:0", "work.effect.propose-v1", {"item_id": item, "run_id": run,
+            "repository": "repo-a", "base_commit": base_commit_of(bare_remote), "title": "Fix typo",
+            "rationale": "Proof", "unified_diff": "diff --git a/docs/readme.md b/docs/readme.md\n"
+            "--- a/docs/readme.md\n+++ b/docs/readme.md\n@@ -1 +1 @@\n-old\n+new\n",
+            "idempotency_key": uuid.uuid4().hex})["intent"]
+        call("github:900:0", "work.effect.accept-v1",
+             {name: proposal[name] for name in ("intent_id", "revision", "canonical_intent_digest")})
+        if when == "after":
+            require()
+
+        async def invoke(operation, arguments):
+            return call("github:900:0", operation, arguments)
+
+        provider = Provider(repositories={"repo-a": bare_remote})
+        (outcome,) = asyncio.run(Reconciler(
+            intent_source=SprintctlIntentSource(invoke, workspace_id="ws", principal_id="github:900:0"),
+            provider=provider, signing_key=reconciler_signing_key,
+            config=ReconcilerConfig(repository_allowlist=frozenset({"repo-a"}))).run_once())
+        assert (outcome.state, outcome.reason) == (state, reason)
+        assert len(provider.pull_requests) == (1 if state == "applied" else 0)
+        if state == "failed":
+            assert provider.pushed_branches == []
+    finally:
+        store.conn.close()

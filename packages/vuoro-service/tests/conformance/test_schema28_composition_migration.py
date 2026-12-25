@@ -42,9 +42,10 @@ pytestmark = pytest.mark.essential_safety
 # vuoro-workspace 0.1.4 extends four knowledge descriptors and adds no operation.
 # Sprintctl 0.35.0 adds two effect reads and three project dependency operations.
 # Sprintctl 0.36.0 adds the repository read and extends six descriptors.
+# Sprintctl 0.37.0 adds the verdict on independent checks.
 # auditctl 0.4.0 changes the schemas of its five operations and adds none.
-CATALOG_REVISION = '32afdefebf374c8b166d37f9f70f1bcf81a864dad890f0172c5cebbffa4f170c'
-CATALOG_TOTAL = 170
+CATALOG_REVISION = '32cd08821f1d4a30e00c83d6c541d139062c20d0ec442bdd6b606a764be2fe33'
+CATALOG_TOTAL = 171
 INBOX_OPERATIONS = ('work.agent.register-v1', 'work.agent.observe-v1', 'work.agent.retire-v1',
                     'work.agent.list-v1', 'work.agent.describe-v1', 'work.message.send-v1',
                     'work.message.read-v1', 'work.message.status-v1', 'work.message.receipt-v1',

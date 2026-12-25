@@ -9,6 +9,17 @@ from .intents import EffectIntent, OperatorAcceptor, PolicyAcceptor, canonical_d
 from .verification import PreflightRefused, validate_verification
 
 
+def _refuse_independent_checks(contract):
+    """A merged change would precede the verdict that such work still needs.
+
+    The owner refuses the effect basis for the same reason, but this path does
+    not read it. Only the current Release is visible here: the owner keeps the
+    requirement after a ``revise`` to a weaker contract, and this cannot.
+    """
+    if contract.get("verification_profile") == "identity-separated":
+        raise PreflightRefused("independent-checks-unsupported")
+
+
 class SprintctlIntentSource:
     def __init__(self, invoke, *, workspace_id: str, principal_id: str):
         self.invoke = invoke
@@ -78,6 +89,7 @@ class SprintctlIntentSource:
             raise
         if not isinstance(release, dict):
             raise PreflightRefused("release-unavailable")
+        _refuse_independent_checks(release["acceptance_contract"])
         required = release["acceptance_contract"].get("effect_verification_required", False)
         if type(required) is not bool:
             raise PreflightRefused("invalid-verification-requirement")
@@ -112,6 +124,7 @@ class SprintctlIntentSource:
         release = (await self.invoke("work.read.release", {"item_id": intent.item_id}))["release"]
         if type(release["acceptance_contract"].get("effect_verification_required", False)) is not bool:
             raise PreflightRefused("invalid-verification-requirement")
+        _refuse_independent_checks(release["acceptance_contract"])
         item = (await self.invoke("work.read.item", {"item_id": intent.item_id}))["item"]
         if (release["release_digest"] != intent.release_digest
                 or release["work_item_id"] != intent.item_id or item["id"] != intent.item_id

@@ -4,7 +4,7 @@
   "vuoro-service",
   "vuoro-client",
   "vuoro-workspace",
-  "sprintctl 0.36.0",
+  "sprintctl 0.37.0",
   "auditctl 0.4.0"
  ],
  "categories": {
@@ -28,6 +28,7 @@
    "effect-attempt-report-refused",
    "effect-basis-invalid",
    "event-rejected",
+   "evidence-missing",
    "fact-not-applicable",
    "idempotency-key-mismatch",
    "idempotency-key-not-allowed",
@@ -103,6 +104,7 @@
    "stale-basis",
    "stale-catalog",
    "stale-cursor",
+   "verification-basis-stale",
    "work-basis-stale",
    "work-needs-refresh"
   ],
@@ -129,6 +131,7 @@
    "identity-required",
    "identity-unbound",
    "independent-review-required",
+   "independent-verifier-required",
    "instance-not-owned",
    "knowledge-forbidden",
    "maintenance-actor-mismatch",
@@ -198,8 +201,10 @@
    "effect-verification-refused",
    "effect-verification-required",
    "evidence-chain-invalid",
+   "evidence-contradicts-report",
    "evidence-snapshot-invalid",
    "idempotency-conflict",
+   "independent-checks-not-required",
    "instance-retired",
    "invalid-transition",
    "invocation-correlation-conflict",

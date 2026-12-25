@@ -48,6 +48,34 @@ def test_report_applied_preserves_acceptance_digest_and_revision():
     assert not any("acceptor" in key for key in arguments)
 
 
+@pytest.mark.parametrize("contract,reason", [
+    ({}, None), ({"verification_profile": "checked"}, None),
+    ({"verification_profile": "identity-separated"}, "independent-checks-unsupported"),
+])
+def test_a_proposal_for_work_that_needs_independent_checks_is_not_verified(contract, reason):
+    from dataclasses import asdict, replace
+    from vuoro_reconciler.intents import EffectIntent, canonical_digest
+    from vuoro_reconciler.verification import PreflightRefused
+    intent = EffectIntent("intent_x", "run", "repo", "a" * 40, "Title", "", "diff\n", "ws",
+                          "github:100:0", item_id=7, release_digest="sha256:" + "b" * 64)
+    intent = replace(intent, canonical_intent_digest=canonical_digest(intent))
+
+    async def invoke(operation, arguments):
+        return {
+            "work.effect.get-v1": {"intent": {**asdict(intent), "state": "proposed"}},
+            "work.read.release": {"release": {"acceptance_contract": contract, "work_item_id": 7,
+                                              "release_digest": intent.release_digest, "item_revision": "r1@revise:1"}},
+            "work.read.item": {"item": {"id": 7, "edit_revision": "r1"}},
+        }[operation]
+
+    check = SprintctlIntentSource(invoke, workspace_id="ws", principal_id="github:200:0").preflight_proposed(intent)
+    if reason is None:
+        asyncio.run(check)
+    else:
+        with pytest.raises(PreflightRefused, match=reason):
+            asyncio.run(check)
+
+
 def test_nonascii_digest_matches_owner_contract_golden_vector():
     from vuoro_reconciler.intents import EffectIntent, canonical_digest
     intent = EffectIntent("intent_local", "run", "repo", "a" * 40, "Muutos 漢字", "",

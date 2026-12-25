@@ -15,9 +15,9 @@ from vuoro_workspace import FsObjectStore
 from vuoro_workspace.vuoro_adapter import KnowledgeApplication, register_knowledge_catalog
 
 
-EXPECTED_TOTAL = 170
-EXPECTED_REVISION = "bf722b8bdc710f0c524a29890203ac48149834aec168dae8fe6f93389869cd6c"
-EXPECTED_DOMAIN_COUNTS = {"work": 144, "audit": 5, "knowledge": 21}
+EXPECTED_TOTAL = 171
+EXPECTED_REVISION = "e81214e3aed871ab648e0f5f3c327c703ff9dd9aa77cc85d1606c8d9ed06c7c5"
+EXPECTED_DOMAIN_COUNTS = {"work": 145, "audit": 5, "knowledge": 21}
 
 # Sprintctl 0.31.4 changed only the end anchor on these input properties.
 STRICT_IDEMPOTENCY_OPERATIONS = frozenset({
@@ -118,6 +118,10 @@ AUDIT_BOUNDARY = {name: AUDIT_READ for name in AUDITCTL_040} | {
     "audit.observation.submit": ("audit.observation.submit", "write", "required"),
 }
 
+# Sprintctl 0.37.0 adds only `work.outcome.verify-v1` and changes no other operation.
+# It settles work, so its own authority and its key are checked by name as well.
+VERDICT_BOUNDARY = ("work.outcome.verify", "write", "required")
+
 REVIEWED_ADDITIONS = {
     "knowledge.workspace.affected-v1": "692dcc48ba4787476ee8bed2864a1ea1a8db9171600ef0e511ec7593ddfce6b7",
     "knowledge.workspace.context-v1": "486fdb0ca7a13ecd9de213d7ba856a215ce7b30ae5b0d74d4a8890cdc87bf8f3",
@@ -130,6 +134,7 @@ REVIEWED_ADDITIONS = {
     "work.outcome.accept-v1": "604b3ddbff7954381a12ab875d8b1cf953c94e204b047f749a826c1d5d14a84c",
     "work.outcome.review-queue-v1": "70e992e558af39736fe9db20e4e9ac29b53a40f26494cdc0b73e814260831dcf",
     "work.outcome.review-v1": "a44310177d0af82bbba9e4982c288b7722404e9cb4363efba91bbe5aa3e5fc70",
+    "work.outcome.verify-v1": "d10cf457344d5079e29a4fcced9dc05a19ae7b394fd7d6ac86c91c3475b4b425",
     "work.archive.export-v1": "0539f1e8083c40fb6f95a6e73a287a12215be3d916df7bf450e674857212ca07",
     "work.archive.restore-v1": "e6ac75da4498724f7962ed3ee547f272f227b83dfbc0e384e2238b5936c82606",
     "work.archive.restored-source-v1": "e63dc5b5601da0babfa59c4c93813733262fb28cc0e4470065e02ed19a461efe",
@@ -226,6 +231,10 @@ def main() -> int:
         for entry in reversed_catalog["operations"] if entry["name"] in REVIEWED_ADDITIONS
     }
     assert additions == REVIEWED_ADDITIONS, additions
+    verdict = operations["work.outcome.verify-v1"]
+    assert (verdict["required_authority"], verdict["execution_semantics"], verdict["idempotency"]) == VERDICT_BOUNDARY
+    assert [name for name, entry in operations.items()
+            if entry["required_authority"] == VERDICT_BOUNDARY[0]] == ["work.outcome.verify-v1"]
     legacy_catalog = {
         **catalog,
         "operations": deepcopy([
