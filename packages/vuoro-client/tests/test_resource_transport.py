@@ -523,13 +523,14 @@ def _scripted_wait(steps, **options):
     return run
 
 
-def test_wait_pauses_after_early_empty_batches_and_starts_over_after_an_event(monkeypatch):
+@pytest.mark.parametrize("wait_seconds", [0, 30])
+def test_wait_pauses_after_early_empty_batches_and_starts_over_after_an_event(monkeypatch, wait_seconds):
     pauses = []
     async def pause(failures, _deadline): pauses.append(failures)
     monkeypatch.setattr(AsyncVuoroClient, "_pause", staticmethod(pause))
     event, last = {"event_id": "e", "terminal": False}, {"event_id": "z", "terminal": True}
     down = httpx.ConnectError("down")
-    asyncio.run(_scripted_wait([down, [], down, [event], down, [], [last]])())
+    asyncio.run(_scripted_wait([down, [], down, [event], down, [], [last]], wait_seconds=wait_seconds)())
     assert pauses == [1, 2, 3, 1, 2]
 
 

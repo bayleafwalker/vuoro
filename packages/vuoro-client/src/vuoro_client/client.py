@@ -739,7 +739,7 @@ class AsyncVuoroClient:
                 failures += 1
                 await self._pause(failures, deadline)
                 continue
-            if delta["events"] or time.monotonic() - started >= min(1.0, asked):
+            if delta["events"] or time.monotonic() - started >= 1.0:
                 failures = 0
             else:  # An empty answer at once: the owner did not wait, so this side does.
                 failures += 1
