@@ -151,6 +151,9 @@ for an escaped ESC.
    fingerprint/key id (a long key id or full fingerprint is required), or
    the SSH key fingerprint plus signer principal (`committer_email`).
    `report_applied` must be idempotent for the same sha and PR URL.
+   Work whose current Release needs independent checks is refused before each push
+   and pull request (`independent-checks-unsupported`). What an earlier run already
+   pushed or opened stays, and needs closing by hand.
 6. Reports the outcome (`applied` with its acceptor, or `failed`) back
    through `IntentSource`. One intent's failure (checkout, apply, policy,
    commit, push, PR) is recorded and the others continue.
