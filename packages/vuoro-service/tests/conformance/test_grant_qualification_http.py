@@ -2,8 +2,7 @@
 
 VU-K06 / VU-K07. Every refusal names its error code and leaves owner rows
 unchanged. Real owner clock: the expiry cases wait out a short lifetime rather
-than editing rows. ``conformance_gap`` cases reproduce a missing owner check;
-they are not passes (docs/architecture/grant-and-identity-enforcement.md).
+than editing rows (docs/architecture/grant-and-identity-enforcement.md).
 """
 from dataclasses import replace
 from datetime import datetime, timedelta, timezone
@@ -93,6 +92,8 @@ def world(request):
                                      authorities=frozenset({'work:read', 'work:approve'})),
         # One principal holding both capabilities: a registry mistake.
         'both': replace(proposer, authorities=PUBLIC | {'work.effect.accept', 'work:approve'}),
+        'both-reissued': replace(proposer, principal_id='github:100:1',
+                                 authorities=PUBLIC | {'work.effect.accept', 'work:approve'}),
     }
     registry = CatalogRegistry()
     register_work_catalog(registry, owner.app)
@@ -248,25 +249,65 @@ def test_changed_content_or_check_revision_needs_its_own_evaluation(effect):
     assert w.rows(*EFFECT_TABLES) == before
 
 
-@pytest.mark.conformance_gap(tracker='vuoro#2235')
-def test_gap_owner_lets_one_principal_accept_its_own_proposal(effect):
-    """Capability separation is the only owner-side control. The reconciler
-    refuses the result (test_sprintctl_source_pg.py)."""
+@pytest.mark.parametrize('token', ['both', 'both-reissued'])
+def test_a_principal_never_accepts_its_own_proposal_under_any_epoch(effect, token):
+    """Holding both capabilities, or a new epoch, does not make another acceptor."""
     w = effect
     intent = w.propose()
-    response = w.accept(intent, w.receipt(intent, token='both'), token='both')
-    assert ok(response)['intent']['acceptance']['acceptor_principal'] == intent['proposer_principal']
+    good = w.receipt(intent)
+    before = w.rows(*EFFECT_TABLES)
+    refused(w.accept(intent, good, token=token), 409, 'effect-self-acceptance-refused')
+    assert w.rows(*EFFECT_TABLES) == before
+    # The proposal and its verification were fine: someone else can accept it.
+    assert ok(w.accept(intent, good))['intent']['state'] == 'accepted'
 
 
-@pytest.mark.conformance_gap(tracker='vuoro#2235')
-def test_gap_attempt_authorization_has_no_expiry(effect):
-    """An unredeemed authorization stays redeemable while its basis is current."""
+def redemption(opened):
+    return {'attempt_id': opened['authorization']['attempt_id'],
+            'authorization_digest': opened['authorization_digest'], 'idempotency_key': key()}
+
+
+def test_attempt_authorization_lifetime_has_an_owner_maximum(effect):
     w = effect
-    intent = w.propose()
-    accepted = ok(w.accept(intent, w.receipt(intent)))['intent']
-    refused(w.open_attempt(accepted, expires_at='2026-12-31T00:00:00Z'), 422, 'schema-validation-failed')
+    accepted = ok(w.accept(intent := w.propose(), w.receipt(intent)))['intent']
+    before = w.rows(*EFFECT_TABLES)
+    for lifetime in ({'ttl_seconds': 0}, {'ttl_seconds': 86401}, {'expires_at': '2099-12-31T00:00:00Z'}):
+        refused(w.open_attempt(accepted, **lifetime), 422, 'schema-validation-failed')
+    assert w.rows(*EFFECT_TABLES) == before
+    opened_after = datetime.now(timezone.utc)
     authorization = ok(w.open_attempt(accepted))['authorization']
-    assert not [name for name in authorization if 'expir' in name or 'valid' in name]
+    lifetime = datetime.fromisoformat(authorization['expires_at'].replace('Z', '+00:00')) - opened_after
+    # One day unless the caller asks for less. The minute allows for a slow machine.
+    assert timedelta(hours=23, minutes=59) < lifetime < timedelta(days=1, minutes=1)
+
+
+def test_late_attempt_redemption_fails_and_the_authorization_is_retained(effect):
+    w = effect
+
+    def redeem_in_time(seconds):
+        accepted = ok(w.accept(intent := w.propose(), w.receipt(intent)))['intent']
+        opened = ok(w.open_attempt(accepted, ttl_seconds=seconds))
+        assert ok(w.invoke('work.effect.attempt-redeem-v1', redemption(opened), 'applier'))['dispatch_permitted'] is True
+
+    while_live(redeem_in_time)
+
+    accepted = ok(w.accept(intent := w.propose(), w.receipt(intent)))['intent']
+    opened = ok(w.open_attempt(accepted, ttl_seconds=1))
+    wait_past(opened['authorization']['expires_at'])
+    before = w.rows(*EFFECT_TABLES)
+    late = redemption(opened)
+    for arguments in (late, late, {**late, 'idempotency_key': key()}):
+        refused(w.invoke('work.effect.attempt-redeem-v1', arguments, 'applier'), 409, 'effect-attempt-expired')
+    assert w.rows(*EFFECT_TABLES) == before
+    # The refusal is on the item, and the authorization can be read and sealed.
+    refusals = [json.loads(row) for row in w.rows('event')['event']]
+    refusals = [row for row in refusals if row['event_type'] == 'effect-attempt-redeem-expired']
+    assert refusals and {row['work_item_id'] for row in refusals} == {w.item}
+    read = {'attempt_id': late['attempt_id']}
+    history = ok(w.invoke('work.effect.attempt-get-v1', read, 'applier'))
+    assert (history['state'], history['authorization']) == ('accepted', opened['authorization'])
+    ok(w.invoke('work.effect.attempt-seal-unused-v1', {**late, 'idempotency_key': key()}, 'applier'))
+    assert ok(w.invoke('work.effect.attempt-get-v1', read, 'applier'))['state'] == 'sealed_unused'
 
 
 # -- approvals ---------------------------------------------------------------------------
@@ -299,13 +340,13 @@ def test_approval_is_never_self_issued_and_expires_into_retained_evidence(world)
             422, 'invalid-expiry')
 
 
-@pytest.mark.conformance_gap(tracker='vuoro#2235')
-def test_gap_a_reissued_principal_approves_its_own_run(world):
-    """The owner compares whole principal ids, so a new epoch is another
-    approver. Nothing in Vuoro consumes an approval, so nothing here stops it."""
+def test_a_reissued_principal_does_not_approve_its_own_run(world):
     w = world
-    recorded = ok(w.invoke('work.approval.record-v1', approval(w.run(), 300), 'reissued-approver'))
-    assert recorded['approver']['principal_id'] == 'github:100:1'
+    run = w.run()
+    before = w.rows('work_approval')
+    refused(w.invoke('work.approval.record-v1', approval(run, 300), 'reissued-approver'), 403, 'self-approval-refused')
+    assert w.rows('work_approval') == before
+    assert ok(w.invoke('work.approval.record-v1', approval(run, 300), 'operator'))['approver']['principal_id'] == 'github:200:0'
 
 
 # -- run delegations -----------------------------------------------------------------------

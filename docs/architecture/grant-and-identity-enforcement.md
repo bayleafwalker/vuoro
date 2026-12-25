@@ -2,24 +2,28 @@
 
 What stops an effect, a delegate or a caller today, with the error code each
 case returns and the exposure that remains. Covers VU-K06 (vuoro#2235) and
-VU-K07 (vuoro#2677) against Sprintctl 0.34.0, the pinned work owner. The
+VU-K07 (vuoro#2677) against Sprintctl 0.36.0, the pinned work owner. The
 designs are in [effect attempts](effect-attempt-composition.md),
 [run delegation](run-scoped-delegation.md),
 [gateway identity](gateway-identity.md) and
 [identity and policy sourcing](workload-identity-and-policy-sourcing.md).
 These are source and disposable-database results, not a deployment check.
 
-Two parts of the VU-K06 acceptance are only partly met, because the rest needs
-the owner to change ([Needed from Sprintctl](#needed-from-sprintctl)):
+The owner enforces the four parts of the VU-K06 acceptance. The second covers
+only callers that use a grant with an end:
 
-- "Public proposal cannot authorize its own effect." Met by separate
-  capabilities, and by the reconciler before it publishes. Not met at the owner:
-  one principal holding both capabilities can accept its own proposal there, and
-  a reissued principal can approve its own run.
-- "A late/expired grant fails and is retained as evidence." Met for run
-  delegations. An attempt authorization has no expiry, so a late one fails only
-  if its basis changed. An expired approval is kept and reported as expired, but
-  nothing in Vuoro refuses an effect because of it.
+- "Public proposal cannot authorize its own effect." Separate capabilities, and
+  since Sprintctl 0.36.0 the owner also refuses the proposer as acceptor, and a
+  run's principal as its approver, under any principal epoch.
+- "A late/expired grant fails and is retained as evidence." Run delegations and,
+  since 0.36.0, attempt authorizations expire on the owner's clock and stay
+  readable. This binds a caller that redeems its authorization before it acts.
+  No package here opens or redeems one: the ordinary path publishes from the
+  public acceptance, which does not expire. An expired approval is kept and
+  reported as expired. Nothing in Vuoro consumes approvals, so a consumer has to
+  read `expired` itself.
+- Changed content needs a new evaluation, and a delegation is never wider than
+  its parent (see the results below).
 
 ## Who is responsible
 
@@ -37,9 +41,9 @@ the owner to change ([Needed from Sprintctl](#needed-from-sprintctl)):
 
 | Grant | Bound to | Ends by | Passing it on |
 | --- | --- | --- | --- |
-| Public acceptance | Intent, revision, content digest, Release digest, acceptor | A changed Release makes it unusable | No |
+| Public acceptance | Intent, revision, content digest, Release digest, acceptor | A changed Release makes it unusable. It does not expire | No |
 | Protected acceptance | The same content, plus the operator identity, keyring and policy revisions | The challenge lasts at most 300 s; the acceptance has no later expiry, but the work basis is re-read before each mutation | No |
-| Attempt authorization | One provider operation, target, Release, and principal/workspace/client/grant | One redemption, sealing, or a changed basis. **No expiry** | No |
+| Attempt authorization | One provider operation, target, Release, and principal/workspace/client/grant | One redemption, sealing, a changed basis, or `expires_at`: 1 s to 24 h after opening, 24 h by default. One opened before Sprintctl 0.36.0 has no expiry | No |
 | Approval | One run and transition, approver | `expires_at` on the owner's clock; no revocation | No |
 | Run delegation | One run, a closed operation list, the parent binding | TTL of at most 4 h, never past a known parent expiry; revocation; run settlement; creator retirement | No: a delegate cannot mint |
 | Auto-accept policy | Workspace, repository, effect kinds, paths, version, file digest | Any edit that leaves a valid file; deleting the file only suspends it | No |
@@ -65,15 +69,16 @@ effect only in a consumer that reads `expired`.
 | Proposer accepts, opens an attempt, marks applied or approves | 403 `authority-required` | shell, then owner | G `public_proposer_is_refused` |
 | Acceptance without the required verification | 409 `effect-verification-required` | owner | G `protected_acceptance_does_not_rest` |
 | Verification taken from the proposer's own run | 409 `effect-verification-refused` | owner | same |
-| Principal with both rights accepts its own proposal | **accepted by the owner**; reconciler `acceptor-is-proposer` | reconciler | G `test_gap_owner_lets`, R `never_published` |
-| Same person after a principal reissue | reconciler `acceptor-is-proposer` | reconciler | R `reissued_proposer`, `never_published` |
+| Principal with both rights accepts its own proposal, in the same or a new epoch | 409 `effect-self-acceptance-refused`; reconciler `acceptor-is-proposer` | owner, then reconciler | G `never_accepts_its_own`, R `reissued_proposer`, `never_published` |
 | Old verification or digest used for changed content | 409 `effect-verification-refused`, `effect-digest-mismatch` | owner | G `changed_content` |
 | Check ran at another revision than the Release froze | 409 `effect-verification-refused` | owner | same |
 | Work edited after acceptance | 409 `effect-release-mismatch` | owner | same |
 | Protected copy against a changed proposal or work | `REFUSED` / `effect-basis-changed` | reconciler | R `test_protected_currentness_pg` |
-| Late or repeated redemption | 409 `effect-release-mismatch`, `effect-attempt-already-consumed`; history unchanged | owner | E |
+| Redemption after a changed basis, or repeated | 409 `effect-release-mismatch`, `effect-attempt-already-consumed`; history unchanged | owner | E |
+| Redemption after `expires_at` | 409 `effect-attempt-expired`; recorded on the item, and the authorization stays readable and sealable | owner | G `late_attempt_redemption` |
+| Attempt lifetime over 24 h | 422 `schema-validation-failed` | shell | G `owner_maximum` |
 | Approval of one's own run, same epoch | 403 `self-approval-refused` | owner | G `approval_is_never` |
-| Approval of one's own run after a principal reissue | **accepted by the owner** | nobody | G `test_gap_a_reissued_principal` |
+| Approval of one's own run after a principal reissue | 403 `self-approval-refused` | owner | G `reissued_principal_does_not_approve` |
 | Expired approval | still readable, `expired: true` | the consumer | same |
 | Auto-accept policy removed, disabled or changed in a valid file | `failed`, `policy-acceptor-stale: <reason>` | reconciler | R `stale_policy_acceptor`, `withdrawn_on_disk` |
 | Auto-accept file missing, empty or not valid | `deferred`, `policy-config-unreadable`, without a time limit | reconciler | R `unreadable_policy_file` |
@@ -111,11 +116,18 @@ removing one needs a restart.
   `delegation-not-found` when it tries to revoke it. Revoke first, then reissue.
 - A gateway assertion minted just before a principal is revoked is good for one
   use within its 30 s lifetime. The runtime cannot see the current epoch.
-- An unredeemed attempt authorization stays usable while its basis is current.
+- An unredeemed attempt authorization stays usable for up to 24 h while its basis
+  is current. One opened before Sprintctl 0.36.0 has no expiry: redeem or seal it.
+- **Attempt expiry stops a redemption, not a report.** After a redemption was
+  refused as expired, `work.effect.mark-applied-v1` on the same intent still
+  returns `applied`: it records what the caller says it did.
+- An intent revision has one authorization for each provider operation. After it
+  expired or was sealed, opening another returns 409
+  `effect-attempt-already-authorized`. Submit a new proposal.
+- Sprintctl 0.35.0 ignores the expiry. A runtime with it on the same database
+  redeems an expired authorization, so upgrade all of them together.
 - The protected path relies on the broker's operator challenge for separation. If
   the operator is also the proposer, nothing in this repository notices.
-- A reissued principal with `work:approve` can approve its own earlier run. A
-  consumer of approvals has to compare issuer and subject itself.
 - An auto-accept policy withdrawn while an intent is being published does not
   stop that intent.
 
@@ -158,19 +170,3 @@ runtime acted, or when a copied run credential inside its TTL is unacceptable.
 - **Policy evaluator.** Could replace `AutoAcceptConfig.evaluate`. It cannot
   replace the owner's checks or the reconciler's re-check before a forge write.
 - **Model or harness.** Free to change: no identity or grant names one.
-
-## Needed from Sprintctl
-
-All three are recorded as `conformance_gap` tests, which fail once the owner changes.
-
-1. `work.effect.accept-v1` refuses an acceptor whose `<issuer>:<subject>` equals
-   the proposer's, whatever the epoch: 409 `effect-self-acceptance-refused`, no
-   state change. The existing `self-approval-refused` is not a model for this: it
-   compares the whole principal id, epoch included (item 3).
-2. `work.effect.attempt-open-v1` takes `expires_at` or a TTL within an owner
-   maximum and includes it in the authorization digest. After it passes on the
-   owner's clock, `attempt-redeem-v1` returns 409 `effect-attempt-expired`,
-   records the refusal, and leaves the authorization readable and sealable.
-3. `work.approval.record-v1` compares `<issuer>:<subject>` instead of the whole
-   principal id: an approver that is the run's principal under another epoch gets
-   the existing 403 `self-approval-refused`, and no approval is stored.
