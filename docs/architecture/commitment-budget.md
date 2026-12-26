@@ -16,8 +16,10 @@ concurrent attempts draw on one budget, Vuoro reserves against it and accounts
 reported spend, and unreported cost is unknown. The controls each provider
 offers are listed in [spend controls](../operations/spend-controls.md).
 
-This is source only. No service operation serves it, no attempt is required to
-use it, and nothing here stops a provider.
+The default service does not serve it. The optional
+[budget composition](#composing-it-into-the-service) does, as the `budget.*-v1`
+operations. No attempt is required to use a budget, and nothing here stops a
+provider.
 
 ## The budget
 
