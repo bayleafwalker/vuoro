@@ -38,7 +38,8 @@ What the equal results do not show:
   and the test aged. A's abandoned claim does not exist in B.
 - The test, not the separate process, records the carried evidence in B.
 
-The only recorded run across two real harnesses is
+At the time of the 2026-12-23 rehearsal, the only recorded run across two real
+harnesses was
 [Claude Code to OpenCode, 2026-10-14](../evidence/2026-10-14-agent-inbox-m2c/README.md).
 It covers continuation of an inbox message, not settlement, so it does not prove the harness row either.
 
@@ -117,14 +118,18 @@ task from it.
 - Claude Code to Codex: 3 of 5 pass. The two failures
   (`ledger-surfaces-only`) are a help call that the scenario does not allow;
   both finished the task. Codex to Claude Code: 5 of 5 pass.
-- Adapter changes: launch arguments only. Codex has no per-session spend cap, so
-  its sessions have a time limit, and its cost is computed from token counts.
+- Adapter changes, all in the rehearsal script: launch arguments, the variable
+  that carries the key, the one provider host a session may reach, one
+  environment setting for Claude Code only, and how usage is read. Codex has no
+  per-session spend cap, so its sessions have a time limit, and its cost is
+  computed from token counts.
 - Recovery: the successor compares the checkpoint's commit and Release digest
   with the current ones, acknowledges it, and continues from `next_action`.
 
 What this does not show: the ledger was a local sprintctl database, not the
 served Vuoro operations, and no work was settled. The first use case's four
-checks were not run. One small task only. So the row is not proven for the
+checks were not run. One small task only. The successor's prompt describes the
+pickup protocol, and a session without it was not tried. So the row is not proven for the
 first use case. The admitting test below has not been run and stays open.
 
 ## Browser adapter rehearsal (2026-12-26)
