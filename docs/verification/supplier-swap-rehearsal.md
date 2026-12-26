@@ -18,6 +18,7 @@ there under unchanged acceptance rules. Every row stays "provisioned, not proven
 | Telemetry | **not swapped** | Synthetic GitHub check payload in place of a synthetic Managed Agents outcome payload, through the existing decoders | Lost the explanation text. Gained repository and commit reference. The session reference was unknown before and after |
 | Work provider | **moved, not replaced** | sprintctl to sprintctl: another database, roles and principals | Listed below |
 | Knowledge store | **moved, not replaced** | vuoro-workspace to vuoro-workspace: another database and object directory | Ids change; bytes missing at export stay missing |
+| Browser adapter (2026-12-26, [below](#browser-adapter-rehearsal-2026-12-26)) | **not swapped** | Playwright WebKit executor in place of the WebKitGTK adapter, outside the ledger and the first use case | Refusal of an unsupported capability, the `lossy` report, export and receipts |
 
 Each leg changes one row and settles its own open item. A last leg moves work and
 knowledge together, drops environment A's database, and starts a separate process
@@ -38,6 +39,11 @@ What the equal results do not show:
 The only recorded run across two real harnesses is
 [Claude Code to OpenCode, 2026-10-14](../evidence/2026-10-14-agent-inbox-m2c/README.md).
 It covers continuation of an inbox message, not settlement, so it does not prove the harness row either.
+
+A later run has a Codex session finish a task from a Claude checkpoint
+([resume-and-settle](https://github.com/bayleafwalker/agentops/blob/main/_artifacts/agentops/acceptance/resume-and-settle/README.md),
+with its two failures in ten cross-harness pickups). It does not use Vuoro's
+export, import or settlement, so the harness row stays unproven.
 
 ## Adapter changes
 
@@ -94,6 +100,67 @@ If a restore is refused, nothing was written; correct the archive or use an empt
 | Knowledge store | No second supplier. The `knowledge.*` catalog and `vuoro-workspace-export/v1` | `test_vuoro_adapter_served.py`, then the knowledge-store leg. That test imports vuoro-workspace itself, so a second supplier needs its own version of it |
 
 The lease contract does not cover archive import or review, so passing it alone is not enough for the work row.
+
+## Browser adapter rehearsal (2026-12-26)
+
+**Verdict: not swapped.** The browser adapter is not a row of the
+[provisioning ledger](../direction/2026-10-15-product-direction.md), and this
+is not the first use case. It is a rehearsal for one named consumer: debugging
+the CV Studio editor with
+[Browser Workbench](https://github.com/bayleafwalker/browser-workbench).
+
+- Product out: the WebKitGTK adapter (engine 2.52.6, adapter 0.2.0).
+- Product in: the Playwright WebKit executor (Playwright 1.62.1, engine 26.5,
+  image `mcr.microsoft.com/playwright:v1.62.1-noble`,
+  `sha256:dcc5531e97840b9b5e794f2814476b21571c5124a3fca2267d73041f56e7580e`).
+  Browser Workbench treats it as reference evidence, not as a product adapter.
+- Revisions: Browser Workbench `37631704bf977802c68d8e7d1a04cc5022625e0c`
+  ([pull request 4](https://github.com/bayleafwalker/browser-workbench/pull/4)),
+  CV Studio `482666ac151a9ec705530fb2462cce5948e988a6`, invented example content.
+- Change made for the incoming side: only `backend` in the run spec.
+
+| Acceptance check | WebKitGTK | Playwright |
+| --- | --- | --- |
+| Open, edit, save and preview steps | pass | pass |
+| CV Studio's own file holds the new name | yes | yes |
+| `observe` reports that nothing was lost (`lossy: false`) | pass | **fails**: the result has no `lossy` field |
+| Session export | pass | not run, after the failed step |
+| A run that requires `page.observe.accessibility` is refused before it acts | refused | **not refused**: it edited the document and failed only at `observe` |
+
+So the workflow runs, but the acceptance does not pass without changing what it
+means. The incoming side also gives no receipts, gates, capability report or run
+manifest. The missing `lossy` field stays missing; it is not read as `false`.
+
+`conformance_reference` from the WebKitGTK run:
+
+```json
+{
+  "adapter": {"kind": "webkitgtk", "variant": "stable-ephemeral"},
+  "engine": {"adapter": "browser-workbench-webkitgtk-worker", "adapter_version": "0.2.0",
+             "engine": "2.52.6", "engine_api": "webkitgtk-6.0", "gtk": "4.22.4",
+             "display_backend": "GdkX11Display", "transport_version": 1},
+  "workbench_revision": "37631704bf977802c68d8e7d1a04cc5022625e0c",
+  "consumer_revision": "482666ac151a9ec705530fb2462cce5948e988a6",
+  "limited_capabilities": {"page.observe.accessibility": "partial",
+                           "page.observe.network": "partial",
+                           "session.authentication": "unsupported"},
+  "sha256": {
+    "spec": "2e13743561ef62a877f9a44088973ef93086f20a7c5a0f22fb4d4fbc60532aed",
+    "result": "cff7f2b5b3b49301c49c6f518830bec1e0de498007818d6cf75456b33e0218c1",
+    "manifest": "39bbfb1d53c95fd687726a004f66a4b447a10c78b8600810958a0d3fbe1cf67d"
+  }
+}
+```
+
+The result and manifest digests differ on every run.
+
+To repeat: run the WebKitGTK side as
+[the consumer's page](https://github.com/bayleafwalker/browser-workbench/blob/37631704bf977802c68d8e7d1a04cc5022625e0c/docs/CONSUMER_CV_STUDIO.md)
+describes, then, with Docker and two checkouts at the revisions above:
+
+```bash
+scripts/rehearse_browser_adapter_swap.sh ../browser-workbench ../cv-studio "$(mktemp -d)"
+```
 
 ## Run it
 
