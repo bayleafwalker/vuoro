@@ -125,7 +125,7 @@ task from it.
 What this does not show: the ledger was a local sprintctl database, not the
 served Vuoro operations, and no work was settled. The first use case's four
 checks were not run. One small task only. So the row is not proven for the
-first use case, and the admitting test below has not been run.
+first use case. The admitting test below has not been run and stays open.
 
 ## Browser adapter rehearsal (2026-12-26)
 
@@ -140,7 +140,7 @@ the CV Studio editor with
   image `mcr.microsoft.com/playwright:v1.62.1-noble`,
   `sha256:dcc5531e97840b9b5e794f2814476b21571c5124a3fca2267d73041f56e7580e`).
   Browser Workbench treats it as reference evidence, not as a product adapter.
-- Revisions: Browser Workbench `37631704bf977802c68d8e7d1a04cc5022625e0c`
+- Revisions: Browser Workbench `2c61c93c12e5eec72c3ff6ac0455e0bde1b1e973`
   ([pull request 4](https://github.com/bayleafwalker/browser-workbench/pull/4)),
   CV Studio `482666ac151a9ec705530fb2462cce5948e988a6`, invented example content.
 - Change made for the incoming side: only `backend` in the run spec.
@@ -165,23 +165,25 @@ manifest. The missing `lossy` field stays missing; it is not read as `false`.
   "engine": {"adapter": "browser-workbench-webkitgtk-worker", "adapter_version": "0.2.0",
              "engine": "2.52.6", "engine_api": "webkitgtk-6.0", "gtk": "4.22.4",
              "display_backend": "GdkX11Display", "transport_version": 1},
-  "workbench_revision": "37631704bf977802c68d8e7d1a04cc5022625e0c",
+  "workbench_revision": "2c61c93c12e5eec72c3ff6ac0455e0bde1b1e973",
   "consumer_revision": "482666ac151a9ec705530fb2462cce5948e988a6",
   "limited_capabilities": {"page.observe.accessibility": "partial",
                            "page.observe.network": "partial",
                            "session.authentication": "unsupported"},
   "sha256": {
     "spec": "2e13743561ef62a877f9a44088973ef93086f20a7c5a0f22fb4d4fbc60532aed",
-    "result": "cff7f2b5b3b49301c49c6f518830bec1e0de498007818d6cf75456b33e0218c1",
-    "manifest": "39bbfb1d53c95fd687726a004f66a4b447a10c78b8600810958a0d3fbe1cf67d"
+    "result": "b77fbb677d7a399f68abc587f234217a66252ee74f436a2891ed0d6749883bba",
+    "manifest": "d9e07090de2209f996b964e7eb98c108315d7c7e8010179e538b779e3d094614",
+    "worker": "d6f2417c5273279e11e8474428290fed60cfa928dc3aded0b043a44aaa38d608"
   }
 }
 ```
 
-The result and manifest digests differ on every run.
+The result and manifest digests differ on every run, and the worker digest
+depends on where it was built.
 
 To repeat: run the WebKitGTK side as
-[the consumer's page](https://github.com/bayleafwalker/browser-workbench/blob/37631704bf977802c68d8e7d1a04cc5022625e0c/docs/CONSUMER_CV_STUDIO.md)
+[the consumer's page](https://github.com/bayleafwalker/browser-workbench/blob/2c61c93c12e5eec72c3ff6ac0455e0bde1b1e973/docs/CONSUMER_CV_STUDIO.md)
 describes, then, with Docker and two checkouts at the revisions above:
 
 ```bash
