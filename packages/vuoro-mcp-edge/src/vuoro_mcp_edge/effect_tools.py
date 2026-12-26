@@ -51,7 +51,7 @@ from .idempotency import (
     require_key,
 )
 from .runs import RunBinding, binding_for
-from .toolsets import ToolFailure, ToolSet, ToolSpec, ToolsetContext, WRITE_ANNOTATIONS
+from .toolsets import REPO_ID_INPUT, ToolFailure, ToolSet, ToolSpec, ToolsetContext, WRITE_ANNOTATIONS
 
 if TYPE_CHECKING:
     from .runs import RunRegistry
@@ -756,6 +756,7 @@ _PROPOSE_DEFINITION: dict[str, Any] = {
     "inputSchema": {
         "type": "object",
         "properties": {
+            "repo_id": REPO_ID_INPUT,
             "item_id": {"type": "integer", "minimum": 1, "description": "Existing work item this proposal describes."},
             "run_id": {
                 "type": "string",
@@ -808,7 +809,7 @@ _GET_DEFINITION: dict[str, Any] = {
     ),
     "inputSchema": {
         "type": "object",
-        "properties": {"intent_id": {"type": "string"}},
+        "properties": {"repo_id": REPO_ID_INPUT, "intent_id": {"type": "string"}},
         "required": ["intent_id"],
         "additionalProperties": False,
     },

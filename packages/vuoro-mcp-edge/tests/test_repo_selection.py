@@ -1,4 +1,4 @@
-"""Repository selection for the run, work-link and owner-preview tools.
+"""Repository selection for the tools that work in one repository.
 
 An assertion may name several repositories.  These tools then need an explicit
 `repo_id`; one outside the assertion is refused before any upstream call, and
@@ -13,6 +13,7 @@ from typing import Any
 
 import httpx
 import pytest
+from acceptance_support import records
 from edge_support import (
     CATALOG_REVISION,
     ISSUER,
@@ -28,7 +29,8 @@ from edge_support import (
     rpc,
 )
 from test_effect_preview import projection
-from vuoro_mcp_edge import read_tools, record_tools, work_link_tools
+from vuoro_mcp_edge import composition, work_link_tools
+from vuoro_mcp_edge.effect_tools import EffectIntent
 from vuoro_mcp_edge.record_tools import SprintctlRecordStore
 from vuoro_mcp_edge.server import MCP_PATH
 from vuoro_mcp_edge.toolsets import ToolsetContext
@@ -40,7 +42,12 @@ INTENT = {REPO_A: "intent_" + "A" * 26, REPO_B: "intent_" + "B" * 26}
 ITEM = {REPO_A: 11, REPO_B: 22}
 #: issuer:subject:epoch, as the gateway resolver builds it.
 PRINCIPAL = f"{ISSUER}:{SUBJECT}:0"
-AUTHORITIES = ["work:read", "work:evidence", "work.effect.get"]
+AUTHORITIES = [
+    "work:read", "work:evidence", "work:claim", "work:task.create",
+    "work.effect.get", "effect:propose",
+]
+DIFF = "diff --git a/demo b/demo\n--- a/demo\n+++ b/demo\n@@ -1 +1 @@\n-old\n+new\n"
+LEASE = "lease_" + "0" * 26
 
 TOOLS = (
     "append_evidence",
@@ -51,9 +58,16 @@ TOOLS = (
     "inspect_work_link",
     "preview_acceptance",
     "preview_effect",
+    "explain_acceptance",
+    "propose_effect",
+    "get_effect",
 )
-#: The tools that take a run id or an intent id that belongs to one repository.
-OWNED_ID_TOOLS = tuple(name for name in TOOLS if name != "inspect_work_link")
+#: The tools that answer an id of another repository with a tool error.
+#: `inspect_work_link` takes no such id; `explain_acceptance` reports the
+#: owner's refusal as an unavailable source (tested on its own).
+OWNED_ID_TOOLS = tuple(
+    name for name in TOOLS if name not in ("inspect_work_link", "explain_acceptance")
+)
 
 
 class Owner:
@@ -71,11 +85,22 @@ class Owner:
         "work.session-note.write-v1",
         "work.effect.acceptance-snapshot-v1",
         "work.effect.preview-v1",
+        "work.effect.get-v1",
+        "work.effect.propose-v1",
+        "work.read.release",
+        "work.read.item-decisions",
+        "work.lease.read-v1",
+        "work.lease.claim-v1",
+        "work.lease.heartbeat-v1",
+        "work.lease.report-outcome-v1",
+        "work.item.create-v1",
     )
 
     def __init__(self) -> None:
         #: Every invoke envelope that reached the owner.
         self.invocations: list[dict[str, Any]] = []
+        #: Effect intents the owner stored, as (repository, arguments).
+        self.written: list[tuple[str, dict[str, Any]]] = []
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
         if request.url.path == "/api/catalog/v1":
@@ -94,6 +119,8 @@ class Owner:
             return rejected(404, "run-not-found")
         if "intent_id" in args and args["intent_id"] != INTENT[repo]:
             return rejected(404, "effect-not-found")
+        if operation == "work.effect.propose-v1" and args["item_id"] != ITEM[repo]:
+            return rejected(404, "work-not-found")
         return accepted(self._result(operation, repo, args), operation)
 
     def _result(self, operation: str, repo: str, args: dict[str, Any]) -> dict[str, Any]:
@@ -135,13 +162,39 @@ class Owner:
             return {"repo_id": repo, "snapshot": {
                 "schema": "sprintctl-effect-acceptance-snapshot/v1", "repo": repo,
             }}
-        assert operation == "work.effect.preview-v1"
+        if operation == "work.effect.propose-v1":
+            self.written.append((repo, args))
+            digest = EffectIntent(
+                intent_id=INTENT[repo], binding=None, **{
+                    name: args[name] for name in (
+                        "run_id", "item_id", "repository", "base_commit",
+                        "title", "rationale", "unified_diff",
+                    )
+                },
+            ).canonical_intent_digest
+            return {"intent": {
+                "intent_id": INTENT[repo], "state": "proposed", "run_id": args["run_id"],
+                "item_id": args["item_id"], "canonical_intent_digest": digest,
+            }}
+        if operation in ("work.effect.get-v1", "work.read.release",
+                         "work.read.item-decisions", "work.lease.read-v1"):
+            value = records()[operation]
+            if "repo_id" in value:
+                value["repo_id"] = repo
+            if operation == "work.effect.get-v1":
+                value["intent"].update(
+                    intent_id=args["intent_id"], run_id=RUN[repo], proposer_principal=PRINCIPAL,
+                )
+            return value
+        assert operation == "work.effect.preview-v1", operation
         preview = projection()
         preview["basis"]["intent_id"] = args["intent_id"]
         return {"repo_id": repo, "preview": preview}
 
 
 def _toolsets(owner: Owner):
+    """Every toolset, composed as in production."""
+
     from vuoro_mcp_edge.work_source import ShellWorkSource
 
     transport = httpx.MockTransport(owner)
@@ -152,11 +205,7 @@ def _toolsets(owner: Owner):
             base_url="http://127.0.0.1:8080", timeout=1.0, transport=transport
         ),
     )
-    return (
-        record_tools.build_toolset(context),
-        read_tools.build_toolset(context),
-        work_link_tools.build_toolset(context),
-    )
+    return composition.build_toolsets(context)
 
 
 def _link(repo: str) -> str:
@@ -186,6 +235,30 @@ def _arguments(tool: str, repo: str) -> dict[str, Any]:
             "canonical_intent_digest": "a" * 64, "artifact_sha256": "sha256:" + "b" * 64,
         },
         "preview_effect": {"intent_id": INTENT[repo]},
+        "explain_acceptance": {"intent_id": INTENT[repo]},
+        "get_effect": {"intent_id": INTENT[repo]},
+        "propose_effect": {
+            **run, "item_id": ITEM[repo], "repository": repo, "base_commit": "c" * 40,
+            "title": "A change", "rationale": "A reason", "unified_diff": DIFF,
+            "idempotency_key": "effect-key-1",
+        },
+        "list_ready_work": {},
+        "describe_work": {"work_id": ITEM[repo]},
+        "register_run": {
+            "harness_id": "test", "harness_build": "1", "model_id": "test",
+            "recipe_id": "test", "observed_profile": {"instruction_digest": "sha256:test"},
+            "idempotency_key": "register-key-1",
+        },
+        "claim_work": {**run, "item_id": ITEM[repo], "idempotency_key": "claim-key-1"},
+        "heartbeat": {**run, "lease_id": LEASE},
+        "report_outcome": {
+            **run, "lease_id": LEASE, "outcome": "failed", "idempotency_key": "report-key-1",
+        },
+        "read_work_delta": {**run, "item_id": ITEM[repo]},
+        "create_task": {
+            "sprint_id": 1, "track_name": "a track", "title": "A task",
+            "idempotency_key": "task-key-1",
+        },
     }[tool]
 
 
@@ -260,12 +333,18 @@ def test_an_id_from_another_repository_is_refused_without_data(tmp_path, tool):
     if tool == "read_work_link":
         # A link of the selected repository, so that the foreign run is what refuses.
         arguments["work_link"] = _link(REPO_A)
+    if tool == "propose_effect":
+        arguments["repository"] = REPO_A
     result = _post(tmp_path, owner, (REPO_A, REPO_B), call(tool, arguments))
-    expected = "work-not-found" if tool.startswith("preview_") else "run-not-found"
+    expected = {
+        "preview_acceptance": "work-not-found", "preview_effect": "work-not-found",
+        "get_effect": "effect-not-found",
+    }.get(tool, "run-not-found")
     assert _error(result) == expected
     assert set(result["structuredContent"]) == {"error"}
     # Refused by the owner, asked in the selected repository only, at the first call.
     assert [sent["repo_id"] for sent in owner.invocations] == [REPO_A]
+    assert owner.written == []
 
 
 @pytest.mark.parametrize("tool", ["read_work_link", "inspect_work_link"])
@@ -278,11 +357,71 @@ def test_a_link_from_another_repository_is_refused_without_an_owner_call(tmp_pat
     assert owner.invocations == []
 
 
-@pytest.mark.parametrize("tool", TOOLS)
-def test_published_schema_offers_an_optional_repo_id(tmp_path, tool):
+def test_an_intent_from_another_repository_is_not_explained(tmp_path):
+    owner = Owner()
+    arguments = {"intent_id": INTENT[REPO_B], "repo_id": REPO_A}
+    result = _post(tmp_path, owner, (REPO_A, REPO_B), call("explain_acceptance", arguments))
+    assert result["isError"] is False, result
+    sources = result["structuredContent"]["presentation"]["sources"]
+    assert {row["status"] for row in sources} <= {"unavailable", "not-read", "missing"}
+    assert [sent["repo_id"] for sent in owner.invocations] == [REPO_A]
+
+
+@pytest.mark.parametrize("change,code", [
+    # The run of another repository than the selected one.
+    ({"run_id": RUN[REPO_B]}, "run-not-found"),
+    # An item of another repository: the owner refuses the proposal itself.
+    ({"item_id": ITEM[REPO_B]}, "work-not-found"),
+    # `repository` contradicts `repo_id`, with the run and item of either side.
+    ({"repository": REPO_B}, "repository-mismatch"),
+    (
+        {"repository": REPO_B, "run_id": RUN[REPO_B], "item_id": ITEM[REPO_B]},
+        "repository-mismatch",
+    ),
+])
+def test_a_contradicting_proposal_writes_nothing(tmp_path, change, code):
+    owner = Owner()
+    arguments = {**_arguments("propose_effect", REPO_A), "repo_id": REPO_A, **change}
+    result = _post(tmp_path, owner, (REPO_A, REPO_B), call("propose_effect", arguments))
+    assert _error(result) == code
+    assert owner.written == []
+    if code == "repository-mismatch":
+        assert owner.invocations == []
+    if code == "run-not-found":
+        assert [sent["operation"] for sent in owner.invocations] == ["work.run.resolve-v1"]
+
+
+@pytest.mark.parametrize("selected", [REPO_A, REPO_B])
+def test_a_proposal_is_stored_in_the_selected_repository(tmp_path, selected):
+    owner = Owner()
+    arguments = {**_arguments("propose_effect", selected), "repo_id": selected}
+    result = _post(tmp_path, owner, (REPO_A, REPO_B), call("propose_effect", arguments))
+    assert result["isError"] is False, result
+    assert [repo for repo, _ in owner.written] == [selected]
+
+
+def test_every_published_tool_accepts_repo_id_and_asks_for_it(tmp_path):
+    """No tool may fail for a multi-repository caller that cannot select one."""
+
     listed = _post(tmp_path, Owner(), (REPO_A, REPO_B), rpc("tools/list"))["tools"]
-    schema = next(row for row in listed if row["name"] == tool)["inputSchema"]
-    assert schema["properties"]["repo_id"]["type"] == "string"
-    assert schema["properties"]["repo_id"]["minLength"] == 1
-    assert "repo_id" not in schema.get("required", [])
-    assert schema["additionalProperties"] is False
+    # A new tool fails here until it has arguments in `_arguments`.
+    assert {row["name"] for row in listed} == set(_every_tool())
+    for row in listed:
+        schema = row["inputSchema"]
+        assert schema["properties"]["repo_id"]["type"] == "string", row["name"]
+        assert schema["properties"]["repo_id"]["minLength"] == 1, row["name"]
+        assert "repo_id" not in schema.get("required", []), row["name"]
+    for name in _every_tool():
+        owner = Owner()
+        result = _post(
+            tmp_path, owner, (REPO_A, REPO_B), call(name, _arguments(name, REPO_A))
+        )
+        assert _error(result) == "repo-id-required", name
+        assert owner.invocations == [], name
+
+
+def _every_tool() -> tuple[str, ...]:
+    return (
+        *TOOLS, "list_ready_work", "describe_work", "register_run", "claim_work",
+        "heartbeat", "report_outcome", "read_work_delta", "create_task",
+    )

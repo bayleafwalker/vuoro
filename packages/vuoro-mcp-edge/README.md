@@ -57,8 +57,9 @@ client --OAuth--> vuoro.cloud gateway --X-Vuoro-Identity + X-Request-Id--> POST 
   `list_ready_work`, `describe_work`, `create_task`, `claim_work`, `heartbeat`,
   `report_outcome`, `register_run`, `append_evidence`, `write_session_note`,
   `read_predecessor_context`, `preview_acceptance`, `preview_effect`,
-  `read_work_delta`, `make_work_link`, `read_work_link` and `inspect_work_link`
-  tools accept `repo_id` in their arguments. Omitting it
+  `read_work_delta`, `make_work_link`, `read_work_link`, `inspect_work_link`,
+  `explain_acceptance`, `propose_effect` and `get_effect` tools accept `repo_id`
+  in their arguments, as every listed tool does. Omitting it
   selects the only authorized repository, while multiple
   authorized repositories require an explicit selection (`repo-id-required`).
   An unbound assertion is `workspace-unbound`; a selected repository outside
@@ -73,7 +74,7 @@ client --OAuth--> vuoro.cloud gateway --X-Vuoro-Identity + X-Request-Id--> POST 
 |---|---|---|---|---|
 | `list_ready_work` `{limit?: 1..50 = 50}` | read | `work:read` | `work.public.list-v1` | items with `status == "pending"` and `blocked == false` (sprintctl's ready rule), owner order, each exactly `work_id, title, priority, status, blocked, updated_at` |
 | `describe_work` `{work_id: integer >= 1}` | read | `work:read` | `work.public.item-v1` | the item whose `work_id` matches the request (a different one is `upstream-mismatch`), in any status, exactly the six list fields plus `created_at, resolution, blocked_by`; `blocked_by` names blockers of the same repository, so an item held only by another repository has `blocked` true and an empty `blocked_by` |
-| `explain_acceptance` `{intent_id: bounded identifier}` | effect-read and read | `work.effect.get` and `work:read` | effect, Release, Decision and lease owner reads | redacted P1 link explanation, explicit unavailable sources and missing links; authorizes no effect |
+| `explain_acceptance` `{intent_id: bounded identifier, repo_id?}` | effect-read and read | `work.effect.get` and `work:read` | effect, Release, Decision and lease owner reads | redacted P1 link explanation, explicit unavailable sources and missing links; authorizes no effect |
 | `preview_acceptance` `{intent_id, revision, canonical_intent_digest, artifact_sha256, verification_ref?, repo_id?}` | effect-read and read | `work.effect.get` and `work:read` | `work.effect.acceptance-snapshot-v1` | bounded exact-artifact owner snapshot; authorizes no effect |
 | `preview_effect` `{intent_id, repo_id?}` | effect-read and read | `work.effect.get` and `work:read` | `work.effect.preview-v1` | static declared-change counts and receipt indicators; paths and repository string are withheld; authorizes no effect |
 | `read_work_delta` `{run_id, item_id, repo_id?, checkpoint?, limit?, cursor?, after_note_id?, after_chain_seq?}` | read | `work:read` | `work.run.continuation-delta-v1` | bounded current owner facts for the explicitly named owned run and item; authorizes no action |

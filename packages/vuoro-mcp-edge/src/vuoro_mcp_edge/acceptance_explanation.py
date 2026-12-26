@@ -10,7 +10,7 @@ from operator_projection import portable_acceptance as portable
 from operator_projection import reconstruction as p1
 
 from .errors import WorkSourceUnavailable
-from .toolsets import ToolFailure, ToolSpec
+from .toolsets import REPO_ID_INPUT, ToolFailure, ToolSpec
 from .work_source import ForwardedIdentity, ShellWorkSource
 
 _DESCRIPTION = {
@@ -23,6 +23,7 @@ _DESCRIPTION = {
     ),
     "inputSchema": {
         "type": "object", "properties": {
+            "repo_id": REPO_ID_INPUT,
             "intent_id": {"type": "string", "minLength": 1, "maxLength": 128,
                           "pattern": "^[A-Za-z0-9_.:-]+$"},
         }, "required": ["intent_id"], "additionalProperties": False,
