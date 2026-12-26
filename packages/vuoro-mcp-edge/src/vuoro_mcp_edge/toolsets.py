@@ -28,6 +28,7 @@ if TYPE_CHECKING:
 
 __all__ = [
     "BUCKET_AUTHORITIES",
+    "REPO_ID_INPUT",
     "ToolFailure",
     "ToolSet",
     "ToolSpec",
@@ -57,6 +58,14 @@ WRITE_ANNOTATIONS: dict[str, bool] = {
     "destructiveHint": False,
     "idempotentHint": True,
     "openWorldHint": False,
+}
+
+#: The optional `repo_id` argument of a tool that works in one repository.
+#: `server.py` reads and removes it before the tool parses its arguments.
+REPO_ID_INPUT: dict[str, Any] = {
+    "type": "string",
+    "minLength": 1,
+    "description": "Authorized repository. Required when multiple repositories are authorized.",
 }
 
 

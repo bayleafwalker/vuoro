@@ -605,7 +605,9 @@ def create_edge_app(
             )
         named_repository = name in {
             "create_task", "claim_work", "heartbeat", "report_outcome", "read_work_delta",
-            "register_run",
+            "register_run", "append_evidence", "write_session_note",
+            "read_predecessor_context", "make_work_link", "read_work_link",
+            "inspect_work_link", "preview_acceptance", "preview_effect",
         }
         selected_repo_id = None
         if named_repository:

@@ -72,7 +72,14 @@ from vuoro_evidence.run import ObservedProfile, RunManifest
 
 from .idempotency import IDEMPOTENCY_KEY_SCHEMA, require_key
 from .runs import RUN_ID, RunBinding, UnavailableRunRegistry, binding_for
-from .toolsets import WRITE_ANNOTATIONS, ToolFailure, ToolSet, ToolsetContext, ToolSpec
+from .toolsets import (
+    REPO_ID_INPUT,
+    WRITE_ANNOTATIONS,
+    ToolFailure,
+    ToolSet,
+    ToolsetContext,
+    ToolSpec,
+)
 from .work_source import USER_AGENT, ForwardedIdentity
 
 __all__ = ["SprintctlRecordStore", "build_run_registry", "build_toolset"]
@@ -1119,6 +1126,7 @@ _APPEND_EVIDENCE_DEFINITION: dict[str, Any] = {
     "inputSchema": {
         "type": "object",
         "properties": {
+            "repo_id": REPO_ID_INPUT,
             "run_id": {
                 "type": "string",
                 "pattern": RUN_ID.pattern,
@@ -1256,6 +1264,7 @@ _WRITE_SESSION_NOTE_DEFINITION: dict[str, Any] = {
     "inputSchema": {
         "type": "object",
         "properties": {
+            "repo_id": REPO_ID_INPUT,
             "run_id": {
                 "type": "string",
                 "pattern": RUN_ID.pattern,
@@ -1324,6 +1333,7 @@ _READ_PREDECESSOR_CONTEXT_DEFINITION: dict[str, Any] = {
     "inputSchema": {
         "type": "object",
         "properties": {
+            "repo_id": REPO_ID_INPUT,
             "run_id": {
                 "type": "string",
                 "pattern": RUN_ID.pattern,
