@@ -15,7 +15,7 @@ import httpx
 
 from .acceptance_explanation import build_spec as build_explanation_spec
 from .errors import WorkSourceUnavailable
-from .toolsets import ToolFailure, ToolSet, ToolSpec, ToolsetContext
+from .toolsets import REPO_ID_INPUT, ToolFailure, ToolSet, ToolSpec, ToolsetContext
 from .work_source import ForwardedIdentity, ShellWorkSource
 
 ACCEPTANCE_SNAPSHOT = "work.effect.acceptance-snapshot-v1"
@@ -33,6 +33,7 @@ _EFFECT_PREVIEW = {
     "name": "preview_effect", "title": "Preview declared effect",
     "description": "Read a redacted static declaration for one intent. This does not authorize acceptance or execution.",
     "inputSchema": {"type": "object", "properties": {
+        "repo_id": REPO_ID_INPUT,
         "intent_id": {"type": "string", "pattern": "^[A-Za-z0-9._:-]{1,128}$"}},
         "required": ["intent_id"], "additionalProperties": False},
     "annotations": _READ_ONLY,
@@ -104,6 +105,7 @@ _PREVIEW = {
         "lease settlement and acceptance authorization remain unknown or false."
     ),
     "inputSchema": {"type": "object", "properties": {
+        "repo_id": REPO_ID_INPUT,
         "intent_id": {"type": "string", "minLength": 1, "maxLength": 128},
         "revision": {"type": "integer", "minimum": 1},
         "canonical_intent_digest": {"type": "string", "pattern": "^[0-9a-f]{64}$"},

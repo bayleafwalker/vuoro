@@ -5,6 +5,14 @@ recorded here.
 
 ## Unreleased
 
+- vuoro-mcp-edge: `append_evidence`, `write_session_note`,
+  `read_predecessor_context`, `make_work_link`, `read_work_link`,
+  `inspect_work_link`, `preview_acceptance`, `preview_effect`,
+  `explain_acceptance`, `propose_effect` and `get_effect` take an
+  optional `repo_id`, so every listed tool now does. An assertion that names several repositories could not
+  use them (`workspace-ambiguous`); it now selects one, and omitting it is
+  `repo-id-required`.
+
 - vuoro-budget and vuoro-workspace: the help of `--dsn` recommends the environment
   variable, because other processes can read arguments.
 

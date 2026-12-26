@@ -11,7 +11,7 @@ from typing import Any
 from .errors import WorkSourceUnavailable
 from .read_tools import CONTINUATION_DELTA, _OwnerReads
 from .runs import RUN_ID, UnavailableRunRegistry, binding_for
-from .toolsets import ToolFailure, ToolSet, ToolsetContext, ToolSpec
+from .toolsets import REPO_ID_INPUT, ToolFailure, ToolSet, ToolsetContext, ToolSpec
 from .work_source import ForwardedIdentity
 
 LINK_SCHEMA = "vuoro-work-link/v1"
@@ -53,6 +53,7 @@ _MAKE = {
     "inputSchema": {
         "type": "object",
         "properties": {
+            "repo_id": REPO_ID_INPUT,
             "run_id": {"type": "string", "pattern": RUN_ID.pattern},
             "item_id": {"type": "integer", "minimum": 1},
         },
@@ -73,6 +74,7 @@ _READ = {
     "inputSchema": {
         "type": "object",
         "properties": {
+            "repo_id": REPO_ID_INPUT,
             "run_id": {"type": "string", "pattern": RUN_ID.pattern},
             "work_link": {"type": "string", "minLength": 1, "maxLength": MAX_URI_BYTES},
         },
@@ -94,6 +96,7 @@ _INSPECT = {
     "inputSchema": {
         "type": "object",
         "properties": {
+            "repo_id": REPO_ID_INPUT,
             "work_link": {"type": "string", "minLength": 1, "maxLength": MAX_URI_BYTES},
         },
         "required": ["work_link"],

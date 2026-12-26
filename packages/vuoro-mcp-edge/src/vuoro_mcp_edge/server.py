@@ -603,10 +603,12 @@ def create_edge_app(
                 "authority-required",
                 f"the caller's assertion lacks the {scope} scope authority",
             )
-        named_repository = name in {
-            "create_task", "claim_work", "heartbeat", "report_outcome", "read_work_delta",
-            "register_run",
-        }
+        # A toolset tool whose schema offers repo_id has it selected here, so
+        # the published schema and the dispatcher cannot disagree.
+        named_repository = (
+            name in toolset_specs
+            and "repo_id" in toolset_specs[name].definition["inputSchema"].get("properties", {})
+        )
         selected_repo_id = None
         if named_repository:
             selected_repo_id = _repo_argument(arguments)
