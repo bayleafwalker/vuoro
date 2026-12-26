@@ -51,6 +51,26 @@ efficiency reports directional cost and burden unless stronger evidence exists.
 Record depth and analysis overhead follow the new plan's effect-class budgets.
 This changes planning order, not implementation or deployment status.
 
+## 26 December 2026 scope amendment
+
+The [December alternatives review](https://github.com/bayleafwalker/agentops/blob/main/docs/decisions/2026-12-26-execution-alternatives.md)
+narrows the October hosted scope and the delivery rules below. Shelve the
+open hosted release and cap cockpit work at read-only views. Keep the full
+design as context for private workflows. No provider trials are planned.
+
+Prioritize acceptance criteria, attempt lineage, ExperimentRecord feedback
+and protected landing. Sprintctl accepts work and releases dependencies.
+Retain late evidence separately from accepted results and preserve the
+decision history independently of the runtime. Only the resource owner may
+authorize publication of the exact accepted artifact.
+
+Lanectl reserves subscription capacity by window and follows explicit lane
+policy when capacity expires. Sovite owns admission and the execution
+contract behind the planned pod adapter. Private work waits or fails
+visibly if approved inference is unavailable. Freeze ActionQ features and
+drop general queue, runner management and console expansion from Sovite's
+delivery scope.
+
 ## Product outcome
 
 Carry a human objective across agents, sessions, providers and environments through an operation that the responsible authority accepts, retaining the work identity, authority, evidence, knowledge and recovery information needed to explain and continue it. The operating outcome is reliable household services with declining operator effort. Vuoro supplies the portable contracts and operated workflow; domain products own their domain experience and truth.
