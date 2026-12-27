@@ -72,8 +72,8 @@ client --OAuth--> vuoro.cloud gateway --X-Vuoro-Identity + X-Request-Id--> POST 
 
 | tool | scope | authority | operation | returns |
 |---|---|---|---|---|
-| `list_ready_work` `{limit?: 1..50 = 50}` | read | `work:read` | `work.public.list-v1` | items with `status == "pending"` and `blocked == false` (sprintctl's ready rule), owner order, each exactly `work_id, title, priority, status, blocked, updated_at` |
-| `describe_work` `{work_id: integer >= 1}` | read | `work:read` | `work.public.item-v1` | the item whose `work_id` matches the request (a different one is `upstream-mismatch`), in any status, exactly the six list fields plus `created_at, resolution, blocked_by`; `blocked_by` names blockers of the same repository, so an item held only by another repository has `blocked` true and an empty `blocked_by` |
+| `list_ready_work` `{limit?: 1..50 = 50}` | read | `work:read` | `work.public.list-v1` | items with `status == "pending"` and `blocked == false` (sprintctl's ready rule), owner order, each exactly `work_id, title, priority, status, blocked, updated_at`, plus `sprint` (see below) |
+| `describe_work` `{work_id: integer >= 1}` | read | `work:read` | `work.public.item-v1` | the item whose `work_id` matches the request (a different one is `upstream-mismatch`), in any status, exactly the six list fields plus `created_at, resolution, blocked_by` (and `sprint`, see below); `blocked_by` names blockers of the same repository, so an item held only by another repository has `blocked` true and an empty `blocked_by` |
 | `explain_acceptance` `{intent_id: bounded identifier, repo_id?}` | effect-read and read | `work.effect.get` and `work:read` | effect, Release, Decision and lease owner reads | redacted P1 link explanation, explicit unavailable sources and missing links; authorizes no effect |
 | `preview_acceptance` `{intent_id, revision, canonical_intent_digest, artifact_sha256, verification_ref?, repo_id?}` | effect-read and read | `work.effect.get` and `work:read` | `work.effect.acceptance-snapshot-v1` | bounded exact-artifact owner snapshot; authorizes no effect |
 | `preview_effect` `{intent_id, repo_id?}` | effect-read and read | `work.effect.get` and `work:read` | `work.effect.preview-v1` | static declared-change counts and receipt indicators; paths and repository string are withheld; authorizes no effect |
@@ -81,6 +81,27 @@ client --OAuth--> vuoro.cloud gateway --X-Vuoro-Identity + X-Request-Id--> POST 
 | `make_work_link` `{run_id, item_id, repo_id?}` | read | `work:read` | `work.run.continuation-delta-v1` | canonical `vuoro-work://link/v1/` locator with the selected item, predecessor run and optional owner checkpoint |
 | `read_work_link` `{run_id, work_link, repo_id?}` | read | `work:read` | `work.run.continuation-delta-v1` | unchanged continuation delta for the current caller's own successor run; parses locally and never fetches the locator |
 | `inspect_work_link` `{work_link, repo_id?}` | read | `work:read` | local canonical decode | predecessor run and item identifiers for successor setup, with owner facts marked `UNKNOWN`; authorizes no action |
+| `create_task` `{track_name, title, idempotency_key, sprint_id?, description?, priority?, require_review?, repo_id?}` | task-create | `work:task.create` (and `work:read` without `sprint_id`) | `work.item.create-v1` | `item_id`; `sprint` when `sprint_id` was omitted; `review_release_digest` with `require_review` |
+
+`sprint` is `{id, name}` of the item's sprint, joined from `work.read.items` or
+`work.read.item` and `work.read.sprints`. It is omitted if those reads are
+unavailable; the rest of the answer is unaffected.
+
+Without `sprint_id`, `create_task` uses the repository's one active sprint:
+status `active` and kind `active_sprint`, as sprintctl defines it. Start and end
+dates are not consulted. With none or several, nothing is created and the error
+(`sprint-id-required`) lists ids and names to choose from. `track_name` takes
+any text; the owner creates a missing track.
+
+A retry with the same `idempotency_key` returns the first task. If the active
+sprint has changed since, the owner answers `idempotency-conflict` (it names
+neither task nor sprint), and the edge then tries other sprints for the stored
+result, which cannot create anything for a committed key. The shell accepts 7
+calls per assertion, so 5 further sprints are tried: active ones, then closed
+ones by latest end date, then the rest. If the task is not among them the answer
+is `idempotency-conflict`: the key has already been used, either with other
+content or in another sprint. Look for the task first, and do not create it
+again with a new key.
 
 The two owner-read tools require a fresh Sprintctl catalog and composition that
 advertise these exact operations. An older owner fails closed as unavailable;

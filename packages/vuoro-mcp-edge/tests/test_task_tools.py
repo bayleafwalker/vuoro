@@ -6,11 +6,23 @@ import os
 import httpx
 import pytest
 
-from edge_support import FakeShell, assertion, call, edge_client, identity_headers, rpc
+from authority_pg_binding import connect
+from edge_support import (
+    REQUEST_ID,
+    FakeShell,
+    accepted,
+    assertion,
+    call,
+    edge_client,
+    identity_headers,
+    rejected,
+    rpc,
+)
 from vuoro_mcp_edge.record_tools import SprintctlRecordStore
 from vuoro_mcp_edge.server import MCP_PATH
 from vuoro_mcp_edge.task_tools import OPERATION, build_toolset
 from vuoro_mcp_edge.toolsets import ToolsetContext
+from vuoro_mcp_edge.work_source import ShellWorkSource
 
 ARGS = {
     "sprint_id": 17,
@@ -89,60 +101,67 @@ def test_task_creation_requires_owner_capability_and_narrow_authority(
     assert writes[-1][0]["arguments"] == ARGS
 
 
+def _composed_edge(keys, owner, repo_ids):
+    """The edge over the real runtime shell and Sprintctl's PostgreSQL owner."""
+
+    import secrets
+
+    from edge_support import ENVIRONMENT, resolver
+    from sprintctl import pg
+    from sprintctl.application import WorkApplication
+    from sprintctl.vuoro_adapter import register_work_catalog
+    from vuoro_mcp_edge.edge_proof_auth import EdgeProofAuth
+    from vuoro_mcp_edge.server import create_edge_app
+    from vuoro_service.app import ServiceSettings, create_app
+    from vuoro_service.catalog import CatalogRegistry
+    from vuoro_service.edge_proof import EdgeProofVerifier
+
+    pg.require_compatible_schema(owner)
+    registry = CatalogRegistry()
+    register_work_catalog(registry, WorkApplication.postgres(owner))
+    proof_key = secrets.token_bytes(32)
+    shell = create_app(
+        settings=ServiceSettings(
+            environment_name=ENVIRONMENT,
+            environment_class="development", compatibility_state="compatible",
+        ),
+        registry=registry,
+        identity_resolver=resolver(
+            keys[0], allowed_repo_ids=repo_ids, edge_proofs=EdgeProofVerifier(proof_key),
+        ),
+    )
+    transport = httpx.ASGITransport(app=shell)
+    auth = EdgeProofAuth(proof_key)
+    source = ShellWorkSource(base_url="http://shell", transport=transport, auth=auth)
+    store = SprintctlRecordStore(
+        base_url="http://shell", timeout=5, transport=transport, auth=auth
+    )
+    toolset = build_toolset(ToolsetContext(env={}, work_source=source, runs=store))
+    edge = create_edge_app(
+        identity_resolver=resolver(keys[0], allowed_repo_ids=repo_ids),
+        work_source=source, toolsets=(toolset,),
+    )
+    return edge, shell, (store, source)
+
+
 @pytest.mark.skipif(
     not os.environ.get("VUORO_AUTHORITY_TEST_PG_URL"),
     reason="disposable Sprintctl owner required",
 )
 def test_mcp_create_and_http_retry_share_the_owner_receipt(keys):
     import asyncio
-    import secrets
 
-    from authority_pg_binding import connect
-    from edge_support import ENVIRONMENT, REQUEST_ID, resolver
     from sprintctl import pg
-    from sprintctl.application import WorkApplication
-    from sprintctl.vuoro_adapter import register_work_catalog
-    from vuoro_mcp_edge.edge_proof_auth import EdgeProofAuth
-    from vuoro_mcp_edge.server import create_edge_app
-    from vuoro_mcp_edge.work_source import ShellWorkSource
-    from vuoro_service.app import ServiceSettings, create_app
-    from vuoro_service.catalog import CatalogRegistry
-    from vuoro_service.edge_proof import EdgeProofVerifier
 
     owner = connect(os.environ["VUORO_AUTHORITY_TEST_PG_URL"])
     try:
         sprint = pg.create_sprint(
             owner, "Task retry", "Verify one durable task", "2026-01-01", "2026-12-31", "active"
         )
-        pg.require_compatible_schema(owner)
-        registry = CatalogRegistry()
-        register_work_catalog(registry, WorkApplication.postgres(owner))
-
         repo = owner.repo_id
         repo_ids = frozenset({repo, "another-repository"})
-        proof_key = secrets.token_bytes(32)
-        shell = create_app(
-            settings=ServiceSettings(
-                environment_name=ENVIRONMENT,
-                environment_class="development", compatibility_state="compatible",
-            ),
-            registry=registry,
-            identity_resolver=resolver(
-                keys[0], allowed_repo_ids=repo_ids,
-                edge_proofs=EdgeProofVerifier(proof_key),
-            ),
-        )
+        edge, shell, (store, source) = _composed_edge(keys, owner, repo_ids)
         transport = httpx.ASGITransport(app=shell)
-        source = ShellWorkSource(base_url="http://shell", transport=transport)
-        store = SprintctlRecordStore(
-            base_url="http://shell", timeout=5, transport=transport,
-            auth=EdgeProofAuth(proof_key),
-        )
-        toolset = build_toolset(ToolsetContext(env={}, work_source=source, runs=store))
-        edge = create_edge_app(
-            identity_resolver=resolver(keys[0], allowed_repo_ids=repo_ids),
-            work_source=source, toolsets=(toolset,),
-        )
 
         def headers():
             return identity_headers(assertion(
@@ -190,5 +209,287 @@ def test_mcp_create_and_http_retry_share_the_owner_receipt(keys):
                 await source.aclose()
 
         asyncio.run(exercise())
+    finally:
+        owner.conn.close()
+
+
+def _sprint(sprint_id, name, status="active", kind="active_sprint"):
+    return {"id": sprint_id, "name": name, "status": status, "kind": kind, "end_date": None}
+
+
+class SprintOwner:
+    """A shell with sprint reads and the owner's keyed-create ledger rule."""
+
+    def __init__(self, *sprints):
+        self.sprints = list(sprints)
+        self.ledger = {}
+        self.created = []
+
+    def __call__(self, request):
+        if request.method == "GET":
+            return httpx.Response(200, json={"revision": "rev-1", "operations": [
+                {"name": name, "execution_semantics": "read"}
+                for name in ("work.public.list-v1", "work.public.item-v1", "work.read.sprints")
+            ] + [{"name": OPERATION}]})
+        body = json.loads(request.content)
+        arguments = body["arguments"]
+        if body["operation"] == "work.read.sprints":
+            return accepted({"repo_id": body["repo_id"], "sprints": self.sprints},
+                            "work.read.sprints")
+        key = (body["repo_id"], arguments["idempotency_key"])
+        if key in self.ledger:
+            stored, item_id = self.ledger[key]
+            if stored != arguments:
+                return rejected(409, "idempotency-conflict")
+        elif arguments["sprint_id"] not in {row["id"] for row in self.sprints}:
+            return rejected(404, "sprint-not-found")
+        else:
+            self.created.append(arguments)
+            item_id = 40 + len(self.created)
+            self.ledger[key] = (arguments, item_id)
+        return accepted({"item": {"id": item_id}, "track_name": "release"}, OPERATION)
+
+
+def _sprint_client(keys, owner):
+    transport = httpx.MockTransport(owner)
+    source = ShellWorkSource(base_url="http://shell", transport=transport)
+    store = SprintctlRecordStore(base_url="http://shell", timeout=1, transport=transport)
+    toolset = build_toolset(ToolsetContext(env={}, work_source=source, runs=store))
+    client = edge_client(keys[0], source, toolsets=(toolset,))
+
+    def create(*, authorities=("work:read", "work:task.create"), **changes):
+        arguments = {name: value for name, value in ARGS.items() if name != "sprint_id"}
+        signed = assertion(keys[1], authorities=list(authorities))
+        return client.post(
+            MCP_PATH, headers=identity_headers(signed),
+            json=call("create_task", {**arguments, **changes}),
+        ).json()["result"]["structuredContent"]
+
+    return create
+
+
+def test_omitted_sprint_is_the_one_active_sprint_and_retries_survive_a_change(keys):
+    owner = SprintOwner(
+        _sprint(1, "Old", "closed"), _sprint(2, "Now"), _sprint(3, "Later", "planned"),
+        _sprint(4, "Someday", kind="backlog"),
+    )
+    create = _sprint_client(keys, owner)
+    first = create()
+    assert first == {"item_id": 41, "sprint": {"id": 2, "name": "Now"}}
+
+    for statuses in (("closed", "active"), ("active", "active"), ("closed", "closed")):
+        owner.sprints[1]["status"], owner.sprints[2]["status"] = statuses
+        assert create() == first, statuses
+        assert create(title="Different")["error"]["code"] in (
+            "idempotency-conflict", "sprint-id-required",
+        ), statuses
+    assert len(owner.created) == 1
+
+
+@pytest.mark.parametrize(
+    ("sprints", "choices", "absent"),
+    [
+        ((_sprint(1, "Alpha"), _sprint(2, "Beta"), _sprint(3, "Gamma", "planned")),
+         ('1 "Alpha"', '2 "Beta"'), ("Gamma",)),
+        ((_sprint(1, "Done", "closed"), _sprint(3, "Next", "planned"),
+          _sprint(5, "Pile", kind="backlog")),
+         ("no active sprint", '3 "Next"', '5 "Pile"'), ("Done",)),
+        ((), ("no active sprint", "has to be created"), ()),
+    ],
+)
+def test_without_exactly_one_active_sprint_nothing_is_created(keys, sprints, choices, absent):
+    owner = SprintOwner(*sprints)
+    error = _sprint_client(keys, owner)()["error"]
+    assert error["code"] == "sprint-id-required"
+    for text in choices:
+        assert text in error["message"]
+    for text in absent:
+        assert text not in error["message"]
+    assert owner.created == []
+
+
+def test_a_caller_without_work_read_is_shown_no_sprint(keys):
+    owner = SprintOwner(_sprint(1, "Alpha"))
+    create = _sprint_client(keys, owner)
+    error = create(authorities=("work:task.create",))["error"]
+    assert error["code"] == "sprint-id-required"
+    assert "Alpha" not in error["message"]
+    assert owner.created == []
+
+
+@pytest.mark.skipif(
+    not os.environ.get("VUORO_AUTHORITY_TEST_PG_URL"),
+    reason="disposable Sprintctl owner required",
+)
+def test_a_new_client_creates_and_finds_a_task_on_the_real_owner(keys):
+    """Only the tool list to go on: no sprint id, two repositories."""
+
+    import asyncio
+
+    from sprintctl import pg
+
+    url = os.environ["VUORO_AUTHORITY_TEST_PG_URL"]
+    owner = connect(url)
+    hidden = connect(url)
+    try:
+        def sprint(store, name, status):
+            return pg.create_sprint(store, name, "", "2026-01-01", "2026-01-31", status)
+
+        first = sprint(owner, "First", "planned")
+        sprint(hidden, "Hidden elsewhere", "active")
+        repo = owner.repo_id
+        edge, _shell, closers = _composed_edge(
+            keys, owner, frozenset({repo, "another-repository"})
+        )
+
+        async def exercise():
+            async with httpx.AsyncClient(
+                base_url="http://edge", transport=httpx.ASGITransport(app=edge),
+            ) as client:
+                async def send(body, repo_ids=(repo,)):
+                    signed = assertion(
+                        keys[1], authorities=["work:read", "work:task.create"],
+                        repo_ids=sorted(repo_ids),
+                    )
+                    response = await client.post(
+                        MCP_PATH, json=body, headers=identity_headers(signed)
+                    )
+                    return response.json()["result"]
+
+                async def tool(name, arguments, repo_ids=(repo,)):
+                    return (await send(call(name, arguments), repo_ids))["structuredContent"]
+
+                tools = {row["name"]: row for row in (await send(rpc("tools/list")))["tools"]}
+                schema = tools["create_task"]["inputSchema"]
+                assert "sprint_id" not in schema["required"]
+                new = {name: "general" for name in schema["required"]}
+                new["idempotency_key"] = "new-client-1"
+
+                both = (repo, "another-repository")
+                unselected = (await tool("create_task", new, both))["error"]
+                assert unselected["code"] == "repo-id-required"
+                assert repo in unselected["message"]
+
+                refused = (await tool("create_task", new))["error"]
+                assert refused["code"] == "sprint-id-required"
+                assert f'{first} "First"' in refused["message"]
+                assert "Hidden" not in refused["message"]
+                assert pg.list_work_items(owner) == []
+
+                # Dates are not consulted: status alone makes a sprint active.
+                second = sprint(owner, "Second", "active")
+                created = await tool("create_task", new)
+                assert created["sprint"] == {"id": second, "name": "Second"}, created
+                item_id = created["item_id"]
+
+                listed = (await tool("list_ready_work", {}))["items"]
+                assert [(row["work_id"], row["sprint"]) for row in listed] == [
+                    (item_id, created["sprint"])
+                ]
+                described = (await tool("describe_work", {"work_id": item_id}))["item"]
+                assert described["sprint"] == created["sprint"]
+
+                third = sprint(owner, "Third", "active")
+                assert await tool("create_task", new) == created
+                several = (await tool("create_task", dict(new, idempotency_key="new-client-2")))
+                assert f'{second} "Second"' in several["error"]["message"]
+                assert f'{third} "Third"' in several["error"]["message"]
+                pg.set_sprint_status(owner, second, "closed")
+                assert await tool("create_task", new) == created
+                pg.set_sprint_status(owner, third, "closed")
+                assert await tool("create_task", new) == created
+                different = await tool("create_task", dict(new, title="Another"))
+                assert different["error"]["code"] in (
+                    "idempotency-conflict", "sprint-id-required",
+                )
+                assert [row["id"] for row in pg.list_work_items(owner)] == [item_id]
+
+                # An unauthorized repository: the same refusal whether it exists.
+                refusals = [
+                    await tool("create_task", dict(new, repo_id=other))
+                    for other in (hidden.repo_id, "no-such-repository")
+                ]
+                assert refusals[0] == refusals[1]
+                assert refusals[0]["error"]["code"] == "repo-not-authorized"
+
+        async def run():
+            try:
+                await exercise()
+            finally:
+                for closer in closers:
+                    await closer.aclose()
+
+        asyncio.run(run())
+    finally:
+        owner.conn.close()
+        hidden.conn.close()
+
+
+@pytest.mark.skipif(
+    not os.environ.get("VUORO_AUTHORITY_TEST_PG_URL"),
+    reason="disposable Sprintctl owner required",
+)
+@pytest.mark.parametrize("total", [8, 30])
+def test_retries_with_many_sprints_stay_within_the_shell_call_cap(keys, total):
+    """The real shell refuses the eighth call of one assertion."""
+
+    import asyncio
+
+    from sprintctl import pg
+
+    owner = connect(os.environ["VUORO_AUTHORITY_TEST_PG_URL"])
+    try:
+        def sprint(name, status, end="2026-01-31"):
+            return pg.create_sprint(owner, name, "", "2026-01-01", end, status)
+
+        repo = owner.repo_id
+        edge, _shell, closers = _composed_edge(keys, owner, frozenset({repo}))
+        original = sprint("Original", "active")
+
+        async def exercise():
+            async with httpx.AsyncClient(
+                base_url="http://edge", transport=httpx.ASGITransport(app=edge),
+            ) as client:
+                async def create(**changes):
+                    arguments = {k: v for k, v in ARGS.items() if k != "sprint_id"}
+                    signed = assertion(
+                        keys[1], authorities=["work:read", "work:task.create"],
+                        repo_ids=[repo],
+                    )
+                    response = await client.post(
+                        MCP_PATH, headers=identity_headers(signed),
+                        json=call("create_task", {**arguments, **changes}),
+                    )
+                    return response.json()["result"]["structuredContent"]
+
+                first = await create()
+                assert first["sprint"]["id"] == original, first
+                for number in range(total - 2):
+                    sprint(f"Planned {number}", "planned")
+                pg.set_sprint_status(owner, original, "closed")
+                following = sprint("Next", "active")
+
+                assert await create() == first
+                conflict = (await create(title="Other content"))["error"]
+                assert conflict["code"] == "idempotency-conflict", conflict
+                assert "already been used" in conflict["message"]
+
+                # The task's sprint is no longer among those tried.
+                for number in range(5):
+                    later = sprint(f"Later {number}", "planned", "2026-12-31")
+                    pg.set_sprint_status(owner, later, "active")
+                    pg.set_sprint_status(owner, later, "closed")
+                assert await create() == {"error": conflict}
+                assert [row["sprint_id"] for row in pg.list_work_items(owner)] == [original]
+                assert following != original
+
+        async def run():
+            try:
+                await exercise()
+            finally:
+                for closer in closers:
+                    await closer.aclose()
+
+        asyncio.run(run())
     finally:
         owner.conn.close()
