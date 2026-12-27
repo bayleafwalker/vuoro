@@ -214,7 +214,7 @@ def test_mcp_create_and_http_retry_share_the_owner_receipt(keys):
 
 
 def _sprint(sprint_id, name, status="active", kind="active_sprint"):
-    return {"id": sprint_id, "name": name, "status": status, "kind": kind}
+    return {"id": sprint_id, "name": name, "status": status, "kind": kind, "end_date": None}
 
 
 class SprintOwner:
@@ -423,3 +423,73 @@ def test_a_new_client_creates_and_finds_a_task_on_the_real_owner(keys):
     finally:
         owner.conn.close()
         hidden.conn.close()
+
+
+@pytest.mark.skipif(
+    not os.environ.get("VUORO_AUTHORITY_TEST_PG_URL"),
+    reason="disposable Sprintctl owner required",
+)
+@pytest.mark.parametrize("total", [8, 30])
+def test_retries_with_many_sprints_stay_within_the_shell_call_cap(keys, total):
+    """The real shell refuses the eighth call of one assertion."""
+
+    import asyncio
+
+    from sprintctl import pg
+
+    owner = connect(os.environ["VUORO_AUTHORITY_TEST_PG_URL"])
+    try:
+        def sprint(name, status, end="2026-01-31"):
+            return pg.create_sprint(owner, name, "", "2026-01-01", end, status)
+
+        repo = owner.repo_id
+        edge, _shell, closers = _composed_edge(keys, owner, frozenset({repo}))
+        original = sprint("Original", "active")
+
+        async def exercise():
+            async with httpx.AsyncClient(
+                base_url="http://edge", transport=httpx.ASGITransport(app=edge),
+            ) as client:
+                async def create(**changes):
+                    arguments = {k: v for k, v in ARGS.items() if k != "sprint_id"}
+                    signed = assertion(
+                        keys[1], authorities=["work:read", "work:task.create"],
+                        repo_ids=[repo],
+                    )
+                    response = await client.post(
+                        MCP_PATH, headers=identity_headers(signed),
+                        json=call("create_task", {**arguments, **changes}),
+                    )
+                    return response.json()["result"]["structuredContent"]
+
+                first = await create()
+                assert first["sprint"]["id"] == original, first
+                for number in range(total - 2):
+                    sprint(f"Planned {number}", "planned")
+                pg.set_sprint_status(owner, original, "closed")
+                following = sprint("Next", "active")
+
+                assert await create() == first
+                conflict = (await create(title="Other content"))["error"]
+                assert conflict["code"] == "idempotency-conflict", conflict
+                assert "already been used" in conflict["message"]
+
+                # The task's sprint is no longer among those tried.
+                for number in range(5):
+                    later = sprint(f"Later {number}", "planned", "2026-12-31")
+                    pg.set_sprint_status(owner, later, "active")
+                    pg.set_sprint_status(owner, later, "closed")
+                assert await create() == {"error": conflict}
+                assert [row["sprint_id"] for row in pg.list_work_items(owner)] == [original]
+                assert following != original
+
+        async def run():
+            try:
+                await exercise()
+            finally:
+                for closer in closers:
+                    await closer.aclose()
+
+        asyncio.run(run())
+    finally:
+        owner.conn.close()

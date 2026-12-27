@@ -37,7 +37,7 @@ async def _read(
 async def read_sprints(
     source: ShellWorkSource, identity: ForwardedIdentity
 ) -> list[dict[str, Any]]:
-    """Every sprint of the repository, of every kind: `id, name, status, kind`."""
+    """Every sprint of the repository, of every kind: `id, name, status, kind, end_date`."""
 
     result = await _read(
         source, "work.read.sprints",
@@ -50,7 +50,7 @@ async def read_sprints(
         raise WorkSourceUnavailable("invalid-response", "work.read.sprints: malformed sprint list")
     return [
         {"id": row["id"], "name": _name(row.get("name")), "status": row.get("status"),
-         "kind": row.get("kind", "active_sprint")}
+         "kind": row.get("kind", "active_sprint"), "end_date": str(row.get("end_date") or "")}
         for row in rows
     ]
 

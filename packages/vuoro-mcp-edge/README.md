@@ -91,10 +91,17 @@ Without `sprint_id`, `create_task` uses the repository's one active sprint:
 status `active` and kind `active_sprint`, as sprintctl defines it. Start and end
 dates are not consulted. With none or several, nothing is created and the error
 (`sprint-id-required`) lists ids and names to choose from. `track_name` takes
-any text; the owner creates a missing track. A retry with the same
-`idempotency_key` returns the first task even if the active sprint has changed
-since: the edge offers the owner's ledger the other sprints once it has answered
-`idempotency-conflict`, which cannot create anything for a committed key.
+any text; the owner creates a missing track.
+
+A retry with the same `idempotency_key` returns the first task. If the active
+sprint has changed since, the owner answers `idempotency-conflict` (it names
+neither task nor sprint), and the edge then tries other sprints for the stored
+result, which cannot create anything for a committed key. The shell accepts 7
+calls per assertion, so 5 further sprints are tried: active ones, then closed
+ones by latest end date, then the rest. If the task is not among them the answer
+is `idempotency-conflict`: the key has already been used, either with other
+content or in another sprint. Look for the task first, and do not create it
+again with a new key.
 
 The two owner-read tools require a fresh Sprintctl catalog and composition that
 advertise these exact operations. An older owner fails closed as unavailable;

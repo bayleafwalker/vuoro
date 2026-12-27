@@ -5,6 +5,8 @@ from __future__ import annotations
 import re
 from typing import Any
 
+from vuoro_service.edge_proof import MAX_PROOFED_USES_PER_ASSERTION
+
 from .errors import WorkSourceUnavailable
 from .idempotency import IDEMPOTENCY_KEY_SCHEMA, require_key
 from .record_tools import SprintctlRecordStore
@@ -18,6 +20,13 @@ _TEXT_FIELDS = ("track_name", "title", "description")
 #: (idempotency-conflict) from an unused one (sprint-not-found) without writing.
 _NO_SPRINT = 2**63 - 1
 _CHOICES_MAX = 20
+#: The shell accepts this many calls for one assertion.  Reading the sprints and
+#: the first try take two; the rest may look for an earlier try's task.
+_FURTHER_TRIES = MAX_PROOFED_USES_PER_ASSERTION - 2
+_KEY_USED = (
+    "This idempotency_key has already been used, either with other content or in "
+    "another sprint. Look for the task first, and do not create it again with a new key."
+)
 _DEFINITION = {
     "name": "create_task",
     "title": "Create a task",
@@ -26,7 +35,10 @@ _DEFINITION = {
         "with the returned item_id shows it. Only track_name, title and idempotency_key "
         "are needed: leave sprint_id out to use the repository's one active sprint. If "
         "there is not exactly one, nothing is created and the error lists the sprints to "
-        "choose from. Reuse the same idempotency key when retrying."
+        "choose from. Reuse the same idempotency key when retrying; that returns the first "
+        "task. Without sprint_id, idempotency-conflict means the key has already been used, "
+        "either with other content or in another sprint: look for the task first, and do "
+        "not create it again with a new key."
     ),
     "inputSchema": {
         "type": "object",
@@ -112,6 +124,18 @@ def _no_single_sprint(sprints: list[dict[str, Any]]) -> ToolFailure:
     return ToolFailure("sprint-id-required", message)
 
 
+def _likeliest(sprints: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Where an earlier try most likely went: active, then closed, then the rest;
+    within each the latest end date, then the newest."""
+
+    newest = sorted(
+        sprints, key=lambda row: (row["end_date"], row["id"]), reverse=True
+    )
+    return sorted(
+        newest, key=lambda row: 0 if is_active(row) else 1 if row["status"] == "closed" else 2
+    )
+
+
 def build_toolset(context: ToolsetContext) -> ToolSet | None:
     store = context.runs
     if not isinstance(store, SprintctlRecordStore):
@@ -133,21 +157,24 @@ def build_toolset(context: ToolsetContext) -> ToolSet | None:
         The owner's ledger digests `sprint_id`, so a retry after the active
         sprint changed conflicts with the one now chosen.  A conflict proves
         the key is committed: no further call with it can create anything, so
-        the other sprints can safely be tried for the stored result.
+        other sprints can safely be tried for the stored result.  The owner's
+        conflict names neither task nor sprint, and the shell caps the calls,
+        so only the likeliest are tried.
         """
 
         if forwarded.identity is None or "work:read" not in forwarded.identity.authorities:
             raise ToolFailure(
                 "sprint-id-required",
-                "Nothing was created: choosing the active sprint needs the work:read "
-                "authority. Call again with sprint_id.",
+                "Nothing was created by this call: choosing the active sprint needs the "
+                "work:read authority. Call again with sprint_id.",
             )
         try:
             sprints = await read_sprints(source, forwarded)
         except WorkSourceUnavailable as error:
             raise ToolFailure(
                 "sprint-lookup-unavailable",
-                "Nothing was created: the sprints could not be read. Retry, or pass sprint_id.",
+                "Nothing was created by this call: the sprints could not be read. "
+                "Retry, or pass sprint_id.",
             ) from error
         active = [row for row in sprints if is_active(row)]
         first = active[0]["id"] if len(active) == 1 else _NO_SPRINT
@@ -160,15 +187,14 @@ def build_toolset(context: ToolsetContext) -> ToolSet | None:
             if failure.code != "idempotency-conflict":
                 raise
             conflict = failure
-        for sprint in sprints:
-            if sprint["id"] == first:
-                continue
+        others = [row for row in _likeliest(sprints) if row["id"] != first]
+        for sprint in others[:_FURTHER_TRIES]:
             try:
                 return await create({**arguments, "sprint_id": sprint["id"]}, forwarded), sprint
             except ToolFailure as failure:
                 if failure.code != "idempotency-conflict":
                     raise
-        raise conflict
+        raise ToolFailure("idempotency-conflict", _KEY_USED) from conflict
 
     async def run(arguments: dict[str, Any], forwarded: ForwardedIdentity) -> dict[str, Any]:
         sprint = None
