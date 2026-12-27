@@ -5,6 +5,12 @@ recorded here.
 
 ## Unreleased
 
+- vuoro-mcp-edge: `sprint_id` of `create_task` is optional; without it the task
+  goes into the repository's one active sprint, and otherwise the error lists
+  the sprints to choose from. `list_ready_work` and `describe_work` show each
+  item's `sprint` (id and name). `repo-id-required` names the authorized
+  repositories.
+
 - vuoro-mcp-edge: `append_evidence`, `write_session_note`,
   `read_predecessor_context`, `make_work_link`, `read_work_link`,
   `inspect_work_link`, `preview_acceptance`, `preview_effect`,

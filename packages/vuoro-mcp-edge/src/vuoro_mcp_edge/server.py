@@ -61,6 +61,7 @@ from vuoro_service.identity import (
 )
 
 from .errors import WorkSourceUnavailable, client_error, is_not_found
+from .sprints import item_sprints
 from .toolsets import BUCKET_AUTHORITIES, ToolFailure, ToolSet, merge_toolsets
 from .work_source import ForwardedIdentity, ShellWorkSource
 
@@ -150,7 +151,8 @@ _TOOL_DEFS: dict[str, dict[str, Any]] = {
             "(priority 1 highest, unset last, then creation order). Each item "
             "has exactly work_id, title, priority (1-9 or null), status "
             "(always pending here), blocked (always false here) and "
-            "updated_at; the result also carries as_of, the time of the read. "
+            "updated_at, plus sprint (id and name) when it can be read; the result "
+            "also carries as_of, the time of the read. "
             "Read-only: calling this creates no state, claims nothing and "
             "holds no lease. The answer is a live snapshot, not a "
             "reservation; an item listed here can stop being ready before you "
@@ -193,7 +195,8 @@ _TOOL_DEFS: dict[str, dict[str, Any]] = {
             "title, priority, status, blocked, blocked_by (the work_ids of "
             "unresolved blockers in the same repository; blocked can be true "
             "with blocked_by empty, when only another repository holds the "
-            "item), resolution, created_at and updated_at. "
+            "item), resolution, created_at, updated_at, and sprint (id and name) "
+            "when it can be read. "
             "Read-only: it does not mark the item as seen, in progress or "
             "reserved for you. The answer reflects the record at read time; "
             "cache it for at most ttlMs milliseconds. An unknown work_id is a "
@@ -505,7 +508,8 @@ def create_edge_app(
             if require_named_repo:
                 raise _ToolFailure(
                     "repo-id-required",
-                    "this request authorizes multiple repositories; pass repo_id to select one",
+                    "this request authorizes multiple repositories; pass repo_id to select "
+                    f"one of: {', '.join(repo_ids)}",
                 )
             raise _ToolFailure(
                 "workspace-ambiguous",
@@ -565,14 +569,34 @@ def create_edge_app(
         return {
             "authority": listing["authority"],
             "as_of": listing["as_of"],
-            "items": ready[:limit],
+            "items": await _with_sprints(ready[:limit], forwarded),
         }
+
+    async def _with_sprints(
+        items: list[dict[str, Any]], forwarded: ForwardedIdentity,
+        *, item_id: int | None = None,
+    ) -> list[dict[str, Any]]:
+        """`items` with `sprint` added.  A failed sprint read only omits it."""
+
+        if not items:
+            return items
+        try:
+            sprints = await item_sprints(work_source, forwarded, item_id=item_id)
+        except WorkSourceUnavailable as error:
+            LOGGER.warning("sprint read unavailable", extra={"error_code": error.code})
+            return items
+        return [
+            {**item, "sprint": sprints[item["work_id"]]} if item["work_id"] in sprints else item
+            for item in items
+        ]
 
     async def _describe_work(
         parsed: tuple[int, str | None], forwarded: ForwardedIdentity
     ) -> dict[str, Any]:
         work_id, _repo_id = parsed
-        return await work_source.describe_work(forwarded, work_id)
+        description = await work_source.describe_work(forwarded, work_id)
+        items = await _with_sprints([description["item"]], forwarded, item_id=work_id)
+        return {**description, "item": items[0]}
 
     tools = {
         "list_ready_work": (_list_arguments, _list_ready_work),
