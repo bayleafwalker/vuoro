@@ -5,20 +5,6 @@ recorded here.
 
 ## Unreleased
 
-- vuoro-mcp-edge: `sprint_id` of `create_task` is optional; without it the task
-  goes into the repository's one active sprint, and otherwise the error lists
-  the sprints to choose from. `list_ready_work` and `describe_work` show each
-  item's `sprint` (id and name). `repo-id-required` names the authorized
-  repositories.
-
-- vuoro-mcp-edge: `append_evidence`, `write_session_note`,
-  `read_predecessor_context`, `make_work_link`, `read_work_link`,
-  `inspect_work_link`, `preview_acceptance`, `preview_effect`,
-  `explain_acceptance`, `propose_effect` and `get_effect` take an
-  optional `repo_id`, so every listed tool now does. An assertion that names several repositories could not
-  use them (`workspace-ambiguous`); it now selects one, and omitting it is
-  `repo-id-required`.
-
 - vuoro-budget and vuoro-workspace: the help of `--dsn` recommends the environment
   variable, because other processes can read arguments.
 
@@ -118,6 +104,26 @@ recorded here.
 - vuoro-client 0.1.8 sends each invocation's request ID in both the v1 JSON
   envelope and `X-Request-ID`, fixing gateway identity correlation for
   generated and caller-supplied IDs.
+
+## vuoro-service 0.1.122
+
+Carries vuoro-mcp-edge 0.1.13. Only the MCP server changes.
+
+- **Creating a task:** `create_task` no longer needs a sprint id. Without one the
+  task goes into the repository's active sprint. If none or several are active,
+  nothing is created and the answer lists the sprints to choose from. This needs
+  `work:read`; a caller without it must still give `sprint_id`.
+- **Retries:** the same `idempotency_key` returns the first task, also after the
+  active sprint has changed. With many sprints the first task may not be found;
+  the answer is then `idempotency-conflict`, which says that the key is used.
+- **Sprints in reads:** `list_ready_work` and `describe_work` show each item's
+  sprint (id and name).
+- **Several repositories:** every tool now takes `repo_id`, and `repo-id-required`
+  names the repositories the caller may choose.
+- **Upgrade effect:** no migration and no new owner version. Work stays at schema
+  38 and still accepts 32 to 38. The service API and its catalog do not change.
+  From 0.1.120 or earlier, follow the steps of those releases as well.
+- **Rollback:** the previous image is enough.
 
 ## vuoro-service 0.1.121
 
