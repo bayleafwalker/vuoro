@@ -255,3 +255,22 @@ def test_cli_help_lists_unmapped_commands_under_other():
     text = parser.format_help()
     assert "Other:" in text
     assert "extra     An unmapped command" in text
+
+
+def test_a_symlinked_document_at_a_revision_is_its_content(tmp_path):
+    root = tmp_path / "repo"
+    (root / "docs").mkdir(parents=True)
+    (root / "src").mkdir()
+    (root / "src" / "real.txt").write_text("---\ndoc_id: linked\npurpose: reference\n---\n\n# Linked\n\nCount accounts.\n")
+    (root / "docs" / "linked.md").symlink_to("../src/real.txt")
+    (root / "docs" / "twice.md").symlink_to("linked.md")
+    (root / "knowledge.toml").write_text('[[documents]]\npath = "docs/twice.md"\ndoc_id = "twice"\npurpose = "reference"\n')
+    git(root, "init", "-q")
+    git(root, "add", ".")
+    git(root, "commit", "-qm", "one")
+    catalog = build_catalog([root])
+    for doc_id in ("linked", "twice"):
+        assert catalog.documents[doc_id].dirty is False
+        out = get(catalog, doc_id, revision="HEAD")
+        assert "Count accounts." in out["content"]
+        assert not [n for n in out["notices"] if n["code"] == "source-changed"]

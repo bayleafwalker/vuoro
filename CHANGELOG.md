@@ -5,6 +5,10 @@ recorded here.
 
 ## Unreleased
 
+- vuoro-knowledge: a document that is a committed symlink is read through the
+  link. `get --revision` returned the link's target path as the content, and the
+  catalog reported such a document as uncommitted in a clean checkout.
+
 - vuoro-budget and vuoro-workspace: the help of `--dsn` recommends the environment
   variable, because other processes can read arguments.
 

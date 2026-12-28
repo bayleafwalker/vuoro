@@ -10,6 +10,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import posixpath
 import re
 import subprocess
 import tomllib
@@ -216,10 +217,36 @@ def git_commit(root: Path, revision: str) -> str | None:
     return commit if commit and re.fullmatch(r"[0-9a-f]{40,64}", commit) else None
 
 
+def _git_bytes(root: Path, *args: str) -> bytes | None:
+    try:
+        result = subprocess.run(["git", "-C", str(root), *args], check=True, capture_output=True)
+    except (OSError, subprocess.CalledProcessError):
+        return None
+    return result.stdout
+
+
 def git_blob(root: Path, revision: str | None, path: str) -> str | None:
+    """The blob holding the document at a revision, with committed symlinks followed.
+
+    Reading a path follows a symlink, but Git stores the link target as the
+    link's content, so the path alone names the wrong blob.
+    """
     if revision is None:
         return None
-    return _git(root, "rev-parse", f"{revision}:./{path}")
+    for _ in range(10):  # more links than this is a loop
+        entry = _git(root, "--literal-pathspecs", "ls-tree", revision, "--", f"./{path}")
+        if not entry:
+            return None
+        mode, kind, blob = entry.split("\t", 1)[0].split()
+        if kind != "blob":
+            return None
+        if mode != "120000":
+            return blob
+        target = _git_bytes(root, "cat-file", "blob", blob)
+        if target is None or target.startswith(b"/"):
+            return None
+        path = posixpath.normpath(posixpath.join(posixpath.dirname(path), os.fsdecode(target)))
+    return None
 
 
 def git_hash_object(root: Path, path: str) -> str | None:
@@ -227,15 +254,8 @@ def git_hash_object(root: Path, path: str) -> str | None:
 
 
 def git_show(root: Path, revision: str, path: str) -> bytes | None:
-    try:
-        result = subprocess.run(
-            ["git", "-C", str(root), "show", f"{revision}:./{path}"],
-            check=True,
-            capture_output=True,
-        )
-    except (OSError, subprocess.CalledProcessError):
-        return None
-    return result.stdout
+    blob = git_blob(root, revision, path)
+    return _git_bytes(root, "cat-file", "blob", blob) if blob else None
 
 
 # --- parsing ------------------------------------------------------------------
