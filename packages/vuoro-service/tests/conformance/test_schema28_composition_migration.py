@@ -45,7 +45,7 @@ pytestmark = pytest.mark.essential_safety
 # Sprintctl 0.37.0 adds the verdict on independent checks.
 # Sprintctl 0.38.0 and 0.39.0 add the overlap read, two effect reads and the task operations.
 # auditctl 0.4.0 changes the schemas of its five operations and adds none.
-CATALOG_REVISION = '32cd08821f1d4a30e00c83d6c541d139062c20d0ec442bdd6b606a764be2fe33'
+CATALOG_REVISION = '15d50d03f7fa52eda5741fd17ffebea2a602ab55187a72e6f535af0ffa5a6e79'
 CATALOG_TOTAL = 180
 INBOX_OPERATIONS = ('work.agent.register-v1', 'work.agent.observe-v1', 'work.agent.retire-v1',
                     'work.agent.list-v1', 'work.agent.describe-v1', 'work.message.send-v1',
