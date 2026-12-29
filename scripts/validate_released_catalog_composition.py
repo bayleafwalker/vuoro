@@ -15,9 +15,9 @@ from vuoro_workspace import FsObjectStore
 from vuoro_workspace.vuoro_adapter import KnowledgeApplication, register_knowledge_catalog
 
 
-EXPECTED_TOTAL = 171
-EXPECTED_REVISION = "e81214e3aed871ab648e0f5f3c327c703ff9dd9aa77cc85d1606c8d9ed06c7c5"
-EXPECTED_DOMAIN_COUNTS = {"work": 145, "audit": 5, "knowledge": 21}
+EXPECTED_TOTAL = 180
+EXPECTED_REVISION = "ed465aa1f84debd42cb75b49f07c56353e01c85fc2ff63e285d32c2f716799a2"
+EXPECTED_DOMAIN_COUNTS = {"work": 154, "audit": 5, "knowledge": 21}
 
 # Sprintctl 0.31.4 changed only the end anchor on these input properties.
 STRICT_IDEMPOTENCY_OPERATIONS = frozenset({
@@ -122,6 +122,17 @@ AUDIT_BOUNDARY = {name: AUDIT_READ for name in AUDITCTL_040} | {
 # It settles work, so its own authority and its key are checked by name as well.
 VERDICT_BOUNDARY = ("work.outcome.verify", "write", "required")
 
+# Sprintctl 0.38.0 and 0.39.0 only add operations. Those that write tasks or
+# settle leases are also checked by name: authority, semantics and key.
+TASK_BOUNDARY = {
+    "work.item.create-v2": ("work:task.create", "write", "required"),
+    "work.item.update-v1": ("work:task.update", "write", "required"),
+    "work.item.comment-v1": ("work:task.update", "write", "required"),
+    "work.lease.acquire-v2": ("work:claim", "write", "not-allowed"),
+    "work.lease.heartbeat-v2": ("work:claim", "write", "not-allowed"),
+    "work.lease.report-outcome-v3": ("work:claim", "write", "not-allowed"),
+}
+
 REVIEWED_ADDITIONS = {
     "knowledge.workspace.affected-v1": "692dcc48ba4787476ee8bed2864a1ea1a8db9171600ef0e511ec7593ddfce6b7",
     "knowledge.workspace.context-v1": "486fdb0ca7a13ecd9de213d7ba856a215ce7b30ae5b0d74d4a8890cdc87bf8f3",
@@ -143,6 +154,15 @@ REVIEWED_ADDITIONS = {
     "work.project.dep.add-v1": "c6d48977709cb2881bba3317e59866d199f313a2fd089821a38b2d205d7ab638",
     "work.project.dep.list-v1": "2f074df9746b0639e8143211d2f3ebbebf66064a910980df642de054a767011c",
     "work.project.dep.remove-v1": "644580242094970d37757ba50dd28c3084bfa849d48e7f9add130ca28ad7d267",
+    "work.effect.state-v1": "41843df29f251d32d9de2f68456c0c6a3320c830752df2d10ba0a689b3f94205",
+    "work.evidence.evaluate-v2": "2d1004e8aed8090c3fca553f4f5d1d2c91453fbd56f7a264d10e31473d0a049a",
+    "work.item.comment-v1": "e35b1ac20519d5c4dbb63a0fa5ea5d79d5a8606415f23c53bf531ec053592821",
+    "work.item.create-v2": "8a3a2624a01a87a67d92d763505954b3a2f1ba7ab0ae32df3c31d2be1b62a624",
+    "work.item.update-v1": "f4e62bd915477ec9c6acb8302a455d4fa6d573883b9ae67826dff1cc506f1e8f",
+    "work.lease.acquire-v2": "855cbc043999364870bcd339fe7136ccf11e78553b10b16b47b80f0d4775d44f",
+    "work.lease.heartbeat-v2": "b76dc323678344f2f3a7ad7fb28be7a777cc54ebf5bf39897f31c33e3875f6fd",
+    "work.lease.report-outcome-v3": "142a9443eb0ae556741c31296f010f97f1a20400471c5bd83d0991b141a55029",
+    "work.read.write-scope-overlaps": "38bf7797edd4f5050bdfbd90c36b10676584d2244b88c12029a673e9bd5b0d48",
     "work.read.repositories": "cbb7010a55bdd6df53c2d124deb591292fbe6d08c62bf688f51354cb5fc0462d",
 }
 
@@ -235,6 +255,11 @@ def main() -> int:
     assert (verdict["required_authority"], verdict["execution_semantics"], verdict["idempotency"]) == VERDICT_BOUNDARY
     assert [name for name, entry in operations.items()
             if entry["required_authority"] == VERDICT_BOUNDARY[0]] == ["work.outcome.verify-v1"]
+    assert {name: (operations[name]["required_authority"], operations[name]["execution_semantics"],
+                   operations[name]["idempotency"]) for name in TASK_BOUNDARY} == TASK_BOUNDARY
+    assert sorted(name for name, entry in operations.items()
+                  if entry["required_authority"] == "work:task.update") == [
+        "work.item.comment-v1", "work.item.update-v1"]
     legacy_catalog = {
         **catalog,
         "operations": deepcopy([

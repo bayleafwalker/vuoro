@@ -589,7 +589,7 @@ def test_checked_in_adapter_artifact_urls_are_source_named_or_exact_semver_relea
 
 @pytest.mark.parametrize("manifest_name", ["adapter-pins.json", "lane-adapter-pins.json", "budget-adapter-pins.json"])
 def test_checked_in_work_pin_is_the_schema38_release(manifest_name: str) -> None:
-    # Work stays at schema 38. Sprintctl 0.37.0 adds checks by someone other than the worker.
+    # Work stays at schema 38. Sprintctl 0.39.0 adds task operations for bots.
     pin = CompositionManifest.load(ROOT / "composition" / manifest_name).pin("work")
     assert (
         pin.source_revision,
@@ -597,16 +597,16 @@ def test_checked_in_work_pin_is_the_schema38_release(manifest_name: str) -> None
         pin.api_version,
         pin.schema_version,
     ) == (
-        "3bb58ba86544574bd62dc003b5fac8143288789e",
-        "0.37.0",
+        "ac5ae4ae9653e14775ed9c63277a0c79ef4f45d8",
+        "0.39.0",
         "work-api/v1",
         "work-schema/v1",
     )
     assert pin.artifact_url.endswith(
-        "/v0.37.0/sprintctl-0.37.0-py3-none-any.whl"
+        "/v0.39.0/sprintctl-0.39.0-py3-none-any.whl"
     )
     assert pin.artifact_sha256 == (
-        "5152ee40388b52e2e649ded87937455e818c276e158d4d62850676e80d7e260e"
+        "c2c8d71facf86b071e9afebeef7319fdabc58b4b30c23b9c9feef05100fb491e"
     )
     assert [
         (item.lock_id, item.lock_kind, item.distribution, item.distribution_version)

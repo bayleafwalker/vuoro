@@ -219,7 +219,7 @@ _OPERATION_METADATA = {
     "operationReceipt": ("budget.reservation.operation-receipt-v1", AUTHORITIES["read"], "read", "not-allowed"),
 }
 _REPO = r"^[a-z0-9][a-z0-9._:/-]{0,511}$"
-_BUDGET_MANIFEST_SHA256 = "0080f0b51e61ca838003692f081755e645b013f40bd17eeb574e5e2c3a1aa101"
+_BUDGET_MANIFEST_SHA256 = "302a0014918d5faffc84368943730ad90b5f99a796022f1d4df40dc1a7a8a09c"
 _BUDGET_SCHEMA_SHA256 = "612b34424549beb6da17fef4415901ecec82d48d96f540b6a6b0b23a48c7df3e"
 
 

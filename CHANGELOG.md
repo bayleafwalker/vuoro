@@ -5,15 +5,6 @@ recorded here.
 
 ## Unreleased
 
-- vuoro-mcp-edge: task management for bots and agents. New tools `update_task`,
-  `comment_on_task`, `list_tasks`, `list_repositories` and `list_sprints`;
-  `describe_work` also returns description, comments, and who created and
-  changed the task; every writing tool takes an optional declared `agent`;
-  `initialize` and `server/discover` return `instructions`; `create_task` uses
-  `work.item.create-v2` where offered; `GET /mcp/capabilities` lists the
-  assertion authorities the edge accepts (`work:task.update` is new). Tools
-  follow the owner's catalog, so an older owner is served as before.
-
 - vuoro-knowledge: a document that is a committed symlink is read through the
   link. `get --revision` returned the link's target path as the content, and the
   catalog reported such a document as uncommitted in a clean checkout.
@@ -117,6 +108,39 @@ recorded here.
 - vuoro-client 0.1.8 sends each invocation's request ID in both the v1 JSON
   envelope and `X-Request-ID`, fixing gateway identity correlation for
   generated and caller-supplied IDs.
+
+## vuoro-service 0.1.123
+
+Carries vuoro-mcp-edge 0.1.14 and Sprintctl 0.39.0 (from 0.37.0).
+
+- **Task management for bots and agents:** new MCP tools `update_task`,
+  `comment_on_task`, `list_tasks`, `list_repositories` and `list_sprints`.
+  `describe_work` also returns the description, the comments, and who created and
+  changed the task. Every writing tool takes an optional declared `agent`, and
+  `initialize` and `server/discover` return `instructions`. `create_task` uses
+  `work.item.create-v2`.
+- **New authority:** `update_task` and `comment_on_task` need `work:task.update`,
+  which nobody has by default. Give it, with a repository grant, to the principals
+  that may change tasks. `GET /mcp/capabilities` lists the assertion authorities
+  the edge accepts; an issuer should check it before it asserts the new one.
+- **Write scopes:** `work.read.write-scope-overlaps` is new, and a write scope can
+  be a repository prefix.
+- **Other new operations:** `work.effect.state-v1`, `work.evidence.evaluate-v2`,
+  `work.lease.acquire-v2`, `work.lease.heartbeat-v2` and
+  `work.lease.report-outcome-v3`. `work.event.add` and `work.item.note` now refuse
+  the event types `item-created`, `item-updated`, `item-commented` and
+  `agent-declared`.
+- **Catalog:** it goes from 171 to 180 operations and its revision changes. A
+  client that holds the old revision gets `stale-catalog` and reads it again.
+- **Retries across the upgrade:** `create_task` moves from `create-v1` to
+  `create-v2`, so a create sent before the upgrade and retried after it with the
+  same `idempotency_key` makes a second task.
+- **Upgrade effect:** no migration; Work stays at schema 38 and still accepts 32
+  to 38. From 0.1.120 or earlier, follow the steps of those releases as well.
+- **Upgrade order:** upgrade the service, then the MCP edge and other clients, then
+  grant the new authority.
+- **Rollback:** the previous image is enough. Sprintctl 0.37.0 reads a stored
+  write scope that has a repository prefix as no declared scope.
 
 ## vuoro-service 0.1.122
 
