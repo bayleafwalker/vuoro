@@ -3,6 +3,10 @@
 Modular HTTP and process shell that composes immutable, released owner
 adapters. Domain state machines and migrations remain in their owner packages.
 
+Service 0.1.123 carries MCP edge 0.1.14 and Sprintctl 0.39.0. Bots and agents can
+list, update and comment on tasks; `work:task.update` is given to nobody by
+default. No migration from 0.1.122.
+
 Service 0.1.122 carries MCP edge 0.1.13. An MCP client can create a task without
 knowing a sprint id, sees the sprint of each work item, and can choose among
 several repositories in every tool. No migration and no owner change from 0.1.121.

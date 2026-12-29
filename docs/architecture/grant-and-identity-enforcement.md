@@ -2,7 +2,7 @@
 
 What stops an effect, a delegate or a caller today, with the error code each
 case returns and the exposure that remains. Covers VU-K06 (vuoro#2235) and
-VU-K07 (vuoro#2677) against Sprintctl 0.37.0, the pinned work owner. The
+VU-K07 (vuoro#2677) against Sprintctl 0.39.0, the pinned work owner. The
 designs are in [effect attempts](effect-attempt-composition.md),
 [run delegation](run-scoped-delegation.md),
 [gateway identity](gateway-identity.md) and

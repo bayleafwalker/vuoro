@@ -4,7 +4,7 @@
   "vuoro-service",
   "vuoro-client",
   "vuoro-workspace",
-  "sprintctl 0.37.0",
+  "sprintctl 0.39.0",
   "auditctl 0.4.0"
  ],
  "categories": {
@@ -28,6 +28,7 @@
    "effect-attempt-report-refused",
    "effect-basis-invalid",
    "event-rejected",
+   "event-type-reserved",
    "evidence-missing",
    "fact-not-applicable",
    "idempotency-key-mismatch",
@@ -69,6 +70,7 @@
    "same-repository-dependency",
    "schema-validation-failed",
    "sprint-create-rejected",
+   "sprint-id-required",
    "sprint-kind-rejected",
    "unknown-procedure-step",
    "unknown-project-member",
@@ -144,6 +146,7 @@
    "repository-mismatch",
    "requester-not-owner",
    "review-identity-required",
+   "review-required",
    "self-approval-refused",
    "workload-operation-not-allowed"
   ],

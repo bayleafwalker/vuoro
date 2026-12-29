@@ -28,9 +28,9 @@ _EXPECTED_ADAPTER_KIT = (
     "https://github.com/bayleafwalker/vuoro/releases/download/"
     "vuoro-adapter-kit-v0.2.2/vuoro_adapter_kit-0.2.2-py3-none-any.whl"
 )
-_EXPECTED_WORK_OPERATION_COUNT = 142
+_EXPECTED_WORK_OPERATION_COUNT = 151
 _EXPECTED_WORK_METADATA_SHA256 = (
-    "ffe002437c000e855e4caa0c7f14c9ae91a35eac1bc22255f59777b95a7b7630"
+    "f2ba529237093082c85634cc6b90455fb0e4adfc5d968276489319d557f6ba1d"
 )
 
 
