@@ -81,7 +81,7 @@ client --OAuth--> vuoro.cloud gateway --X-Vuoro-Identity + X-Request-Id--> POST 
 | `make_work_link` `{run_id, item_id, repo_id?}` | read | `work:read` | `work.run.continuation-delta-v1` | canonical `vuoro-work://link/v1/` locator with the selected item, predecessor run and optional owner checkpoint |
 | `read_work_link` `{run_id, work_link, repo_id?}` | read | `work:read` | `work.run.continuation-delta-v1` | unchanged continuation delta for the current caller's own successor run; parses locally and never fetches the locator |
 | `inspect_work_link` `{work_link, repo_id?}` | read | `work:read` | local canonical decode | predecessor run and item identifiers for successor setup, with owner facts marked `UNKNOWN`; authorizes no action |
-| `create_task` `{track_name, title, idempotency_key, sprint_id?, description?, priority?, require_review?, agent?, repo_id?}` | task-create | `work:task.create` (and, on `create-v1`, `work:read` without `sprint_id`) | `work.item.create-v2`, else `create-v1` | `item_id`; `sprint` (`{id, name, opened}` from `create-v2`; `{id, name}` on `create-v1` when `sprint_id` was omitted); `review_release_digest` with `require_review` |
+| `create_task` `{title, idempotency_key, track_name?, sprint_id?, description?, priority?, require_review?, agent?, repo_id?}` | task-create | `work:task.create` (and, on `create-v1`, `work:read` without `sprint_id`) | `work.item.create-v2`, else `create-v1` | `item_id`; `sprint` (`{id, name, opened}` from `create-v2`; `{id, name}` on `create-v1` when `sprint_id` was omitted); `review_release_digest` with `require_review` |
 | `update_task` `{item_id, idempotency_key, title?, description?, priority?, assignee?, status?, reason?, agent?, repo_id?}` (at least one change; `reason` with status `pending`) | task-update | `work:task.update` | `work.item.update-v1` | `item_id, title, status, priority, assignee, changed, event_id` |
 | `comment_on_task` `{item_id, text, idempotency_key, agent?, repo_id?}` | task-update | `work:task.update` | `work.item.comment-v1` | `item_id, event_id` (`text` at most 4000 characters) |
 | `list_tasks` `{status?, sprint_id?, title_contains?, limit?: 1..50 = 25, cursor?, repo_id?}` | read | `work:read` | `work.read.items`, `work.read.sprints` | tasks newest first (`item_id, title, status, priority, assignee, updated_at, sprint`), `next_cursor` |
@@ -147,7 +147,7 @@ Without `sprint_id`, `create_task` uses the repository's one active sprint:
 status `active` and kind `active_sprint`, as sprintctl defines it. Start and end
 dates are not consulted. With none or several, nothing is created and the error
 (`sprint-id-required`) lists ids and names to choose from. `track_name` takes
-any text; the owner creates a missing track.
+any text and is `general` if left out; the owner creates a missing track.
 
 A retry with the same `idempotency_key` returns the first task. If the active
 sprint has changed since, the owner answers `idempotency-conflict` (it names

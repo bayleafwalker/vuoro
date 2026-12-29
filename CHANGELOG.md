@@ -5,6 +5,9 @@ recorded here.
 
 ## Unreleased
 
+- vuoro-mcp-edge: `create_task` needs only a title and an idempotency key. Without
+  `track_name` the task goes on the track `general`.
+
 - vuoro-knowledge: a document that is a committed symlink is read through the
   link. `get --revision` returned the link's target path as the content, and the
   catalog reported such a document as uncommitted in a clean checkout.

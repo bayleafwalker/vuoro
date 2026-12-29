@@ -23,6 +23,8 @@ OPERATION_V2 = "work.item.create-v2"
 OPERATION_UPDATE = "work.item.update-v1"
 OPERATION_COMMENT = "work.item.comment-v1"
 _TEXT_FIELDS = ("track_name", "title", "description")
+#: Used when the caller names no track, so that a title alone makes a task.
+_DEFAULT_TRACK = "general"
 #: No sprint has this id.  Creating in it tells a used idempotency key
 #: (idempotency-conflict) from an unused one (sprint-not-found) without writing.
 _NO_SPRINT = 2**63 - 1
@@ -39,7 +41,7 @@ _DEFINITION = {
     "title": "Create a task",
     "description": (
         "Create a task in the connected repository; it starts pending, and describe_work "
-        "with the returned item_id shows it. Only track_name, title and idempotency_key "
+        "with the returned item_id shows it. Only title and idempotency_key "
         "are needed: leave sprint_id out to use the repository's one active sprint. If "
         "there is not exactly one, nothing is created and the error lists the sprints to "
         "choose from. Reuse the same idempotency key when retrying; that returns the first "
@@ -64,8 +66,8 @@ _DEFINITION = {
             "track_name": {
                 "type": "string", "minLength": 1,
                 "description": (
-                    "Any short label for the line of work, for example \"general\". A track "
-                    "of that name in the sprint is reused, otherwise it is created."
+                    "Optional short label for the line of work; \"general\" if left out. A "
+                    "track of that name in the sprint is reused, otherwise it is created."
                 ),
             },
             "title": {"type": "string", "minLength": 1},
@@ -76,7 +78,7 @@ _DEFINITION = {
             "priority": {"type": "integer", "minimum": 1, "maximum": 9, "description": "1 is highest."},
             "idempotency_key": IDEMPOTENCY_KEY_SCHEMA,
         },
-        "required": ["track_name", "title", "idempotency_key"],
+        "required": ["title", "idempotency_key"],
         "additionalProperties": False,
     },
     "annotations": WRITE_ANNOTATIONS,
@@ -87,7 +89,7 @@ _DEFINITION_V2 = {
     **_DEFINITION,
     "description": (
         "Create a task in the connected repository; it starts pending, and describe_work "
-        "with the returned item_id shows it. Only track_name, title and idempotency_key "
+        "with the returned item_id shows it. Only title and idempotency_key "
         "are needed: leave sprint_id out and the work service picks the sprint, opening "
         "one if the repository has none; the answer names it. If several sprints are "
         "active and it cannot choose, nothing is created and the error lists them. Reuse "
@@ -100,6 +102,7 @@ _DEFINITION_V2 = {
 def _parse(arguments: dict[str, Any]) -> dict[str, Any]:
     if set(arguments) - _DEFINITION["inputSchema"]["properties"].keys():
         raise ToolFailure("invalid-arguments", "Unexpected task field")
+    arguments = {"track_name": _DEFAULT_TRACK, **arguments}
     sprint_id = arguments.get("sprint_id")
     if "sprint_id" in arguments and (type(sprint_id) is not int or not 1 <= sprint_id <= 2**63 - 1):
         raise ToolFailure("invalid-arguments", "sprint_id must be a positive integer")
