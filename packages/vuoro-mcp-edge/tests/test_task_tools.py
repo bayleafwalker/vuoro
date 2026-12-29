@@ -18,6 +18,7 @@ from edge_support import (
     rejected,
     rpc,
 )
+from vuoro_mcp_edge import claim_tools, record_tools
 from vuoro_mcp_edge.record_tools import SprintctlRecordStore
 from vuoro_mcp_edge.server import MCP_PATH
 from vuoro_mcp_edge.task_tools import OPERATION, OPERATION_V2, build_toolset
@@ -108,7 +109,7 @@ class CreateV1Store(SprintctlRecordStore):
         return operation != OPERATION_V2 and await super().operation_available(operation)
 
 
-def _composed_edge(keys, owner, repo_ids, store_class=CreateV1Store):
+def _composed_edge(keys, owner, repo_ids, store_class=CreateV1Store, builders=(build_toolset,)):
     """The edge over the real runtime shell and Sprintctl's PostgreSQL owner."""
 
     import secrets
@@ -143,10 +144,10 @@ def _composed_edge(keys, owner, repo_ids, store_class=CreateV1Store):
     store = store_class(
         base_url="http://shell", timeout=5, transport=transport, auth=auth
     )
-    toolset = build_toolset(ToolsetContext(env={}, work_source=source, runs=store))
+    context = ToolsetContext(env={}, work_source=source, runs=store)
     edge = create_edge_app(
         identity_resolver=resolver(keys[0], allowed_repo_ids=repo_ids),
-        work_source=source, toolsets=(toolset,),
+        work_source=source, toolsets=tuple(build(context) for build in builders),
     )
     return edge, shell, (store, source)
 
@@ -559,6 +560,196 @@ def test_a_bot_manages_a_task_on_an_owner_with_the_task_operations(keys):
                 await exercise()
             finally:
                 for closer in closers:
+                    await closer.aclose()
+
+        asyncio.run(run())
+    finally:
+        owner.conn.close()
+
+
+@pytest.mark.skipif(
+    not os.environ.get("VUORO_AUTHORITY_TEST_PG_URL"),
+    reason="disposable Sprintctl owner required",
+)
+def test_two_bots_on_one_connection_stay_apart_in_the_history(keys):
+    """One principal, two declared names and one call without a name."""
+
+    import asyncio
+
+    pytest.importorskip("sprintctl")
+    from sprintctl import pg, vuoro_adapter
+
+    if OPERATION_V2 not in {row.name for row in vuoro_adapter.WORK_OPERATION_CONTRACTS}:
+        pytest.skip("the installed Sprintctl has no task operations")
+    owner = connect(os.environ["VUORO_AUTHORITY_TEST_PG_URL"])
+    try:
+        repo = owner.repo_id
+        builders = (record_tools.build_toolset, claim_tools.build_toolset, build_toolset)
+        edge, _shell, closers = _composed_edge(
+            keys, owner, frozenset({repo}), store_class=SprintctlRecordStore, builders=builders
+        )
+        old_edge, _old_shell, old_closers = _composed_edge(
+            keys, owner, frozenset({repo}), builders=builders
+        )
+
+        async def tool(app, name, arguments, agent=None, **claims):
+            if agent is not None:
+                arguments = {**arguments, "agent": agent}
+            signed = assertion(
+                keys[1], repo_ids=[repo], client_id="client", grant_id="grant",
+                authorities=[
+                    "work:read", "work:task.create", "work:task.update",
+                    "work:claim", "work:evidence",
+                ],
+                **claims,
+            )
+            async with httpx.AsyncClient(
+                base_url="http://edge", transport=httpx.ASGITransport(app=app),
+            ) as client:
+                response = await client.post(
+                    MCP_PATH, json=call(name, arguments), headers=identity_headers(signed)
+                )
+            return response.json()["result"]["structuredContent"]
+
+        def task(key, title):
+            return {"track_name": "general", "title": title, "idempotency_key": key}
+
+        async def run_id(key, agent=None, **claims):
+            registered = await tool(edge, "register_run", {
+                "harness_id": "h", "harness_build": "1", "model_id": "m", "recipe_id": "r",
+                "observed_profile": {"instruction_digest": "0" * 64, "skill_digests": []},
+                "idempotency_key": key,
+            }, agent, **claims)
+            return registered["run_id"]
+
+        async def two_bots():
+            assert pg.list_sprints(owner) == []
+            made = await tool(edge, "create_task", task("bots-create-1", "Shared"), "Flake")
+            assert made["sprint"]["opened"] is True, made
+            item = made["item_id"]
+            # A retry replays, with another name or none; the first name stands.
+            for agent in (None, "Kajo", "Flake"):
+                assert await tool(
+                    edge, "create_task", task("bots-create-1", "Shared"), agent
+                ) == made
+            said = {"item_id": item, "text": "from Kajo", "idempotency_key": "bots-say-01"}
+            comment = await tool(edge, "comment_on_task", said, "Kajo")
+            assert await tool(edge, "comment_on_task", said) == comment
+            unsigned = {"item_id": item, "text": "unsigned", "idempotency_key": "bots-say-02"}
+            first = await tool(edge, "comment_on_task", unsigned)
+            assert await tool(edge, "comment_on_task", unsigned, "Flake") == first
+            for key, agent, change in (
+                ("bots-title-1", "Kajo", {"title": "Renamed"}),
+                ("bots-text-01", "Flake", {"description": "New text"}),
+                ("bots-prio-01", None, {"priority": 3}),
+            ):
+                changed = await tool(
+                    edge, "update_task", {"item_id": item, "idempotency_key": key, **change}, agent
+                )
+                assert changed["changed"] == list(change), changed
+            run = await run_id("bots-run-001", "Flake")
+            claim = await tool(edge, "claim_work", {
+                "item_id": item, "run_id": run, "idempotency_key": "bots-claim-1",
+            }, "Flake")
+            assert claim["lease"]["state"] == "active", claim
+            closed = await tool(edge, "update_task", {
+                "item_id": item, "status": "done", "idempotency_key": "bots-close-1",
+            }, "Kajo")
+            assert closed["status"] == "done", closed
+
+            seen = await tool(edge, "describe_work", {"work_id": item})
+            actor = seen["created_by"]["actor"]
+            assert seen["created_by"]["declared_agent"] == "Flake"
+            assert [(row["text"], row["actor"], row["declared_agent"])
+                    for row in seen["comments"]] == [
+                ("from Kajo", actor, "Kajo"), ("unsigned", actor, None),
+            ]
+            assert {row["actor"] for row in seen["changes"]} == {actor}
+            updates = [
+                (row["fields"], row["declared_agent"])
+                for row in seen["changes"] if row["change"] == "item-updated"
+            ]
+            assert updates == [
+                (["title"], "Kajo"), (["description"], "Flake"),
+                (["priority"], None), (["status"], "Kajo"),
+            ]
+            # The description edit is listed once, and the owner's own records
+            # carry no name field at all rather than "unidentified".
+            assert not [row for row in seen["changes"] if row["change"] == "item-edited"]
+            for row in seen["changes"]:
+                named = row["change"] in ("item-updated", "agent-declared")
+                assert ("declared_agent" in row) is named, row
+            assert [row["declared_agent"] for row in seen["changes"]
+                    if row["change"] == "agent-declared"] == ["Flake"]
+            # A list has no history, so it names no bot.
+            listed = await tool(edge, "list_tasks", {"status": "done"})
+            assert [(row["item_id"], row["title"], row["priority"])
+                    for row in listed["tasks"]] == [(item, "Renamed", 3)]
+            assert "Kajo" not in str(listed) and "Flake" not in str(listed)
+
+        async def concurrently():
+            names = ["Flake", "Kajo", None] * 4
+            made = await asyncio.gather(*(
+                tool(edge, "create_task", task(f"crowd-make-{n:02}", f"Task {n}"), agent)
+                for n, agent in enumerate(names)
+            ))
+            await asyncio.gather(*(
+                tool(edge, "comment_on_task", {
+                    "item_id": row["item_id"], "text": f"note {n}",
+                    "idempotency_key": f"crowd-say-{n:02}",
+                }, names[n - 1])
+                for n, row in enumerate(made)
+            ))
+            actors = set()
+            for n, row in enumerate(made):
+                seen = await tool(edge, "describe_work", {"work_id": row["item_id"]})
+                assert seen["created_by"]["declared_agent"] == names[n], n
+                assert [(c["text"], c["declared_agent"]) for c in seen["comments"]] == [
+                    (f"note {n}", names[n - 1])
+                ]
+                actors |= {seen["created_by"]["actor"], seen["comments"][0]["actor"]}
+            assert len(actors) == 1
+
+        async def a_name_grants_nothing():
+            other = {"sub": "alice", "actor": "alice", "subject": "01K55555555555555555555555"}
+            made = await tool(edge, "create_task", task("alice-make-1", "Held"))
+            item = made["item_id"]
+            run = await run_id("alice-run-01", **other)
+            held = await tool(edge, "claim_work", {
+                "item_id": item, "run_id": run, "idempotency_key": "alice-claim-1",
+            }, **other)
+            assert held["lease"]["state"] == "active", held
+            change = {"item_id": item, "status": "done", "idempotency_key": "bots-steal-1"}
+            refused = await tool(edge, "update_task", change, "alice")
+            assert refused["error"]["code"] == "lease-held", refused
+            mine = await run_id("bots-run-002", "alice")
+            taken = await tool(edge, "claim_work", {
+                "item_id": item, "run_id": mine, "idempotency_key": "bots-claim-2",
+            }, "alice")
+            assert taken["error"]["code"] == "lease-held", taken
+            # An actor in the gateway's own form is not even a valid name.
+            forged = await tool(edge, "update_task", change, "bot:kotona/grok")
+            assert forged["error"]["code"] == "invalid-arguments", forged
+
+        async def across_the_upgrade():
+            # create-v1 and create-v2 are separate tools in the owner's ledger,
+            # so a create retried across the upgrade makes a second task.
+            new = task("upgrade-make-1", "Upgraded")
+            before = await tool(old_edge, "create_task", new, "Flake")
+            assert "item_id" in before, before
+            after = await tool(edge, "create_task", new, "Flake")
+            assert after["item_id"] != before["item_id"], (before, after)
+            assert await tool(edge, "create_task", new) == after
+            assert await tool(old_edge, "create_task", new) == before
+
+        async def run():
+            try:
+                await two_bots()
+                await concurrently()
+                await a_name_grants_nothing()
+                await across_the_upgrade()
+            finally:
+                for closer in (*closers, *old_closers):
                     await closer.aclose()
 
         asyncio.run(run())

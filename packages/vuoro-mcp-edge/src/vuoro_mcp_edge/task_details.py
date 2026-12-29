@@ -76,23 +76,36 @@ def _is_creation(event: dict[str, Any]) -> bool:
     return event.get("event_type") == "item-created"
 
 
-def _changes(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    changes: list[dict[str, Any]] = []
+def _paired_edits(rows: list[dict[str, Any]]) -> set[int]:
+    """The `item-edited` events an `item-updated` event names as its own."""
+
+    paired = set()
     for event in rows:
-        if is_comment(event) or _is_creation(event):
-            continue
-        change = {**_who(event), "change": clean(event.get("event_type"), 80)}
         fields = _payload(event).get("changes")
         if event.get("event_type") == "item-updated" and isinstance(fields, dict):
+            description = fields.get("description")
+            if isinstance(description, dict) and type(description.get("event_id")) is int:
+                paired.add(description["event_id"])
+    return paired
+
+
+def _changes(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    paired = _paired_edits(rows)
+    changes: list[dict[str, Any]] = []
+    for event in rows:
+        kind = event.get("event_type")
+        if is_comment(event) or _is_creation(event):
+            continue
+        if kind == "item-edited" and event.get("id") in paired:
+            continue
+        change = {**_who(event), "change": clean(kind, 80)}
+        # Only these can name a bot. On the owner's other records (leases,
+        # decisions) a null name would read as an unidentified bot.
+        if kind not in ("item-updated", "agent-declared", "item-edited"):
+            del change["declared_agent"]
+        fields = _payload(event).get("changes")
+        if kind == "item-updated" and isinstance(fields, dict):
             change["fields"] = sorted(clean(name, 40) for name in fields)[:10]
-            # A description change is also an `item-edited` event, which names
-            # no agent: it is this same change.
-            if (
-                "description" in fields and changes
-                and changes[-1]["change"] == "item-edited"
-                and changes[-1]["actor"] == change["actor"]
-            ):
-                changes.pop()
         changes.append(change)
     return changes
 

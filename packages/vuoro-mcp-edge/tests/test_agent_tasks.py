@@ -322,7 +322,8 @@ def test_describe_work_separates_actor_and_declared_agent(keys):
     events += [event(n, "item-commented", "bot:w/grok", text="c" * 4500)
                for n in range(2, 16)]
     events.append(event(16, "item-edited", "person:1"))
-    events.append(event(17, "item-updated", "person:1", changes={"description": {}}))
+    events.append(event(17, "item-updated", "person:1",
+                        changes={"description": {"event_id": 16}}))
     edge = Edge(keys, Owner(items=[row(7, description="d" * 5000)], events=events))
     result = edge.tool("describe_work", {"work_id": 7})
     assert result["created_by"] == {

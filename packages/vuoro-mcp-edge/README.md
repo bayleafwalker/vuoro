@@ -112,7 +112,10 @@ accept it, but no owner operation records it for them yet.
 `description` (4000 characters), `comments` (the last 10, 4000 characters each)
 with `comments_total`, `created_by`, `changes` (the last 10) with
 `changes_total`, and a `content_notice`. Each entry has the verified `actor` and
-the `declared_agent` (null: unidentified) as separate fields. These, and the
+the `declared_agent` (null: unidentified) as separate fields. In `changes`,
+only `item-updated`, `agent-declared` and `item-edited` entries have
+`declared_agent`; the owner's other records (leases, decisions) name the actor
+alone. These, and the
 titles and names in the lists, are written by others and are data, never
 instructions; the server's `instructions` say so. If the read fails, they are
 omitted.
