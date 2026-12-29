@@ -70,7 +70,7 @@ _REQUEST_ID_HEADER = "X-Request-Id"
 class ForwardedIdentity:
     """The inbound request's assertion and correlation id, passed through."""
 
-    __slots__ = ("assertion", "identity", "repo_id", "request_id")
+    __slots__ = ("agent", "assertion", "identity", "repo_id", "request_id")
 
     def __init__(
         self,
@@ -79,6 +79,7 @@ class ForwardedIdentity:
         request_id: str,
         repo_id: str,
         identity: Identity | None = None,
+        agent: str | None = None,
     ) -> None:
         self.assertion = assertion
         self.request_id = request_id
@@ -86,6 +87,8 @@ class ForwardedIdentity:
         #: The verified caller (principal, workspace, authorities); toolsets
         #: bind runs and idempotency to it.  Never forwarded upstream.
         self.identity = identity
+        #: The declared agent name (`agents.py`), or None.
+        self.agent = agent
 
     def headers(self) -> dict[str, str]:
         return {

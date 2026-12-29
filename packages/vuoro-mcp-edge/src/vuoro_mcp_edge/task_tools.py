@@ -1,4 +1,4 @@
-"""Task creation through the workspace's durable work owner."""
+"""Task management through the workspace's durable work owner."""
 
 from __future__ import annotations
 
@@ -11,10 +11,17 @@ from .errors import WorkSourceUnavailable
 from .idempotency import IDEMPOTENCY_KEY_SCHEMA, require_key
 from .record_tools import SprintctlRecordStore
 from .sprints import is_active, read_sprints
+from .task_details import clean
+from .task_lists import list_tools
+from .task_updates import update_tools
 from .toolsets import ToolFailure, ToolSet, ToolSpec, ToolsetContext, WRITE_ANNOTATIONS
 from .work_source import ForwardedIdentity, ShellWorkSource
 
 OPERATION = "work.item.create-v1"
+#: Takes `agent` and no `sprint_id`, and answers with the sprint it used.
+OPERATION_V2 = "work.item.create-v2"
+OPERATION_UPDATE = "work.item.update-v1"
+OPERATION_COMMENT = "work.item.comment-v1"
 _TEXT_FIELDS = ("track_name", "title", "description")
 #: No sprint has this id.  Creating in it tells a used idempotency key
 #: (idempotency-conflict) from an unused one (sprint-not-found) without writing.
@@ -73,6 +80,20 @@ _DEFINITION = {
         "additionalProperties": False,
     },
     "annotations": WRITE_ANNOTATIONS,
+}
+
+
+_DEFINITION_V2 = {
+    **_DEFINITION,
+    "description": (
+        "Create a task in the connected repository; it starts pending, and describe_work "
+        "with the returned item_id shows it. Only track_name, title and idempotency_key "
+        "are needed: leave sprint_id out and the work service picks the sprint, opening "
+        "one if the repository has none; the answer names it. If several sprints are "
+        "active and it cannot choose, nothing is created and the error lists them. Reuse "
+        "the same idempotency key when retrying; that returns the first task. After "
+        "idempotency-conflict look for the task with list_tasks before using a new key."
+    ),
 }
 
 
@@ -136,12 +157,27 @@ def _likeliest(sprints: list[dict[str, Any]]) -> list[dict[str, Any]]:
     )
 
 
+async def _create_v2(
+    store: SprintctlRecordStore, arguments: dict[str, Any], forwarded: ForwardedIdentity
+) -> Any:
+    operation_arguments = dict(arguments)
+    schema = await store.input_schema(OPERATION_V2) or {}
+    if forwarded.agent is not None and "agent" in (schema.get("properties") or {}):
+        operation_arguments["agent"] = forwarded.agent
+    return await store.shell_client.invoke(
+        OPERATION_V2, operation_arguments, forwarded,
+        idempotency_key=arguments["idempotency_key"],
+    )
+
+
 def build_toolset(context: ToolsetContext) -> ToolSet | None:
     store = context.runs
     if not isinstance(store, SprintctlRecordStore):
         return None
 
     async def describe() -> dict[str, Any] | None:
+        if await store.operation_available(OPERATION_V2):
+            return _DEFINITION_V2
         return _DEFINITION if await store.operation_available(OPERATION) else None
 
     async def create(arguments: dict[str, Any], forwarded: ForwardedIdentity) -> Any:
@@ -198,7 +234,10 @@ def build_toolset(context: ToolsetContext) -> ToolSet | None:
 
     async def run(arguments: dict[str, Any], forwarded: ForwardedIdentity) -> dict[str, Any]:
         sprint = None
-        if "sprint_id" in arguments:
+        if await store.operation_available(OPERATION_V2):
+            result = await _create_v2(store, arguments, forwarded)
+            sprint = result.get("sprint") if isinstance(result, dict) else None
+        elif "sprint_id" in arguments:
             result = await create(arguments, forwarded)
         else:
             result, sprint = await create_without_sprint(context.work_source, arguments, forwarded)
@@ -206,8 +245,10 @@ def build_toolset(context: ToolsetContext) -> ToolSet | None:
         if not isinstance(item, dict) or type(item.get("id")) is not int or item["id"] < 1:
             raise ToolFailure("owner-response-invalid", "The work owner returned no task ID")
         task = {"item_id": item["id"]}
-        if sprint is not None:
-            task["sprint"] = {"id": sprint["id"], "name": sprint["name"]}
+        if isinstance(sprint, dict):
+            task["sprint"] = {"id": sprint.get("id"), "name": clean(sprint.get("name"), 80)}
+            if type(sprint.get("opened")) is bool:
+                task["sprint"]["opened"] = sprint["opened"]
         if arguments.get("require_review"):
             digest = result.get("review_release_digest")
             if not isinstance(digest, str) or re.fullmatch(r"[0-9a-f]{64}", digest) is None:
@@ -217,5 +258,9 @@ def build_toolset(context: ToolsetContext) -> ToolSet | None:
 
     return ToolSet(
         "task",
-        (ToolSpec("create_task", "task-create", _DEFINITION, _parse, run, describe),),
+        (
+            ToolSpec("create_task", "task-create", _DEFINITION, _parse, run, describe),
+            *update_tools(store),
+            *list_tools(store, context.work_source),
+        ),
     )

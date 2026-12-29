@@ -48,6 +48,7 @@ BUCKET_AUTHORITIES: dict[str, str] = {
     "record": "work:evidence",
     "coordinate": "work:claim",
     "task-create": "work:task.create",
+    "task-update": "work:task.update",
     "propose": "effect:propose",
 }
 
@@ -127,6 +128,9 @@ class ToolSpec:
     # authority. The bucket still names its primary scope and remains the
     # default for existing one-authority tools.
     required_authorities: frozenset[str] = field(default_factory=frozenset)
+    # True for a tool that names no repository (`list_repositories`): it takes
+    # no `repo_id` and a multi-repository caller need not select one.
+    any_repository: bool = False
 
     def __post_init__(self) -> None:
         if self.definition.get("name") != self.name:

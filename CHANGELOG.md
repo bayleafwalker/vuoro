@@ -5,6 +5,15 @@ recorded here.
 
 ## Unreleased
 
+- vuoro-mcp-edge: task management for bots and agents. New tools `update_task`,
+  `comment_on_task`, `list_tasks`, `list_repositories` and `list_sprints`;
+  `describe_work` also returns description, comments, and who created and
+  changed the task; every writing tool takes an optional declared `agent`;
+  `initialize` and `server/discover` return `instructions`; `create_task` uses
+  `work.item.create-v2` where offered; `GET /mcp/capabilities` lists the
+  assertion authorities the edge accepts (`work:task.update` is new). Tools
+  follow the owner's catalog, so an older owner is served as before.
+
 - vuoro-knowledge: a document that is a committed symlink is read through the
   link. `get --revision` returned the link's target path as the content, and the
   catalog reported such a document as uncommitted in a clean checkout.

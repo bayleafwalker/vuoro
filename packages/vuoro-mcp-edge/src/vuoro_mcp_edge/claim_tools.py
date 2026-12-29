@@ -108,12 +108,16 @@ class SprintctlLeaseOwner:
     Holds no lease state: every answer is the owner's, evaluated when called.
     """
 
-    def __init__(self, client: RecordShellClient) -> None:
+    def __init__(self, client: RecordShellClient, with_agent: Any = None) -> None:
         self._client = client
+        #: `SprintctlRecordStore.with_agent`; None sends no agent.
+        self._with_agent = with_agent
 
     async def _invoke(
         self, operation: str, arguments: dict[str, Any], forwarded: ForwardedIdentity
     ) -> dict[str, Any]:
+        if self._with_agent is not None:
+            operation, arguments = await self._with_agent(operation, arguments, forwarded.agent)
         try:
             result = await self._client.invoke(operation, arguments, forwarded)
         except ToolFailure as failure:
@@ -482,7 +486,7 @@ def build_toolset(context: ToolsetContext) -> ToolSet | None:
         # No durable lease owner reachable (e.g. the in-memory reference
         # registry): list nothing rather than tools that fail every call.
         return None
-    owner = SprintctlLeaseOwner(client)
+    owner = SprintctlLeaseOwner(client, getattr(runs, "with_agent", None))
 
     async def _resolve(parsed: dict[str, Any], forwarded: ForwardedIdentity) -> None:
         await runs.resolve(parsed["run_id"], binding_for(forwarded), forwarded=forwarded)
