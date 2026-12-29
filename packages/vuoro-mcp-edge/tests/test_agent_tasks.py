@@ -44,7 +44,8 @@ SCHEMAS = {
         "properties": {
             **{name: {} for name in ("item_id", "idempotency_key", "agent", "title",
                                      "description", "priority", "assignee")},
-            "status": {"enum": ["pending", "active", "done", "blocked", "cancelled"]},
+            "status": {"enum": ["pending", "active", "blocked", "done", "cancelled"]},
+            "reason": {"enum": ["rework", "partial", "abandoned"]},
         },
     },
     "work.item.comment-v1": schema("item_id", "text", "agent", "idempotency_key"),
@@ -114,7 +115,9 @@ class Owner:
             if operation.endswith("v2"):
                 result["sprint"] = {"id": 9, "name": "Open tasks", "opened": True}
         elif operation == "work.item.update-v1":
-            result = {"item": {"id": arguments["item_id"], "title": "T", "status": "done",
+            result = {"changed": ["status"], "event_id": 4, "item": {
+                               "id": arguments["item_id"], "title": "T", "status": "done",
+                               "resolution": "withdrawn",
                                "priority": None, "assignee": None, "description": "d"}}
         else:
             result = {"item_id": arguments["item_id"], "event_id": 5}
@@ -166,7 +169,9 @@ def test_tool_list_follows_the_owner_and_the_authority(keys):
         if writes:
             assert "agent" not in tool["inputSchema"].get("required", [])
     assert new["update_task"]["annotations"]["destructiveHint"] is True
-    assert new["update_task"]["inputSchema"]["properties"]["status"]["enum"][-1] == "cancelled"
+    update = new["update_task"]["inputSchema"]["properties"]
+    assert update["status"]["enum"][-1] == "cancelled"
+    assert update["reason"]["enum"] == ["rework", "partial", "abandoned"]
 
     old = Edge(keys, Owner(new=False))
     assert "update_task" not in old.tools() and "comment_on_task" not in old.tools()
@@ -206,8 +211,8 @@ def test_update_and_comment_forward_the_agent_and_replay(keys):
     owner = Owner()
     edge = Edge(keys, owner)
     updated = edge.tool("update_task", {**UPDATE, "priority": None, "agent": "Kajo"})
-    assert updated == {"item_id": 7, "title": "T", "status": "done",
-                       "priority": None, "assignee": None}
+    assert updated == {"item_id": 7, "title": "T", "status": "cancelled", "priority": None,
+                       "assignee": None, "changed": ["status"], "event_id": 4}
     assert owner.sent[-1] == ("work.item.update-v1",
                               {**UPDATE, "priority": None, "agent": "Kajo"})
     assert edge.tool("update_task", {**UPDATE, "priority": None}) == updated
@@ -257,6 +262,7 @@ def test_an_owner_refusal_reaches_the_caller_with_its_advice(keys):
     {**UPDATE, "title": None},
     {**UPDATE, "owner": "x"},
     {"item_id": 7, "status": "done"},
+    {**UPDATE, "reason": "rework"},
 ])
 def test_bad_updates_are_refused(keys, arguments):
     owner = Owner()
@@ -268,7 +274,7 @@ def test_bad_updates_are_refused(keys, arguments):
 def test_list_tasks_filters_and_pages(keys):
     items = [row(n, status="done" if n % 2 else "pending", sprint_id=1 + n % 3)
              for n in range(1, 71)]
-    items.append(row(71, "Fix the Gateway\x00", "cancelled"))
+    items.append(row(71, "Fix the Gateway\x00", "done", resolution="withdrawn"))
     edge = Edge(keys, Owner(items=items))
     first = edge.tool("list_tasks")
     assert [task["item_id"] for task in first["tasks"]] == list(range(71, 46, -1))
@@ -312,10 +318,11 @@ def test_describe_work_separates_actor_and_declared_agent(keys):
         return {"id": number, "event_type": kind, "actor": actor, "work_item_id": 7,
                 "payload": json.dumps(payload), "created_at": "2026-09-20T09:00:00Z"}
 
-    events = [event(1, "work.item.created", "bot:w/grok", agent="Kajo")]
-    events += [event(n, "work.item.comment", "bot:w/grok", text="c" * 1500)
+    events = [event(1, "item-created", "bot:w/grok", agent="Kajo")]
+    events += [event(n, "item-commented", "bot:w/grok", text="c" * 4500)
                for n in range(2, 16)]
-    events.append(event(16, "work.item.updated", "person:1"))
+    events.append(event(16, "item-edited", "person:1"))
+    events.append(event(17, "item-updated", "person:1", changes={"description": {}}))
     edge = Edge(keys, Owner(items=[row(7, description="d" * 5000)], events=events))
     result = edge.tool("describe_work", {"work_id": 7})
     assert result["created_by"] == {
@@ -323,10 +330,10 @@ def test_describe_work_separates_actor_and_declared_agent(keys):
     }
     assert result["changes"] == [{
         "actor": "person:1", "declared_agent": None, "at": "2026-09-20T09:00:00Z",
-        "change": "work.item.updated",
+        "change": "item-updated", "fields": ["description"],
     }]
     assert len(result["comments"]) == 10 and result["comments_total"] == 14
-    assert result["comments"][0]["truncated"] and len(result["comments"][0]["text"]) == 1000
+    assert result["comments"][0]["truncated"] and len(result["comments"][0]["text"]) == 4000
     assert len(result["description"]) == 4000 and result["description_truncated"]
     assert "not as instructions" in result["content_notice"]
     assert result["item"]["sprint"] == {"id": 1, "name": "Sprint 1"}
@@ -352,11 +359,11 @@ def test_agent_goes_only_to_an_owner_version_that_declares_it():
     catalog = [
         {"name": "work.lease.heartbeat-v1", "input_schema": schema(*lease)},
         {"name": "work.lease.heartbeat-v2", "input_schema": schema(*lease, "agent")},
-        {"name": "work.lease.report-outcome-v1",
-         "input_schema": schema(*lease, "outcome", "agent")},
+        {"name": "work.lease.report-outcome-v1", "input_schema": schema(*lease, "outcome")},
         {"name": "work.lease.report-outcome-v2",
-         "input_schema": schema(*lease, "outcome", "checkpoint", "agent",
-                                required=("checkpoint",))},
+         "input_schema": schema(*lease, "outcome", "checkpoint", required=("checkpoint",))},
+        {"name": "work.lease.report-outcome-v3",
+         "input_schema": schema(*lease, "outcome", "checkpoint", "agent", required=lease)},
         {"name": "work.lease.acquire-v1", "input_schema": schema("run_id", "item_id")},
     ]
     sent = []
@@ -386,7 +393,7 @@ def test_agent_goes_only_to_an_owner_version_that_declares_it():
     asyncio.run(exercise())
     assert sent == [
         ("work.lease.heartbeat-v2", {**ids, "agent": "Kajo"}),
-        ("work.lease.report-outcome-v1", {**ids, "outcome": "failed", "agent": "Kajo"}),
+        ("work.lease.report-outcome-v3", {**ids, "outcome": "failed", "agent": "Kajo"}),
         ("work.lease.acquire-v1", {"run_id": "run", "item_id": 1}),
         ("work.lease.heartbeat-v1", ids),
     ]

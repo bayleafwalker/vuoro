@@ -12,7 +12,7 @@ from typing import Any
 
 from .idempotency import IDEMPOTENCY_KEY_SCHEMA, require_key
 from .record_tools import SprintctlRecordStore
-from .task_details import clean
+from .task_details import COMMENT_MAX, clean, task_status
 from .toolsets import (
     REPO_ID_INPUT,
     WRITE_ANNOTATIONS,
@@ -36,9 +36,10 @@ _UPDATE_DEFINITION: dict[str, Any] = {
     "description": (
         "Change a task's title, description, priority, assignee or status. Send item_id, "
         "idempotency_key and at least one field to change; fields you leave out stay as "
-        "they are, and null clears priority or assignee. status closes or reopens a task "
-        "under the work service's rules: a refusal says what to do instead. Reuse the "
-        "same idempotency key only to retry the same change."
+        "they are, and null clears priority or assignee. status follows the work service's "
+        "rules: done accepts an active task, cancelled withdraws it, pending needs a "
+        "reason, and a closed task cannot be reopened. A refusal says what to do instead. "
+        "Reuse the same idempotency key only to retry the same change."
     ),
     "inputSchema": {
         "type": "object",
@@ -53,6 +54,7 @@ _UPDATE_DEFINITION: dict[str, Any] = {
             },
             "assignee": {"type": ["string", "null"], "description": "null clears it."},
             "status": {"type": "string", "minLength": 1},
+            "reason": {"type": "string", "description": "Only with status pending."},
             "idempotency_key": IDEMPOTENCY_KEY_SCHEMA,
         },
         "required": ["item_id", "idempotency_key"],
@@ -74,7 +76,7 @@ _COMMENT_DEFINITION: dict[str, Any] = {
         "properties": {
             "repo_id": REPO_ID_INPUT,
             "item_id": _ITEM_ID,
-            "text": {"type": "string", "minLength": 1},
+            "text": {"type": "string", "minLength": 1, "maxLength": COMMENT_MAX},
             "idempotency_key": IDEMPOTENCY_KEY_SCHEMA,
         },
         "required": ["item_id", "text", "idempotency_key"],
@@ -109,7 +111,9 @@ def _parse_update(arguments: dict[str, Any]) -> dict[str, Any]:
         raise ToolFailure(
             "invalid-arguments", f"send at least one of: {', '.join(_CHANGES)}"
         )
-    for field in ("title", "description", "status"):
+    if "reason" in arguments and arguments.get("status") != "pending":
+        raise ToolFailure("invalid-arguments", "reason goes only with status pending")
+    for field in ("title", "description", "status", "reason"):
         if field in arguments:
             _text(arguments, field)
     if arguments.get("assignee") is not None:
@@ -123,6 +127,11 @@ def _parse_update(arguments: dict[str, Any]) -> dict[str, Any]:
 def _parse_comment(arguments: dict[str, Any]) -> dict[str, Any]:
     _parse_target(arguments, _COMMENT_DEFINITION)
     _text(arguments, "text")
+    if len(arguments["text"]) > COMMENT_MAX:
+        raise ToolFailure(
+            "invalid-arguments",
+            f"text must be at most {COMMENT_MAX} characters; split it into several comments",
+        )
     return arguments
 
 
@@ -134,21 +143,28 @@ def update_tools(store: SprintctlRecordStore) -> tuple[ToolSpec, ...]:
             schema = await store.input_schema(operation)
             if schema is None:
                 return None
-            status = (schema.get("properties") or {}).get("status") or {}
-            values = status.get("enum")
-            if operation != OPERATION_UPDATE or not isinstance(values, list):
+            if operation != OPERATION_UPDATE:
                 return definition
-            # The owner's own states, as it publishes them.
+            # The owner's own states and reasons, as it publishes them.
             input_schema = dict(definition["inputSchema"])
-            input_schema["properties"] = {
-                **input_schema["properties"],
-                "status": {"type": "string", "enum": [v for v in values if isinstance(v, str)]},
-            }
+            properties = dict(input_schema["properties"])
+            owner = schema.get("properties") or {}
+            for field in ("status", "reason"):
+                values = (owner.get(field) or {}).get("enum")
+                if isinstance(values, list):
+                    properties[field] = {
+                        **properties[field], "enum": [v for v in values if isinstance(v, str)]
+                    }
+            if "reason" not in owner:
+                del properties["reason"]
+            input_schema["properties"] = properties
             return {**definition, "inputSchema": input_schema}
 
         async def run(arguments: dict[str, Any], forwarded: ForwardedIdentity) -> dict[str, Any]:
             sent = dict(arguments)
             schema = await store.input_schema(operation) or {}
+            if "reason" in sent and "reason" not in (schema.get("properties") or {}):
+                raise ToolFailure("invalid-arguments", "this work service takes no reason")
             if forwarded.agent is not None and "agent" in (schema.get("properties") or {}):
                 sent["agent"] = forwarded.agent
             result = await store.shell_client.invoke(
@@ -181,13 +197,15 @@ def _answer(item_id: int, result: Mapping[str, Any]) -> dict[str, Any]:
         if isinstance(item.get("title"), str):
             answer["title"] = clean(item["title"], 200)
         if isinstance(item.get("status"), str):
-            answer["status"] = clean(item["status"], 40)
+            answer["status"] = task_status(dict(item))
         if "priority" in item and (item["priority"] is None or type(item["priority"]) is int):
             answer["priority"] = item["priority"]
         if "assignee" in item:
             assignee = item["assignee"]
             answer["assignee"] = None if assignee is None else clean(assignee, 200)
-    for field in ("comment_id", "event_id"):
-        if type(result.get(field)) is int:
-            answer[field] = result[field]
+    changed = result.get("changed")
+    if isinstance(changed, list):
+        answer["changed"] = [clean(name, 40) for name in changed[:10]]
+    if type(result.get("event_id")) is int:
+        answer["event_id"] = result["event_id"]
     return answer

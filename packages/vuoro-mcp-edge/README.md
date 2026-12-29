@@ -32,8 +32,8 @@ client --OAuth--> vuoro.cloud gateway --X-Vuoro-Identity + X-Request-Id--> POST 
   in `X-Vuoro-Identity` is verified with the runtime shell's own verifier and
   trust configuration: issuer, audience, key id, expiry, workspace,
   environment, repository binding and request-id correlation. Its
-  authorities must be exactly what the scope table uses (today only
-  `work:read`); a broader assertion is refused, not narrowed. A missing or
+  authorities must be ones its tools use (`GET /mcp/capabilities` lists
+  them); a broader assertion is refused, not narrowed. A missing or
   invalid assertion gets HTTP 401 with JSON-RPC error `-32001`. The gateway
   owns the OAuth challenge, so this server sends no `WWW-Authenticate`.
 - **Each assertion is accepted once.** This server is the assertion's first
@@ -59,7 +59,7 @@ client --OAuth--> vuoro.cloud gateway --X-Vuoro-Identity + X-Request-Id--> POST 
   `read_predecessor_context`, `preview_acceptance`, `preview_effect`,
   `read_work_delta`, `make_work_link`, `read_work_link`, `inspect_work_link`,
   `explain_acceptance`, `propose_effect` and `get_effect` tools accept `repo_id`
-  in their arguments, as every listed tool does. Omitting it
+  in their arguments, as every listed tool but `list_repositories` does. Omitting it
   selects the only authorized repository, while multiple
   authorized repositories require an explicit selection (`repo-id-required`).
   An unbound assertion is `workspace-unbound`; a selected repository outside
@@ -82,8 +82,8 @@ client --OAuth--> vuoro.cloud gateway --X-Vuoro-Identity + X-Request-Id--> POST 
 | `read_work_link` `{run_id, work_link, repo_id?}` | read | `work:read` | `work.run.continuation-delta-v1` | unchanged continuation delta for the current caller's own successor run; parses locally and never fetches the locator |
 | `inspect_work_link` `{work_link, repo_id?}` | read | `work:read` | local canonical decode | predecessor run and item identifiers for successor setup, with owner facts marked `UNKNOWN`; authorizes no action |
 | `create_task` `{track_name, title, idempotency_key, sprint_id?, description?, priority?, require_review?, agent?, repo_id?}` | task-create | `work:task.create` (and, on `create-v1`, `work:read` without `sprint_id`) | `work.item.create-v2`, else `create-v1` | `item_id`; `sprint` (`{id, name, opened}` from `create-v2`; `{id, name}` on `create-v1` when `sprint_id` was omitted); `review_release_digest` with `require_review` |
-| `update_task` `{item_id, idempotency_key, title?, description?, priority?, assignee?, status?, agent?, repo_id?}` (at least one change) | task-update | `work:task.update` | `work.item.update-v1` | `item_id`, and the short fields the owner returns |
-| `comment_on_task` `{item_id, text, idempotency_key, agent?, repo_id?}` | task-update | `work:task.update` | `work.item.comment-v1` | `item_id`, and the owner's comment or event id |
+| `update_task` `{item_id, idempotency_key, title?, description?, priority?, assignee?, status?, reason?, agent?, repo_id?}` (at least one change; `reason` with status `pending`) | task-update | `work:task.update` | `work.item.update-v1` | `item_id, title, status, priority, assignee, changed, event_id` |
+| `comment_on_task` `{item_id, text, idempotency_key, agent?, repo_id?}` | task-update | `work:task.update` | `work.item.comment-v1` | `item_id, event_id` (`text` at most 4000 characters) |
 | `list_tasks` `{status?, sprint_id?, title_contains?, limit?: 1..50 = 25, cursor?, repo_id?}` | read | `work:read` | `work.read.items`, `work.read.sprints` | tasks newest first (`item_id, title, status, priority, assignee, updated_at, sprint`), `next_cursor` |
 | `list_repositories` `{}` | read | `work:read` | none: the assertion's `repo_ids` (listed when the owner offers `work.read.repositories`) | `repositories: [{repo_id}]` |
 | `list_sprints` `{limit?, cursor?, repo_id?}` | read | `work:read` | `work.read.sprints` | `sprints: [{id, name, status, kind}]` newest first, `next_cursor` |
@@ -94,7 +94,8 @@ The task tools appear only when the owner's catalog has the operation and the
 caller has the authority. An operation the catalog lacks is never called, so
 this edge serves an older owner as before. The owner decides which statuses
 exist and which changes are allowed; its refusal reaches the caller with its
-own code and message.
+own code and message. A cancelled task, which the owner stores as `done` with
+resolution `withdrawn`, is shown and filtered as `cancelled`.
 
 **`agent`.** Every writing tool takes an optional `agent`, the name a bot says it
 has: 1 to 63 characters, `^[A-Za-z0-9][A-Za-z0-9 ._-]{0,62}$`, trimmed. It is
@@ -108,7 +109,7 @@ takes the same arguments. Otherwise it is dropped and the call goes as before.
 accept it, but no owner operation records it for them yet.
 
 **Untrusted text.** `describe_work` also returns, from `work.read.item`:
-`description` (4000 characters), `comments` (the last 10, 1000 characters each)
+`description` (4000 characters), `comments` (the last 10, 4000 characters each)
 with `comments_total`, `created_by`, `changes` (the last 10) with
 `changes_total`, and a `content_notice`. Each entry has the verified `actor` and
 the `declared_agent` (null: unidentified) as separate fields. These, and the

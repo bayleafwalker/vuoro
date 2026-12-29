@@ -20,7 +20,7 @@ from edge_support import (
 )
 from vuoro_mcp_edge.record_tools import SprintctlRecordStore
 from vuoro_mcp_edge.server import MCP_PATH
-from vuoro_mcp_edge.task_tools import OPERATION, build_toolset
+from vuoro_mcp_edge.task_tools import OPERATION, OPERATION_V2, build_toolset
 from vuoro_mcp_edge.toolsets import ToolsetContext
 from vuoro_mcp_edge.work_source import ShellWorkSource
 
@@ -101,7 +101,14 @@ def test_task_creation_requires_owner_capability_and_narrow_authority(
     assert writes[-1][0]["arguments"] == ARGS
 
 
-def _composed_edge(keys, owner, repo_ids):
+class CreateV1Store(SprintctlRecordStore):
+    """A store that sees a `create-v1` owner, whatever the installed one offers."""
+
+    async def operation_available(self, operation):
+        return operation != OPERATION_V2 and await super().operation_available(operation)
+
+
+def _composed_edge(keys, owner, repo_ids, store_class=CreateV1Store):
     """The edge over the real runtime shell and Sprintctl's PostgreSQL owner."""
 
     import secrets
@@ -133,7 +140,7 @@ def _composed_edge(keys, owner, repo_ids):
     transport = httpx.ASGITransport(app=shell)
     auth = EdgeProofAuth(proof_key)
     source = ShellWorkSource(base_url="http://shell", transport=transport, auth=auth)
-    store = SprintctlRecordStore(
+    store = store_class(
         base_url="http://shell", timeout=5, transport=transport, auth=auth
     )
     toolset = build_toolset(ToolsetContext(env={}, work_source=source, runs=store))
@@ -482,6 +489,70 @@ def test_retries_with_many_sprints_stay_within_the_shell_call_cap(keys, total):
                 assert await create() == {"error": conflict}
                 assert [row["sprint_id"] for row in pg.list_work_items(owner)] == [original]
                 assert following != original
+
+        async def run():
+            try:
+                await exercise()
+            finally:
+                for closer in closers:
+                    await closer.aclose()
+
+        asyncio.run(run())
+    finally:
+        owner.conn.close()
+
+
+@pytest.mark.skipif(
+    not os.environ.get("VUORO_AUTHORITY_TEST_PG_URL"),
+    reason="disposable Sprintctl owner required",
+)
+def test_a_bot_manages_a_task_on_an_owner_with_the_task_operations(keys):
+    import asyncio
+
+    pytest.importorskip("sprintctl")
+    from sprintctl import vuoro_adapter
+
+    offered = {contract.name for contract in vuoro_adapter.WORK_OPERATION_CONTRACTS}
+    if OPERATION_V2 not in offered:
+        pytest.skip("the installed Sprintctl has no task operations")
+    owner = connect(os.environ["VUORO_AUTHORITY_TEST_PG_URL"])
+    try:
+        repo = owner.repo_id
+        edge, _shell, closers = _composed_edge(
+            keys, owner, frozenset({repo}), store_class=SprintctlRecordStore
+        )
+
+        async def exercise():
+            async with httpx.AsyncClient(
+                base_url="http://edge", transport=httpx.ASGITransport(app=edge),
+            ) as client:
+                async def tool(name, arguments):
+                    signed = assertion(keys[1], authorities=[
+                        "work:read", "work:task.create", "work:task.update",
+                    ], repo_ids=[repo])
+                    response = await client.post(
+                        MCP_PATH, json=call(name, arguments), headers=identity_headers(signed)
+                    )
+                    return response.json()["result"]["structuredContent"]
+
+                new = {"track_name": "general", "title": "First", "idempotency_key": "v2-create-1"}
+                made = await tool("create_task", {**new, "agent": "Kajo"})
+                assert made["sprint"]["opened"] is True, made
+                assert await tool("create_task", new) == made
+                item_id = made["item_id"]
+                said = {"item_id": item_id, "text": "Looks right", "idempotency_key": "v2-say-01"}
+                first = await tool("comment_on_task", {**said, "agent": "Bo"})
+                assert await tool("comment_on_task", said) == first
+                updated = await tool("update_task", {
+                    "item_id": item_id, "status": "cancelled", "idempotency_key": "v2-change-1",
+                })
+                assert updated["status"] == "cancelled", updated
+                listed = await tool("list_tasks", {"status": "cancelled"})
+                assert [task["item_id"] for task in listed["tasks"]] == [item_id]
+                seen = await tool("describe_work", {"work_id": item_id})
+                assert seen["created_by"]["declared_agent"] == "Kajo"
+                assert [row["declared_agent"] for row in seen["comments"]] == ["Bo"]
+                assert seen["changes"][-1]["declared_agent"] is None
 
         async def run():
             try:

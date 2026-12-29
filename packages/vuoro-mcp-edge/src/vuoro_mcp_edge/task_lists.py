@@ -12,7 +12,7 @@ from typing import Any
 from .errors import WorkSourceUnavailable
 from .record_tools import SprintctlRecordStore
 from .sprints import _read, read_sprints
-from .task_details import clean
+from .task_details import clean, task_status
 from .toolsets import REPO_ID_INPUT, ToolFailure, ToolSpec
 from .work_source import ForwardedIdentity, ShellWorkSource
 
@@ -46,7 +46,7 @@ _LIST_TASKS = {
             "repo_id": REPO_ID_INPUT,
             "status": {
                 "type": "string", "minLength": 1,
-                "description": "For example pending, active, blocked or done.",
+                "description": "pending, active, blocked, done or cancelled.",
             },
             "sprint_id": {"type": "integer", "minimum": 1},
             "title_contains": {"type": "string", "minLength": 1, "maxLength": _TITLE_MAX},
@@ -139,7 +139,7 @@ def list_tools(
             raise WorkSourceUnavailable("invalid-response", "work.read.items: malformed items")
         # Status is matched here, so that a state the owner adds needs no edge change.
         if "status" in arguments:
-            rows = [row for row in rows if row.get("status") == arguments["status"]]
+            rows = [row for row in rows if task_status(row) == arguments["status"]]
         if "title_contains" in arguments:
             wanted = arguments["title_contains"].casefold()
             rows = [row for row in rows if wanted in str(row.get("title", "")).casefold()]
@@ -156,7 +156,7 @@ def list_tools(
             task = {
                 "item_id": row["id"],
                 "title": clean(row.get("title"), _TITLE_MAX),
-                "status": clean(row.get("status"), 40),
+                "status": task_status(row),
                 "priority": priority if type(priority) is int else None,
                 "assignee": None if assignee is None else clean(assignee, _TITLE_MAX),
                 "updated_at": clean(row.get("updated_at"), 40),

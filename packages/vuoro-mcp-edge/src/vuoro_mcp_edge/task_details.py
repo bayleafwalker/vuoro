@@ -19,7 +19,8 @@ from .work_source import ForwardedIdentity, ShellWorkSource
 LOGGER = logging.getLogger(__name__)
 
 DESCRIPTION_MAX = 4000
-COMMENT_MAX = 1000
+#: The owner's own limit, so a comment that was accepted is read back whole.
+COMMENT_MAX = 4000
 COMMENTS_MAX = 10
 CHANGES_MAX = 10
 _NAME_MAX = 200
@@ -55,14 +56,45 @@ def _who(event: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def task_status(item: dict[str, Any]) -> str:
+    """The status in `update_task`'s terms: the owner stores a cancelled task as
+    `done` with resolution `withdrawn` (sprintctl `_task_status`)."""
+
+    status, resolution = item.get("status"), item.get("resolution")
+    if status == "done" and resolution not in (None, "accepted"):
+        status = "cancelled" if resolution == "withdrawn" else resolution
+    return clean(status, 40)
+
+
 def is_comment(event: dict[str, Any]) -> bool:
-    return "comment" in str(event.get("event_type", "")) and isinstance(
+    return event.get("event_type") == "item-commented" and isinstance(
         _payload(event).get("text"), str
     )
 
 
 def _is_creation(event: dict[str, Any]) -> bool:
-    return str(event.get("event_type", "")).endswith(("item.created", "item-created"))
+    return event.get("event_type") == "item-created"
+
+
+def _changes(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    changes: list[dict[str, Any]] = []
+    for event in rows:
+        if is_comment(event) or _is_creation(event):
+            continue
+        change = {**_who(event), "change": clean(event.get("event_type"), 80)}
+        fields = _payload(event).get("changes")
+        if event.get("event_type") == "item-updated" and isinstance(fields, dict):
+            change["fields"] = sorted(clean(name, 40) for name in fields)[:10]
+            # A description change is also an `item-edited` event, which names
+            # no agent: it is this same change.
+            if (
+                "description" in fields and changes
+                and changes[-1]["change"] == "item-edited"
+                and changes[-1]["actor"] == change["actor"]
+            ):
+                changes.pop()
+        changes.append(change)
+    return changes
 
 
 def project(item: dict[str, Any], events: list[Any]) -> dict[str, Any]:
@@ -72,9 +104,7 @@ def project(item: dict[str, Any], events: list[Any]) -> dict[str, Any]:
     )
     comments = [event for event in rows if is_comment(event)]
     created = next((event for event in rows if _is_creation(event)), None)
-    changes = [
-        event for event in rows if not is_comment(event) and not _is_creation(event)
-    ]
+    changes = _changes(rows)
     description = str(item.get("description") or "")
     return {
         "content_notice": CONTENT_NOTICE,
@@ -87,10 +117,7 @@ def project(item: dict[str, Any], events: list[Any]) -> dict[str, Any]:
         ],
         "comments_total": len(comments),
         "created_by": None if created is None else _who(created),
-        "changes": [
-            {**_who(event), "change": clean(event.get("event_type"), 80)}
-            for event in changes[-CHANGES_MAX:]
-        ],
+        "changes": changes[-CHANGES_MAX:],
         "changes_total": len(changes),
     }
 
