@@ -199,6 +199,19 @@ def test_create_task_uses_create_v2_where_offered(keys):
     assert conflict["error"]["code"] == "idempotency-conflict"
 
 
+def test_a_title_is_enough_and_goes_on_the_general_track(keys):
+    owner = Owner()
+    edge = Edge(keys, owner)
+    titled = {name: value for name, value in NEW.items() if name != "track_name"}
+    created = edge.tool("create_task", titled)
+    assert owner.sent == [("work.item.create-v2", NEW)]
+    # Naming the default on a retry is the same request.
+    assert edge.tool("create_task", NEW) == created
+    for blank in ("", " ", None):
+        refused = edge.tool("create_task", {**titled, "track_name": blank})
+        assert refused["error"]["code"] == "invalid-arguments"
+
+
 def test_an_old_owner_is_never_sent_agent(keys):
     owner = Owner(new=False)
     edge = Edge(keys, owner)
