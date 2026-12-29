@@ -37,8 +37,9 @@ _UPDATE_DEFINITION: dict[str, Any] = {
         "Change a task's title, description, priority, assignee or status. Send item_id, "
         "idempotency_key and at least one field to change; fields you leave out stay as "
         "they are, and null clears priority or assignee. status follows the work service's "
-        "rules: done accepts an active task, cancelled withdraws it, pending needs a "
-        "reason, and a closed task cannot be reopened. A refusal says what to do instead. "
+        "rules: done closes the task as finished, cancelled withdraws it, pending needs a "
+        "reason, and a closed task cannot be reopened: create a new one that refers to it. "
+        "A refusal says what to do instead. "
         "Reuse the same idempotency key only to retry the same change."
     ),
     "inputSchema": {
