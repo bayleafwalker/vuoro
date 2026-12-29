@@ -407,6 +407,8 @@ def test_every_published_tool_accepts_repo_id_and_asks_for_it(tmp_path):
     # A new tool fails here until it has arguments in `_arguments`.
     assert {row["name"] for row in listed} == set(_every_tool())
     for row in listed:
+        writes = row["annotations"]["readOnlyHint"] is False
+        assert ("agent" in row["inputSchema"]["properties"]) is writes, row["name"]
         schema = row["inputSchema"]
         assert schema["properties"]["repo_id"]["type"] == "string", row["name"]
         assert schema["properties"]["repo_id"]["minLength"] == 1, row["name"]

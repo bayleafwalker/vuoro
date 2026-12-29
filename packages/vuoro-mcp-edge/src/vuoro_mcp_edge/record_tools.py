@@ -262,8 +262,9 @@ class RecordShellClient:
 
     async def advertised_operations(
         self, *, timeout: float = CATALOG_TIMEOUT_SECONDS
-    ) -> frozenset[str] | None:
-        """The operation names the runtime shell's catalog advertises, or
+    ) -> dict[str, Mapping[str, Any]] | None:
+        """The operations the runtime shell's catalog advertises, each name
+        with its input schema (empty if the catalog gives none), or
         None when the catalog cannot be read within `timeout` seconds.  The
         catalog is public and caller-independent, so no forwarded assertion
         is sent."""
@@ -279,11 +280,15 @@ class RecordShellClient:
             return None
         if not isinstance(body, dict) or not isinstance(body.get("operations"), list):
             return None
-        return frozenset(
-            operation["name"]
+        return {
+            operation["name"]: (
+                operation["input_schema"]
+                if isinstance(operation.get("input_schema"), dict)
+                else {}
+            )
             for operation in body["operations"]
             if isinstance(operation, dict) and isinstance(operation.get("name"), str)
-        )
+        }
 
     async def invoke(
         self,
@@ -527,11 +532,11 @@ class SprintctlRecordStore:
         self._client = RecordShellClient(
             base_url=base_url, timeout=timeout, transport=transport, auth=auth
         )
-        self._catalog_operations: frozenset[str] | None = None
+        self._catalog_operations: dict[str, Mapping[str, Any]] | None = None
         self._retry_at = 0.0
         #: The one in-flight catalog read (a task), with the event loop it runs on.
         self._probe: (
-            tuple[asyncio.AbstractEventLoop, asyncio.Task[frozenset[str] | None]] | None
+            tuple[asyncio.AbstractEventLoop, asyncio.Task[dict[str, Mapping[str, Any]] | None]] | None
         ) = None
         self.catalog_timeout = CATALOG_TIMEOUT_SECONDS
         self.catalog_retry = CATALOG_RETRY_SECONDS
@@ -573,7 +578,43 @@ class SprintctlRecordStore:
         operations = await self._available_operations()
         return operations is not None and operation in operations
 
-    async def _available_operations(self) -> frozenset[str] | None:
+    async def input_schema(self, operation: str) -> Mapping[str, Any] | None:
+        """The advertised input schema of `operation`, or None if not offered."""
+
+        return (await self._available_operations() or {}).get(operation)
+
+    async def with_agent(
+        self, operation: str, arguments: dict[str, Any], agent: str | None
+    ) -> tuple[str, dict[str, Any]]:
+        """The operation and arguments that carry `agent` to this owner.
+
+        Owner schemas are closed, so `agent` is sent only to the newest
+        version of `operation` that declares it and takes exactly these
+        arguments besides. Otherwise the call is returned unchanged.
+        """
+
+        operations = await self._available_operations() if agent is not None else None
+        family = operation.rsplit("-v", 1)[0]
+        versions = sorted(
+            (
+                (int(name.rsplit("-v", 1)[1]), name)
+                for name in operations or ()
+                if re.fullmatch(re.escape(family) + r"-v[1-9][0-9]{0,3}", name)
+            ),
+            reverse=True,
+        )
+        for _, name in versions:
+            schema = operations[name]
+            properties = schema.get("properties") or {}
+            if (
+                "agent" in properties
+                and set(arguments) <= set(properties)
+                and set(schema.get("required") or ()) <= set(arguments) | {"agent"}
+            ):
+                return name, {**arguments, "agent": agent}
+        return operation, arguments
+
+    async def _available_operations(self) -> dict[str, Mapping[str, Any]] | None:
         if self._catalog_operations is not None:
             return self._catalog_operations
         loop = asyncio.get_running_loop()
@@ -587,7 +628,7 @@ class SprintctlRecordStore:
             self._probe = (loop, loop.create_task(self._read_catalog()))
         return await asyncio.shield(self._probe[1])
 
-    async def _read_catalog(self) -> frozenset[str] | None:
+    async def _read_catalog(self) -> dict[str, Mapping[str, Any]] | None:
         operations = await self._client.advertised_operations(
             timeout=self.catalog_timeout
         )

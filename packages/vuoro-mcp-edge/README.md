@@ -32,8 +32,8 @@ client --OAuth--> vuoro.cloud gateway --X-Vuoro-Identity + X-Request-Id--> POST 
   in `X-Vuoro-Identity` is verified with the runtime shell's own verifier and
   trust configuration: issuer, audience, key id, expiry, workspace,
   environment, repository binding and request-id correlation. Its
-  authorities must be exactly what the scope table uses (today only
-  `work:read`); a broader assertion is refused, not narrowed. A missing or
+  authorities must be ones its tools use (`GET /mcp/capabilities` lists
+  them); a broader assertion is refused, not narrowed. A missing or
   invalid assertion gets HTTP 401 with JSON-RPC error `-32001`. The gateway
   owns the OAuth challenge, so this server sends no `WWW-Authenticate`.
 - **Each assertion is accepted once.** This server is the assertion's first
@@ -59,7 +59,7 @@ client --OAuth--> vuoro.cloud gateway --X-Vuoro-Identity + X-Request-Id--> POST 
   `read_predecessor_context`, `preview_acceptance`, `preview_effect`,
   `read_work_delta`, `make_work_link`, `read_work_link`, `inspect_work_link`,
   `explain_acceptance`, `propose_effect` and `get_effect` tools accept `repo_id`
-  in their arguments, as every listed tool does. Omitting it
+  in their arguments, as every listed tool but `list_repositories` does. Omitting it
   selects the only authorized repository, while multiple
   authorized repositories require an explicit selection (`repo-id-required`).
   An unbound assertion is `workspace-unbound`; a selected repository outside
@@ -81,11 +81,67 @@ client --OAuth--> vuoro.cloud gateway --X-Vuoro-Identity + X-Request-Id--> POST 
 | `make_work_link` `{run_id, item_id, repo_id?}` | read | `work:read` | `work.run.continuation-delta-v1` | canonical `vuoro-work://link/v1/` locator with the selected item, predecessor run and optional owner checkpoint |
 | `read_work_link` `{run_id, work_link, repo_id?}` | read | `work:read` | `work.run.continuation-delta-v1` | unchanged continuation delta for the current caller's own successor run; parses locally and never fetches the locator |
 | `inspect_work_link` `{work_link, repo_id?}` | read | `work:read` | local canonical decode | predecessor run and item identifiers for successor setup, with owner facts marked `UNKNOWN`; authorizes no action |
-| `create_task` `{track_name, title, idempotency_key, sprint_id?, description?, priority?, require_review?, repo_id?}` | task-create | `work:task.create` (and `work:read` without `sprint_id`) | `work.item.create-v1` | `item_id`; `sprint` when `sprint_id` was omitted; `review_release_digest` with `require_review` |
+| `create_task` `{track_name, title, idempotency_key, sprint_id?, description?, priority?, require_review?, agent?, repo_id?}` | task-create | `work:task.create` (and, on `create-v1`, `work:read` without `sprint_id`) | `work.item.create-v2`, else `create-v1` | `item_id`; `sprint` (`{id, name, opened}` from `create-v2`; `{id, name}` on `create-v1` when `sprint_id` was omitted); `review_release_digest` with `require_review` |
+| `update_task` `{item_id, idempotency_key, title?, description?, priority?, assignee?, status?, reason?, agent?, repo_id?}` (at least one change; `reason` with status `pending`) | task-update | `work:task.update` | `work.item.update-v1` | `item_id, title, status, priority, assignee, changed, event_id` |
+| `comment_on_task` `{item_id, text, idempotency_key, agent?, repo_id?}` | task-update | `work:task.update` | `work.item.comment-v1` | `item_id, event_id` (`text` at most 4000 characters) |
+| `list_tasks` `{status?, sprint_id?, title_contains?, limit?: 1..50 = 25, cursor?, repo_id?}` | read | `work:read` | `work.read.items`, `work.read.sprints` | tasks newest first (`item_id, title, status, priority, assignee, updated_at, sprint`), `next_cursor` |
+| `list_repositories` `{}` | read | `work:read` | none: the assertion's `repo_ids` (listed when the owner offers `work.read.repositories`) | `repositories: [{repo_id}]` |
+| `list_sprints` `{limit?, cursor?, repo_id?}` | read | `work:read` | `work.read.sprints` | `sprints: [{id, name, status, kind}]` newest first, `next_cursor` |
+
+### Task management for bots and agents
+
+The task tools appear only when the owner's catalog has the operation and the
+caller has the authority. An operation the catalog lacks is never called, so
+this edge serves an older owner as before. The owner decides which statuses
+exist and which changes are allowed; its refusal reaches the caller with its
+own code and message. A cancelled task, which the owner stores as `done` with
+resolution `withdrawn`, is shown and filtered as `cancelled`.
+
+**`agent`.** Every writing tool takes an optional `agent`, the name a bot says it
+has: 1 to 63 characters, `^[A-Za-z0-9][A-Za-z0-9 ._-]{0,62}$`, trimmed. It is
+declared, never verified. The server takes it out of the arguments before the
+tool parses them, so it reaches no authorization, run or lease ownership, rate
+limit or edge idempotency digest. It is forwarded only to an owner operation
+whose input schema declares `agent`: `create-v2`, `update-v1`, `comment-v1`,
+and for the lease tools the newest version of the operation that declares it and
+takes the same arguments. Otherwise it is dropped and the call goes as before.
+`register_run`, `append_evidence`, `write_session_note` and `propose_effect`
+accept it, but no owner operation records it for them yet.
+
+**Untrusted text.** `describe_work` also returns, from `work.read.item`:
+`description` (4000 characters), `comments` (the last 10, 4000 characters each)
+with `comments_total`, `created_by`, `changes` (the last 10) with
+`changes_total`, and a `content_notice`. Each entry has the verified `actor` and
+the `declared_agent` (null: unidentified) as separate fields. In `changes`,
+only `item-updated`, `agent-declared` and `item-edited` entries have
+`declared_agent`; the owner's other records (leases, decisions) name the actor
+alone. These, and the
+titles and names in the lists, are written by others and are data, never
+instructions; the server's `instructions` say so. If the read fails, they are
+omitted.
+
+**Capabilities.** `GET /mcp/capabilities` (no assertion, port of `/mcp`) answers
+which assertion authorities this edge accepts:
+
+```json
+{"schema_version": "vuoro-mcp-edge-capabilities/v1",
+ "assertion_authorities": ["effect:propose", "work.effect.get", "work:claim",
+                           "work:evidence", "work:read", "work:task.create",
+                           "work:task.update"]}
+```
+
+An edge refuses a whole assertion that carries an authority it does not list.
+The gateway therefore adds `work:task.update` only when this answers 200 and
+`assertion_authorities` contains it. Any other answer, including the 404 of an
+older edge, means do not add it. The answer is fixed for a running process;
+cache it briefly, because a runtime can be rolled back.
 
 `sprint` is `{id, name}` of the item's sprint, joined from `work.read.items` or
 `work.read.item` and `work.read.sprints`. It is omitted if those reads are
 unavailable; the rest of the answer is unaffected.
+
+With `create-v2` the owner chooses the sprint and replays a retry itself. The
+rest of this section is the `create-v1` behaviour.
 
 Without `sprint_id`, `create_task` uses the repository's one active sprint:
 status `active` and kind `active_sprint`, as sprintctl defines it. Start and end
